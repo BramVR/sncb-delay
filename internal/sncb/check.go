@@ -373,7 +373,8 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		}
 		return single(q, byInstant)
 	}
-	minTransfer := int64(q.minTransfer)
+	// Any transfer of a day or more catches nothing; capping keeps minutes * 60000 from wrapping int64.
+	minTransfer := int64(min(q.minTransfer, 1e9))
 
 	matched := newMatched()
 	notes := []string{}

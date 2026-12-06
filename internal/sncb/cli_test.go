@@ -128,3 +128,19 @@ func TestNaturalCompareOrdersTrainNumbersByValue(t *testing.T) {
 		}
 	}
 }
+
+func TestProductSplitsAtJavaScriptWhitespace(t *testing.T) {
+	for relation, want := range map[string]string{"ICE 10": "ICE", "S32-2": "S32", " IC 30": "IC", "": ""} {
+		if got := product(relation); got != want {
+			t.Errorf("product(%q) = %q, want %q", relation, got, want)
+		}
+	}
+}
+
+func TestJSRoundMatchesMathRound(t *testing.T) {
+	for x, want := range map[float64]float64{0.49999999999999994: 0, 0.5: 1, -0.5: 0, -2.5: -2, 2.5: 3, -0.3: 0} {
+		if got := jsRound(x); got != want || (got == 0 && 1/got < 0) {
+			t.Errorf("jsRound(%v) = %v, want %v", x, got, want)
+		}
+	}
+}

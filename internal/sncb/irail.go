@@ -219,14 +219,6 @@ func readAllString(r io.ReadCloser) (string, error) {
 	return string(b), err
 }
 
-func truncateRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 func (c *irailClient) get(rawURL string) (string, any, error) {
 	for attempt := 0; ; attempt++ {
 		if wait := time.Until(c.last.Add(c.minInterval)); wait > 0 {
@@ -247,7 +239,7 @@ func (c *irailClient) get(rawURL string) (string, any, error) {
 			return text, body, nil
 		}
 		if attempt >= 1 {
-			return "", nil, cliError("irail_error", "iRail request failed (HTTP "+strconv.Itoa(res.Status)+"): "+truncateRunes(text, 200), KV{"url", rawURL})
+			return "", nil, cliError("irail_error", "iRail request failed (HTTP "+strconv.Itoa(res.Status)+"): "+truncateUTF16(text, 200), KV{"url", rawURL})
 		}
 		c.sleep(time.Second)
 	}

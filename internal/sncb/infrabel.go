@@ -86,9 +86,14 @@ func trainNumber(label string) (string, bool) {
 	return m[1], true
 }
 
-var productSplit = regexp.MustCompile(`[\s-]+`)
-
-func product(relation string) string { return productSplit.Split(jsTrim(relation), -1)[0] }
+// product is the relation's first token, split at JavaScript whitespace or '-'.
+func product(relation string) string {
+	r := jsTrim(relation)
+	if i := strings.IndexFunc(r, func(c rune) bool { return c == '-' || isJSSpace(c) }); i >= 0 {
+		return r[:i]
+	}
+	return r
+}
 
 func trainLabel(run TrainRun) string {
 	if p := product(run.Relation); p != "" {

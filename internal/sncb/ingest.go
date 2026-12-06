@@ -88,14 +88,13 @@ func openInput(source ingestSource, url string, deps ingestDeps) (io.ReadCloser,
 		if err != nil {
 			return nil, cannot(err)
 		}
+		// Before opening: a directory opens fine and only fails when read, and a FIFO blocks on open.
+		if !info.Mode().IsRegular() {
+			return nil, cliError("input_error", fmt.Sprintf("--file: %s is not a file", source.file))
+		}
 		f, err := os.Open(source.file)
 		if err != nil {
 			return nil, cannot(err)
-		}
-		// A directory opens fine and only fails when read.
-		if !info.Mode().IsRegular() {
-			f.Close()
-			return nil, cliError("input_error", fmt.Sprintf("--file: %s is not a file", source.file))
 		}
 		return f, nil
 	}

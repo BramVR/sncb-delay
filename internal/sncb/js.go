@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,15 +26,43 @@ func marshal(v any) ([]byte, error) {
 	if err := enc.Encode(v); err != nil {
 		return nil, err
 	}
-	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
+	return unescapeLineSeparators(bytes.TrimSuffix(b.Bytes(), []byte("\n"))), nil
 }
 
 // writeJSON writes v as JSON.stringify(v, null, indent) followed by a newline.
 func writeJSON(w io.Writer, v any, indent string) error {
-	enc := json.NewEncoder(w)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", indent)
-	return enc.Encode(v)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	_, err := w.Write(unescapeLineSeparators(b.Bytes()))
+	return err
+}
+
+// unescapeLineSeparators undoes encoding/json's \u2028 and \u2029 escapes, which JSON.stringify writes
+// literally. An escape counts only after an even run of backslashes (else the backslash is escaped).
+func unescapeLineSeparators(b []byte) []byte {
+	if !bytes.Contains(b, []byte(`\u202`)) {
+		return b
+	}
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		if b[i] == '\\' && i+1 < len(b) && b[i+1] == '\\' {
+			out = append(out, b[i], b[i+1])
+			i++
+			continue
+		}
+		if b[i] == '\\' && i+5 < len(b) && string(b[i+1:i+5]) == "u202" && (b[i+5] == '8' || b[i+5] == '9') {
+			out = append(out, string(rune(0x2020+int(b[i+5]-'0')))...)
+			i += 5
+			continue
+		}
+		out = append(out, b[i])
+	}
+	return out
 }
 
 // stringify is JSON.stringify(v) for values used inside messages.
@@ -94,7 +123,8 @@ type Nullable struct {
 func (n Nullable) IsZero() bool { return !n.Set }
 
 func (n Nullable) MarshalJSON() ([]byte, error) {
-	if n.Value == nil {
+	// JSON.stringify writes a non-finite number as null.
+	if n.Value == nil || math.IsInf(*n.Value, 0) || math.IsNaN(*n.Value) {
 		return []byte("null"), nil
 	}
 	return marshal(*n.Value)
@@ -102,8 +132,15 @@ func (n Nullable) MarshalJSON() ([]byte, error) {
 
 func ptr[T any](v T) *T { return &v }
 
-// jsRound is Math.round: halves round toward +Infinity. Never returns -0.
-func jsRound(x float64) float64 { return math.Floor(x + 0.5) }
+// jsRound is Math.round: halves round toward +Infinity. Never returns -0. Comparing the fraction
+// avoids x + 0.5 rounding across an integer (0.49999999999999994 stays 0).
+func jsRound(x float64) float64 {
+	r := math.Floor(x)
+	if x-r >= 0.5 {
+		r++
+	}
+	return r + 0
+}
 
 func floorDiv(a, b int64) int64 {
 	q := a / b
@@ -121,8 +158,10 @@ func jsTrim(s string) string { return strings.TrimFunc(s, isJSSpace) }
 
 var decimalNumber = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
 
-// jsNumber is Number(string).
-func jsNumber(s string) float64 {
+// jsNumber is Number(string), with -0 read as 0 (JSON.stringify and String print -0 as 0).
+func jsNumber(s string) float64 { return parseNumber(s) + 0 }
+
+func parseNumber(s string) float64 {
 	s = jsTrim(s)
 	switch s {
 	case "":
@@ -138,11 +177,12 @@ func jsNumber(s string) float64 {
 			if strings.Contains(s[2:], "_") {
 				return math.NaN()
 			}
-			n, err := strconv.ParseUint(s[2:], base, 64)
-			if err != nil {
+			n, ok := new(big.Int).SetString(s[2:], base)
+			if !ok {
 				return math.NaN()
 			}
-			return float64(n)
+			f, _ := new(big.Float).SetInt(n).Float64()
+			return f
 		}
 	}
 	if !decimalNumber.MatchString(s) {
@@ -188,6 +228,7 @@ func arrayIndex(key string) (uint64, bool) {
 // parseJSON is JSON.parse: objects become *jsObject, numbers float64, arrays []any.
 func parseJSON(text string) (any, error) {
 	dec := json.NewDecoder(strings.NewReader(text))
+	dec.UseNumber()
 	v, err := decodeValue(dec)
 	if err != nil {
 		return nil, err
@@ -250,6 +291,13 @@ func decodeValue(dec *json.Decoder) (any, error) {
 			return 0
 		})
 		return obj, nil
+	case json.Number:
+		// JSON.parse reads 1e400 as Infinity and -0 as a zero that prints as 0.
+		f, err := strconv.ParseFloat(string(t), 64)
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
+			return nil, err
+		}
+		return f + 0, nil
 	default:
 		return t, nil
 	}
