@@ -15,6 +15,11 @@
 - `check`/`scan`/`claim` on an itinerary derived from Infrabel data (`infrabel-planned`, no iRail timetable): no delay is proof, 60+ included (a canceled train is invisible there and the planned train itself may differ), so `check` says so in a note, `scan` reports the date `unknown` and `claim` refuses without `--force`.
 - `check`: from a station where the traveller boards their own train, staying on it beats a detour that arrives no earlier (2026-09-21 Brussel-Zuid 13:13 now reads IC 2811, not IC 3211 + IC 1512 + IC 2811).
 - `scan` output: `caveat` says a late train is not proof the traveller rode it; confirm each date before claiming.
+- `check`: a traveller whose own train leaves seconds early can still reroute from it (2026-09-16 Veurne 13:01 now reads 46:38 via Antwerpen-Zuid, not 85 min).
+- `check` on a cached date: planned departures match by wall-clock minute, so Infrabel times with seconds (20:22:54) and the repeated autumn hour no longer read as no departure.
+- `check` on a cached date: an alternative missing an official arrival still counts, its arrival listed in `assumedOnTime` (so `scan` reports `unknown` when it decides the day); a missing departure counts as on time.
+- `check`: when an observed arrival is later than the computed one, the note names the computed arrival as the one used.
+- `ingest`: any ingest replaces an unreadable or older-format day file, so `ingest --yesterday` no longer fails on a `day@1` file.
 - CI: type check and tests on Node 22.18 and 24 for pushes to `main` and pull requests.
 - `--store DIR` / `SNCB_DELAY_STORE` choose the local store (default: the platform data directory).
 - `check` output: `attribution` is now a list (iRail CC BY 4.0, Infrabel CC0 1.0).
