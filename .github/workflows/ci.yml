@@ -22,3 +22,15 @@ jobs:
       - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
       - run: go test ./...
+
+  # The site's examples, rule numbers, install text and Markdown twins are generated from real CLI runs
+  # (the TypeScript reference, byte-identical to Go) and the README; this fails on any drift.
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node scripts/site-examples.ts
+      - run: node --test test/site.test.ts
