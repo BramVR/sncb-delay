@@ -386,6 +386,48 @@ describe("a planned itinerary derived from Infrabel times by wall-clock minute",
   });
 });
 
+// Real 2026-09-04 (fixture rows): L 4881 was due to leave Antoing at 09:33 (Blaton 09:46) and left at
+// 11:17:03; L 4882 left at 10:33:24 and reached Blaton at 10:46:14. The traveller was at Antoing from
+// 09:33, so an observed arrival before L 4881's actual departure is the train they took instead. The
+// iRail timetable answer is synthetic (planned times only); station ids resolve to PTCARs by name.
+describe("observed arrival on a later train than the selected one (2026-09-04 Antoing -> Blaton 09:33)", () => {
+  const at = (hhmm: string) => Date.parse(`2026-09-04T${hhmm}:00+02:00`);
+  const end = (station: string, id: string, hhmm: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(at(hhmm) / 1000),
+    delay: "0",
+    canceled: "0",
+    vehicle: "BE.NMBS.L4881",
+    vehicleinfo: { shortname: "L 4881" },
+  });
+  const timetable = { departure: end("Antoing", "BE.NMBS.008885704", "09:33"), arrival: end("Blaton", "BE.NMBS.008885001", "09:46") };
+  const served = { [connectionsUrl("Antoing", "Blaton", at("09:33"))]: { status: 200, body: JSON.stringify({ connection: [timetable] }) } };
+  const d = () => ({ ...cached(), fetch: fixtureFetch(served, { irail: false }) });
+  const trip = ["--date", "2026-09-04", "--from", "Antoing", "--to", "Blaton", "--dep", "09:33", "--ticket", "flex"];
+  const claimOf = async (out: any) => ((await runClaim([], { readInput: async () => JSON.stringify(out) })).output as any).form;
+
+  it("claims 60 min on L 4882 without an observation", async () => {
+    const out = await check(trip, d());
+    assert.equal(out.planned.basis, "irail-timetable");
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.delayMinutes, out.certainty.definite], [["L 4882"], "2026-09-04T10:46:14+02:00", 60, true]);
+    assert.equal((await claimOf(out)).delayMinutes, 60);
+  });
+
+  // 10:46 names an instant in [10:46:00, 10:47:00): L 4882's 10:46:14 explains it; L 4881, still at Antoing, cannot.
+  it("accepts --observed-arrival 10:46, before L 4881 left, and claims 60 min on L 4882", async () => {
+    const out = await check([...trip, "--observed-arrival", "10:46"], d());
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.arrivalBasis, out.delayMinutes, out.certainty.definite], [["L 4882"], "2026-09-04T10:46:00+02:00", "min(observed, computed)", 60, true]);
+    const form = await claimOf(out);
+    assert.deepEqual([form.trainsTaken, form.delayMinutes], [["L 4882"], 60]);
+  });
+
+  it("does not take L 4882 for --observed-arrival 10:45, the minute before it arrived", async () => {
+    const out = await check([...trip, "--observed-arrival", "10:45"], d());
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.delayMinutes], [["L 4881"], "2026-09-04T10:45:00+02:00", 59]);
+  });
+});
+
 describe("several trains in one wall-clock minute at one UTC offset", () => {
   // Real 2026-09-09: IC 2810 leaves Gent-Sint-Pieters at 11:41:00 (Brussel-Noord 12:22), IC 2309 at
   // 11:41:24 (Brussel-Noord 12:32). Two trains in a minute are not two instants of the same minute.
@@ -501,6 +543,52 @@ describe("official times in the repeated autumn hour (real S1 1974, 2026-10-25)"
     const scanned = (await runScan([...route, "--since", "2026-10-25", "--until", "2026-10-25"], replay(old))).output as any;
     assert.deepEqual([scanned.days[0].status, scanned.claims], ["unknown", []]);
   });
+});
+
+describe("a check saved by 917f250 on the autumn change, outside the repeated hour", () => {
+  // Synthetic 2026-10-25 Antwerpen-Berchem -> Lier. S1 9501 comes from Puurs (01:52+02:00, before the
+  // hour), leaves Berchem seconds early in the second instance (02:59:50+01:00) and reaches Lier 90 min
+  // late. 917f250's store placed 02:59:50 by route order in the first instance, an hour early, so its
+  // check had the traveller on the platform from 01:59:50+02:00 and onto S 9503, 60 min late, and said
+  // definite. A fresh check reads 02:59:50 as missing: 90 min, not definite. Each fixture is that
+  // check's output on these rows; in the second no saved time falls in the repeated hour at all.
+  const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
+  type Times = [string | null, string | null];
+  const at = (ptcar: number, name: string, planned: Times, real: Times) => ({ ptcar, name, planned, real });
+  const s9503 = (dep: string, realDep: string, realArr: string) => [at(139, "ANTWERPEN-BERCHEM", [null, dep], [null, realDep]), at(732, "LIER", ["03:40:00", null], [realArr, null])];
+  const scenarios = [
+    { fixture: "check-917f250-autumn-boarded-early.json", dep: "03:00", arr: "03:30", real: "05:00", s9503: s9503("02:25:00", "02:30:00", "04:30:00") },
+    { fixture: "check-917f250-autumn-left-early.json", dep: "03:02", arr: "03:32", real: "05:02", s9503: s9503("03:01:00", "03:01:00", "04:32:00") },
+  ];
+
+  for (const { fixture, dep, arr, real, s9503 } of scenarios) {
+    it(`refuses the saved 60-min claim, where a fresh check reads 90 min, not definite (--dep ${dep})`, async () => {
+      const saved = readFileSync(new URL(`./fixtures/${fixture}`, import.meta.url), "utf8");
+      const doc = JSON.parse(saved);
+      assert.deepEqual([doc.rulesVersion, doc.planned.departure, doc.trainsTaken, doc.delayMinutes, doc.certainty.definite], [undefined, `2026-10-25T${dep}:00+01:00`, ["S 9503"], 60, true]);
+      await assert.rejects(runClaim([], { readInput: async () => saved }), (err) => {
+        assert.ok(err instanceof CliError);
+        assert.deepEqual([err.code, err.exitCode], ["claim_not_eligible", 3]);
+        assert.match(err.message, /not definite: .*computed before the clock-change fix; rerun check/);
+        return true;
+      });
+
+      const store = tempStore();
+      const s9501 = [
+        at(977, "PUURS", [null, "01:50:00"], [null, "01:52:00"]),
+        at(139, "ANTWERPEN-BERCHEM", [`${dep}:00`, `${dep}:00`], ["02:59:50", "02:59:50"]),
+        at(732, "LIER", [`${arr}:00`, null], [`${real}:00`, null]),
+      ];
+      const file = join(store, "oct.csv");
+      writeFileSync(file, `${[header, ...monthlyRows("25OCT2026", "9501", "S 1", "SNCB/NMBS", s9501), ...monthlyRows("25OCT2026", "9503", "S 1", "SNCB/NMBS", s9503)].join("\n")}\n`);
+      await runIngest(["--month", "2026-10", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
+      const end = (station: string, iso: string) => ({ station, stationinfo: { id: `test:${station}`, name: station }, time: String(Date.parse(iso) / 1000), delay: "0", canceled: "0", vehicle: "BE.NMBS.S19501", vehicleinfo: { shortname: "S1 9501" } });
+      const timetable = { connection: [{ departure: end("Antwerpen-Berchem", `2026-10-25T${dep}:00+01:00`), arrival: end("Lier", `2026-10-25T${arr}:00+01:00`) }] };
+      const url = connectionsUrl("Antwerpen-Berchem", "Lier", Date.parse(`2026-10-25T${dep}:00+01:00`));
+      const fresh = await check(["--date", "2026-10-25", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", dep, "--ticket", "flex", "--store", store], { ...cached(), fetch: fixtureFetch({ [url]: { status: 200, body: JSON.stringify(timetable) } }, { irail: false }) });
+      assert.deepEqual([fresh.trainsTaken, fresh.delayMinutes, fresh.certainty.definite], [["S1 9501"], 90, false]);
+    });
+  }
 });
 
 describe("an iRail departure in the repeated autumn hour", () => {

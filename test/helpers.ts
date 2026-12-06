@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Deps } from "../src/cli.ts";
-import type { FetchLike } from "../src/irail.ts";
+import { connectionsUrl, type FetchLike } from "../src/irail.ts";
+import { brusselsToEpoch } from "../src/time.ts";
 
 const dir = new URL("./fixtures/irail/", import.meta.url);
 const requests: Record<string, string> = JSON.parse(readFileSync(new URL("requests.json", dir), "utf8"));
@@ -59,6 +60,39 @@ export function deps(inputs: Record<string, string> = {}): Deps & { fetch: FakeF
 export const tempStore = () => mkdtempSync(join(tmpdir(), "sncb-delay-test-"));
 
 export const ACCEPTANCE = ["--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"];
+
+// One synthetic S32 2599 Puurs -> Antwerpen-Berchem, nothing cached, iRail answering with the given
+// delay in seconds (0: no realtime). check asks at --dep's instant, which on the autumn change may be the
+// other instance of the train's departure.
+export const oneTrainArgs = (departure: string) => ["--date", departure.slice(0, 10), "--from", "Puurs", "--to", "Antwerpen-Berchem", "--dep", departure.slice(11, 16)];
+export function oneTrainDeps(departure: string, arrival: string, delaySeconds: number): Deps {
+  const depMs = Date.parse(departure);
+  const end = (station: string, id: string, iso: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(Date.parse(iso) / 1000),
+    delay: String(delaySeconds),
+    canceled: "0",
+    vehicle: "BE.NMBS.S322599",
+    vehicleinfo: { shortname: "S32 2599" },
+  });
+  const connection = {
+    departure: end("Puurs", "BE.NMBS.008822715", departure),
+    arrival: end("Antwerpen-Berchem", "BE.NMBS.008821121", arrival),
+  };
+  // The faster-route search asks by station id, at the departure and 30 min before: the same one train.
+  const body = { status: 200, body: JSON.stringify({ connection: [connection] }) };
+  const served = {
+    [connectionsUrl("Puurs", "Antwerpen-Berchem", brusselsToEpoch(departure.slice(0, 10), departure.slice(11, 16)))]: body,
+    [connectionsUrl("BE.NMBS.008822715", "BE.NMBS.008821121", depMs)]: body,
+    [connectionsUrl("BE.NMBS.008822715", "BE.NMBS.008821121", depMs - 30 * 60_000)]: body,
+  };
+  return { ...deps(), fetch: fixtureFetch(served, { irail: false }), now: () => Date.parse("2026-12-06T09:00:00+01:00") };
+}
+
+// Puurs 01:40 on the autumn change, planned to arrive 01:50+02:00.
+export const AUTUMN_NIGHT = oneTrainArgs("2026-10-25T01:40:00+02:00");
+export const autumnNightDeps = (delaySeconds: number) => oneTrainDeps("2026-10-25T01:40:00+02:00", "2026-10-25T01:50:00+02:00", delaySeconds);
 
 export function keysDeep(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(keysDeep);

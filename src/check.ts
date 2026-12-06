@@ -6,7 +6,7 @@ import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } fr
 import type { Connections, IrailClient } from "./irail.ts";
 import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType, trackRule } from "./rules.ts";
 import { readDay, readPoints } from "./store.ts";
-import { addDays, brusselsToEpoch, fromIso, inRepeatedHour, localDate, localTime, toIso } from "./time.ts";
+import { addDays, brusselsInstants, brusselsToEpoch, fromIso, inRepeatedHour, localDate, localTime, MINUTE, toIso } from "./time.ts";
 
 export const IRAIL_ATTRIBUTION = {
   data: "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
@@ -31,8 +31,13 @@ export type PlannedBasis = "irail" | "irail-timetable" | "infrabel-planned";
 // unknown and claim refuses without --force. nextSteps say how to settle it.
 export type Certainty = { definite: boolean; reasons: string[]; nextSteps: string[] };
 
+// Which rules computed a check@1 document, so claim can trust its certainty. 2: the store reads actual
+// times in the repeated autumn hour as missing. Documents without it predate that (see certaintyOfSaved).
+export const RULES_VERSION = 2;
+
 export type CheckOutput = {
   schema: "sncb-delay/check@1";
+  rulesVersion: typeof RULES_VERSION;
   query: Omit<CheckQuery, "manual" | "price"> & { priceEur?: number };
   planned: { basis: PlannedBasis; departure: string; arrival: string; legs: Leg[] };
   actuals: ActualsStatus;
@@ -168,6 +173,7 @@ type Measured = Pick<CheckOutput, "actualArrival" | "delayMinutes" | "fastestAlt
   basis: PlannedBasis;
   plannedArrival: string;
   unusable: string[];
+  observed: { arrival: string; label: string } | null;
 };
 
 // The one place that decides whether a result is proof; scan and claim only read it.
@@ -200,6 +206,14 @@ function certaintyOf(m: Measured): Certainty {
     reasons.push(`the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: ${m.unusable.join("; ")}`);
     steps.add(CERTIFICATE_STEP);
   }
+  // A typed wall time in the repeated autumn hour names two instants an hour apart; check had to pick
+  // one. Only one that decided the arrival counts. iRail and stored times are instants and need no such rule.
+  if (m.observed && inRepeatedHour(fromIso(m.observed.arrival) / 1000)) {
+    reasons.push(
+      `the observed arrival ${m.observed.arrival.slice(11, 16)} (${m.observed.label}) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart`,
+    );
+    steps.add(`Get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and rerun check with --delay "TRAIN=MIN" instead of an observed arrival.`);
+  }
   return { definite: reasons.length === 0, reasons, nextSteps: [...steps] };
 }
 
@@ -231,18 +245,47 @@ function markOverrides(evidence: Evidence[], legs: Leg[], manual: ManualActuals)
   return notes;
 }
 
+// The instants an observed wall time may name: on the travel date (both in the repeated autumn hour)
+// and the next day. Checked before any request: a time in the spring gap on the day the trip reaches it
+// (the travel date from --dep on, else the next day) does not exist.
+function observedCandidates(q: CheckQuery, wall: string): number[] {
+  const sameDay = brusselsInstants(q.date, wall);
+  const nextDay = brusselsInstants(addDays(q.date, 1), wall);
+  if ((wall >= q.dep ? sameDay : nextDay).length === 0) {
+    throw new CliError("invalid_actuals", `observed arrival ${wall} does not exist in Belgium on that date (DST change)`);
+  }
+  return [...sameDay, ...nextDay];
+}
+
+const MAX_OBSERVED_OFF_PLAN_MS = 12 * 3600_000;
+
+// The candidate nearest the selected journey's planned arrival. Never ordered from a departure: --dep
+// may name another instant than the train's (02:50+01:00 for 02:50+02:00), and an HH:MM read against a
+// departure with seconds (17:10:20) rolled 17:10 to the next day. It cannot precede the planned departure's
+// minute, but may precede the train's actual one: the traveller could take any later train instead.
+function observedInstant(wall: string, candidates: number[], journey: Journey): string {
+  const first = journey.legs[0]!;
+  const plannedArrival = fromIso(journey.legs.at(-1)!.to.planned);
+  const off = (ms: number) => Math.abs(ms - plannedArrival);
+  const at = candidates.reduce((best, ms) => (off(ms) < off(best) ? ms : best));
+  if (off(at) > MAX_OBSERVED_OFF_PLAN_MS) {
+    throw new CliError("invalid_actuals", `observed arrival ${wall} is not within 12 hours of the planned arrival ${toIso(plannedArrival).slice(11)}`);
+  }
+  const due = Math.floor(fromIso(first.from.planned) / MINUTE) * MINUTE;
+  if (at < due) {
+    throw new CliError(
+      "invalid_actuals",
+      `observed arrival ${wall} (${toIso(at).slice(11)}, nearest the planned arrival) is before the train was due to leave ${first.from.station.name} at ${toIso(due).slice(11)}`,
+    );
+  }
+  return toIso(at);
+}
+
 export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<CheckOutput> {
   const depMs = brusselsToEpoch(q.date, q.dep);
   if (localTime(depMs) !== q.dep) throw new CliError("usage", `--dep: ${q.dep} does not exist on ${q.date} in Belgium (DST change)`);
-  let observedArrival: string | null = null;
-  if (q.manual?.observedArrival) {
-    let ms = brusselsToEpoch(q.date, q.manual.observedArrival);
-    if (ms < depMs) ms = brusselsToEpoch(addDays(q.date, 1), q.manual.observedArrival);
-    if (localTime(ms) !== q.manual.observedArrival) {
-      throw new CliError("invalid_actuals", `observed arrival ${q.manual.observedArrival} does not exist in Belgium on that date (DST change)`);
-    }
-    observedArrival = toIso(ms);
-  }
+  const observedWall = q.manual?.observedArrival ?? null;
+  const candidates = observedWall === null ? [] : observedCandidates(q, observedWall);
   // By wall-clock minute, like the Infrabel plan: per UTC offset, the earliest planned arrival among
   // the journeys leaving in that minute, never response order.
   const leaves = (iso: string) => localTime(fromIso(iso)) === q.dep && localDate(fromIso(iso)) === q.date;
@@ -325,6 +368,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 
   const first = planned.legs[0]!;
   const last = planned.legs.at(-1)!;
+  const observedArrival = observedWall === null ? null : observedInstant(observedWall, candidates, planned);
 
   const ev = await evaluate(planned, { minTransfer: q.minTransfer, observedArrival }, findAlternatives);
 
@@ -383,6 +427,9 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 
   const actualArrival = finished ? ev.actualArrival : null;
   const delayMinutes = finished ? ev.delayMinutes : null;
+  // An observed arrival later than the computed one decided nothing, whichever instant it names. A tie
+  // counts as deciding: the wall time's other instant could be the earlier one.
+  const decidingObserved = observedArrival !== null && ev.actualArrival !== null && fromIso(ev.actualArrival) === fromIso(observedArrival) ? observedArrival : null;
   const certainty = certaintyOf({
     date: q.date,
     basis,
@@ -392,10 +439,12 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     fastestAlternative: ev.fastestAlternative,
     fasterIfOnTime: ev.fasterIfOnTime,
     unusable: [...unusable],
+    observed: decidingObserved === null ? null : { arrival: decidingObserved, label: q.manual!.label },
   });
 
   return {
     schema: "sncb-delay/check@1",
+    rulesVersion: RULES_VERSION,
     query: {
       date: q.date,
       from: q.from,
@@ -423,18 +472,26 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   };
 }
 
-// The subset of a check result claim reads; `claim` validates exactly these fields. basis, certainty
-// and evidence are optional: a check@1 saved before them must still be read (see certaintyOfSaved).
-export type ClaimableCheck = {
+// The subset of a check result claim reads; `claim` validates exactly these fields. A document with
+// rulesVersion always has certainty; one without may predate certainty and basis (see certaintyOfSaved).
+export type ClaimableCheck = (
+  | { rulesVersion: number; certainty: Pick<Certainty, "definite" | "reasons"> }
+  | { rulesVersion?: undefined; certainty?: Pick<Certainty, "definite" | "reasons"> }
+) & {
   query: { date: string };
   planned: { basis?: string; departure: string; arrival: string; legs: Leg[] };
-  certainty?: Pick<Certainty, "definite" | "reasons">;
-  actuals?: { evidence?: { boarding: { actual: string } | null; alighting: { actual: string } | null }[] };
   actualArrival: string | null;
   delayMinutes: number | null;
   trainsTaken: string[];
   compensation: { ticket: string; tracks: { track: string; reached: boolean | null; claimDeadline?: string }[] };
 };
+
+// Whether [fromS, toS] touches either instance of the repeated autumn hour. Offsets change on the UTC
+// hour, so testing each UTC hour the window touches is exact.
+function touchesRepeatedHour(fromS: number, toS: number): boolean {
+  for (let hour = Math.floor(fromS / 3600) * 3600; hour <= toS; hour += 3600) if (inRepeatedHour(hour)) return true;
+  return false;
+}
 
 // A document without certainty is definite only on a timetable itinerary: main's check@1 (349f23c)
 // has no basis and always used iRail. A branch-era check with an Infrabel-derived itinerary predates
@@ -446,16 +503,50 @@ function savedCertainty(check: ClaimableCheck): Pick<Certainty, "definite" | "re
   return { definite: false, reasons: [`the itinerary was derived from Infrabel data (basis ${basis}), not the timetable, and the saved check predates certainty`] };
 }
 
-// A check saved before the store read actual times in the repeated autumn hour as missing may rest on
-// them and still say definite (S1 1974, 2026-10-25: 67 min by route order, 446 s by Infrabel's
-// DELAY_ARR). The same rule as the store's, applied to the saved times.
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+// The trip's own times in a legacy document, in epoch ms, read field by field: free text such as a
+// provenance label may hold an ISO string too. Only the claimed subset is validated, so a field that is
+// missing or malformed is skipped.
+function tripInstants(doc: any): number[] {
+  const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  const legs = (v: unknown) => list(v).flatMap((leg) => [leg?.from?.planned, leg?.to?.planned]);
+  const route = (alt: any) => [alt?.arrival, ...legs(alt?.legs)];
+  return [
+    doc.planned.departure,
+    doc.planned.arrival,
+    ...legs(doc.planned.legs),
+    doc.actualArrival,
+    ...list(doc.missedConnections).flatMap((m) => [m?.plannedDeparture, m?.actualDeparture, m?.arrivedAt]),
+    ...route(doc.fastestAlternative),
+    ...route(doc.fasterIfOnTime),
+    ...list(doc.actuals?.evidence).flatMap((e) => [e?.boarding?.planned, e?.boarding?.actual, e?.alighting?.planned, e?.alighting?.actual]),
+  ]
+    .filter((t): t is string => typeof t === "string" && INSTANT.test(t) && Number.isFinite(fromIso(t)))
+    .map(fromIso);
+}
+
+// A current document is judged exactly as check computed it. A legacy one through the repeated autumn
+// hour may rest on a train the old store ruled out by misplacing its times (02:01+02:00 for 02:01+01:00),
+// which no field of the document shows; a rerun of check settles it. The window spans every time of the
+// trip and starts no later than the departure's day: the traveller's own train leaving seconds early at
+// 02:59:50+01:00, put an hour back, boarded them onto an earlier train, and a document can keep every time
+// outside the hour (S 9503 at 03:01+01:00 for a 03:02+01:00 departure) with only an origin delay of -62 min.
+// main (349f23c) read an observed HH:MM as the first instant after --dep, so 17:00 for a 17:10 departure
+// was saved as the next day, 1,410 min late; a fresh check rejects anything over 12 h from the plan.
 export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
+  if (check.rulesVersion !== undefined && check.rulesVersion >= RULES_VERSION) return check.certainty;
   const saved = savedCertainty(check);
-  const times = [check.actualArrival, ...(check.actuals?.evidence ?? []).flatMap((e) => [e.boarding?.actual, e.alighting?.actual])];
-  const unplaced = [...new Set(times.filter((t): t is string => t != null && inRepeatedHour(fromIso(t) / 1000)))].sort((a, b) => fromIso(a) - fromIso(b));
-  if (!unplaced.length) return saved;
-  const listed = unplaced.map((t) => t.slice(11)).join(", ");
-  return { definite: false, reasons: [...saved.reasons, `official times in the repeated autumn hour cannot be placed (${listed}); rerun check`] };
+  const reasons = [...saved.reasons];
+  if (check.actualArrival !== null && Math.abs(fromIso(check.actualArrival) - fromIso(check.planned.arrival)) > MAX_OBSERVED_OFF_PLAN_MS) {
+    reasons.push("observed arrival more than 12 h from the plan; rerun check");
+  }
+  const dayStart = brusselsToEpoch(localDate(fromIso(check.planned.departure)), "00:00");
+  const [start, end] = tripInstants(check).reduce(([lo, hi], t) => [Math.min(lo, t), Math.max(hi, t)], [dayStart, -Infinity]);
+  if (touchesRepeatedHour(start / 1000, end / 1000)) {
+    reasons.push("the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check");
+  }
+  return reasons.length === saved.reasons.length ? saved : { definite: false, reasons };
 }
 
 const hhmm = (iso: string) => iso.slice(11, 16);
