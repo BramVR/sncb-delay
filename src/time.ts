@@ -1,0 +1,83 @@
+const ZONE = "Europe/Brussels";
+const MINUTE = 60_000;
+
+const partsFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: ZONE,
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+type LocalParts = { year: string; month: string; day: string; hour: string; minute: string; second: string };
+
+function localParts(epochMs: number): LocalParts {
+  const out: Record<string, string> = {};
+  for (const part of partsFormatter.formatToParts(epochMs)) out[part.type] = part.value;
+  return out as LocalParts;
+}
+
+function offsetMinutes(epochMs: number): number {
+  const p = localParts(epochMs);
+  const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return Math.round((asUtc - Math.floor(epochMs / 1000) * 1000) / MINUTE);
+}
+
+export function brusselsToEpoch(date: string, time: string): number {
+  const [y, mo, d] = date.split("-").map(Number) as [number, number, number];
+  const [h, mi] = time.split(":").map(Number) as [number, number];
+  const wall = Date.UTC(y, mo - 1, d, h, mi);
+  const first = wall - offsetMinutes(wall) * MINUTE;
+  return wall - offsetMinutes(first) * MINUTE;
+}
+
+export function toIso(epochMs: number): string {
+  const p = localParts(epochMs);
+  const off = offsetMinutes(epochMs);
+  const sign = off < 0 ? "-" : "+";
+  const abs = Math.abs(off);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}${sign}${hh}:${mm}`;
+}
+
+export function fromIso(iso: string): number {
+  return Date.parse(iso);
+}
+
+export function localDate(epochMs: number): string {
+  const p = localParts(epochMs);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+export function localTime(epochMs: number): string {
+  const p = localParts(epochMs);
+  return `${p.hour}:${p.minute}`;
+}
+
+export function addMonths(date: string, months: number): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+export function isCalendarDate(date: string): boolean {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) === date;
+}
+
+export function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+export function minutesBetween(fromMs: number, toMs: number): number {
+  return Math.round((toMs - fromMs) / MINUTE);
+}
+
+export { MINUTE };
