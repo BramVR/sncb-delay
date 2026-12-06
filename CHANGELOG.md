@@ -12,5 +12,6 @@
 - `check` on a cached date: an official record replaced by a manual value is marked `overriddenBy: "manual"` in `actuals.evidence`, with a note quoting both times.
 - `check` on an uncached past date: notes say which `ingest` command covers it, or when Infrabel publishes that month.
 - `scan`: check one departure across a date range (up to 366 days) and list per-date status, ready claim forms for 60+ minute delays and the season-ticket frequent-delay count; dates without data are `unknown`, never on time, and so are dates whose arrival assumed a train on time for want of an actual.
+- `check`/`scan` on an itinerary derived from Infrabel data (`infrabel-planned`): a delay under 60 minutes is not proof (a canceled connection is invisible there), so `scan` reports it `unknown`; 60+ stays claimable as a lower bound, with a note.
 - `--store DIR` / `SNCB_DELAY_STORE` choose the local store (default: the platform data directory).
 - `check` output: `attribution` is now a list (iRail CC BY 4.0, Infrabel CC0 1.0).

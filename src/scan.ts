@@ -1,4 +1,4 @@
-import { type CheckContext, type CheckOutput, checkTrip, claimForm, IRAIL_ATTRIBUTION, ingestAdvice } from "./check.ts";
+import { type CheckContext, type CheckOutput, checkTrip, claimForm, DERIVED_PLAN_STEP, IRAIL_ATTRIBUTION, ingestAdvice } from "./check.ts";
 import { CliError } from "./errors.ts";
 import { INFRABEL_ATTRIBUTION } from "./infrabel.ts";
 import { COMPENSATION_URL_NL, DELAY_CERTIFICATE_URL, type TicketType, trackRule } from "./rules.ts";
@@ -77,6 +77,15 @@ function classify(date: string, check: CheckOutput, nowMs: number): ScanDay {
       ? `Infrabel data for ${date} does not settle the arrival: ${check.notes.filter((n) => !n.startsWith("Next steps")).join(" ")}`
       : `no official actuals stored for ${date}${check.notes.some((n) => n.includes("not finished")) ? " and the journey has not finished" : "; iRail realtime is gone after about 2 days"}`;
     return { ...base, status: "unknown", reason, nextStep: (official ? null : ingestAdvice(date, nowMs)) ?? CERTIFICATE_STEP };
+  }
+  // Under 60 on an itinerary derived from Infrabel may hide a canceled connection (see check's note).
+  if (check.planned.basis === "infrabel-planned" && check.delayMinutes < LONG_DELAY_MINUTES) {
+    return {
+      ...base,
+      status: "unknown",
+      reason: `measured ${check.delayMinutes} min against an itinerary derived from Infrabel data (no iRail timetable for this departure), which cannot show a canceled connection: under ${LONG_DELAY_MINUTES} minutes this is not proof`,
+      nextStep: DERIVED_PLAN_STEP,
+    };
   }
   const measured = {
     ...base,
