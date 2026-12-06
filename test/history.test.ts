@@ -386,6 +386,41 @@ describe("a planned itinerary derived from Infrabel times by wall-clock minute",
   });
 });
 
+// Real 2026-09-04 (fixture rows): L 4881 was due to leave Antoing at 09:33 (Blaton 09:46) and left at
+// 11:17:03; L 4882 left at 10:33:24 and reached Blaton at 10:46:14. The traveller was at Antoing from
+// 09:33, so an observed arrival before L 4881's actual departure is the train they took instead. The
+// iRail timetable answer is synthetic (planned times only); station ids resolve to PTCARs by name.
+describe("observed arrival on a later train than the selected one (2026-09-04 Antoing -> Blaton 09:33)", () => {
+  const at = (hhmm: string) => Date.parse(`2026-09-04T${hhmm}:00+02:00`);
+  const end = (station: string, id: string, hhmm: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(at(hhmm) / 1000),
+    delay: "0",
+    canceled: "0",
+    vehicle: "BE.NMBS.L4881",
+    vehicleinfo: { shortname: "L 4881" },
+  });
+  const timetable = { departure: end("Antoing", "BE.NMBS.008885704", "09:33"), arrival: end("Blaton", "BE.NMBS.008885001", "09:46") };
+  const served = { [connectionsUrl("Antoing", "Blaton", at("09:33"))]: { status: 200, body: JSON.stringify({ connection: [timetable] }) } };
+  const d = () => ({ ...cached(), fetch: fixtureFetch(served, { irail: false }) });
+  const trip = ["--date", "2026-09-04", "--from", "Antoing", "--to", "Blaton", "--dep", "09:33", "--ticket", "flex"];
+  const claimOf = async (out: any) => ((await runClaim([], { readInput: async () => JSON.stringify(out) })).output as any).form;
+
+  it("claims 60 min on L 4882 without an observation", async () => {
+    const out = await check(trip, d());
+    assert.equal(out.planned.basis, "irail-timetable");
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.delayMinutes, out.certainty.definite], [["L 4882"], "2026-09-04T10:46:14+02:00", 60, true]);
+    assert.equal((await claimOf(out)).delayMinutes, 60);
+  });
+
+  it("accepts --observed-arrival 10:46, before L 4881 left, and claims 60 min", async () => {
+    const out = await check([...trip, "--observed-arrival", "10:46"], d());
+    assert.deepEqual([out.actualArrival, out.arrivalBasis, out.delayMinutes, out.certainty.definite], ["2026-09-04T10:46:00+02:00", "min(observed, computed)", 60, true]);
+    assert.equal((await claimOf(out)).delayMinutes, 60);
+  });
+});
+
 describe("several trains in one wall-clock minute at one UTC offset", () => {
   // Real 2026-09-09: IC 2810 leaves Gent-Sint-Pieters at 11:41:00 (Brussel-Noord 12:22), IC 2309 at
   // 11:41:24 (Brussel-Noord 12:32). Two trains in a minute are not two instants of the same minute.

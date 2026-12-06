@@ -261,20 +261,20 @@ describe("check", () => {
 
   // The reviewer's case B: 17:00 is nearest the planned 17:30 that day, and the train had not left yet
   // (main read it as 17:00 the next day, a 1,410-min claim).
-  it("rejects an observed arrival before the train left (17:10:20, planned 17:30, observed 17:00)", async () => {
+  it("rejects an observed arrival before the train was due to leave (17:10:20, planned 17:30, observed 17:00)", async () => {
     const departure = "2026-12-04T17:10:20+01:00";
     await assert.rejects(
       runCheck([...oneTrainArgs(departure), "--offline", "--observed-arrival", "17:00"], oneTrainDeps(departure, "2026-12-04T17:30:00+01:00", 0)),
-      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /before the train left/.test(err.message),
+      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /before the train was due to leave Puurs at 17:10:00/.test(err.message),
     );
   });
 
-  it("rejects an observed arrival before the train's actual departure (17:10 left 30 min late, observed 17:35)", async () => {
+  // Before the selected train's actual departure is fine: the traveller was at Puurs from 17:10 and could
+  // have taken any train after it.
+  it("accepts an observed arrival before the train's actual departure (17:10 left 30 min late, observed 17:35)", async () => {
     const departure = "2026-12-04T17:10:00+01:00";
-    await assert.rejects(
-      runCheck([...oneTrainArgs(departure), "--observed-arrival", "17:35"], oneTrainDeps(departure, "2026-12-04T17:30:00+01:00", 1800)),
-      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /before the train left Puurs at 17:40/.test(err.message),
-    );
+    const out = (await runCheck([...oneTrainArgs(departure), "--observed-arrival", "17:35"], oneTrainDeps(departure, "2026-12-04T17:30:00+01:00", 1800))).output as Check;
+    assert.deepEqual([out.actualArrival, out.arrivalBasis, out.delayMinutes], ["2026-12-04T17:35:00+01:00", "min(observed, computed)", 5]);
   });
 
   // 14:00 that day is 12 h 10 min after the planned 01:50; the next day is further.

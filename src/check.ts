@@ -1,6 +1,6 @@
 import { type ActualsSource, type ActualsStatus, applyActuals, type ManualActuals, trainKey, unmatchedTrains } from "./actuals.ts";
 import { CliError } from "./errors.ts";
-import { type Alternative, type ArrivalBasis, departureTime, evaluate, type FindAlternatives, type Journey, type Leg, type MissedConnection } from "./evaluate.ts";
+import { type Alternative, type ArrivalBasis, evaluate, type FindAlternatives, type Journey, type Leg, type MissedConnection } from "./evaluate.ts";
 import { type Day, day as dayModel, type Evidence } from "./history.ts";
 import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } from "./infrabel.ts";
 import type { Connections, IrailClient } from "./irail.ts";
@@ -261,7 +261,8 @@ const MAX_OBSERVED_OFF_PLAN_MS = 12 * 3600_000;
 
 // The candidate nearest the selected journey's planned arrival. Never ordered from a departure: --dep
 // may name another instant than the train's (02:50+01:00 for 02:50+02:00), and an HH:MM read against a
-// departure with seconds (17:10:20) rolled 17:10 to the next day. It cannot precede the departure's minute.
+// departure with seconds (17:10:20) rolled 17:10 to the next day. It cannot precede the planned departure's
+// minute, but may precede the train's actual one: the traveller could take any later train instead.
 function observedInstant(wall: string, candidates: number[], journey: Journey): string {
   const first = journey.legs[0]!;
   const plannedArrival = fromIso(journey.legs.at(-1)!.to.planned);
@@ -270,11 +271,11 @@ function observedInstant(wall: string, candidates: number[], journey: Journey): 
   if (off(at) > MAX_OBSERVED_OFF_PLAN_MS) {
     throw new CliError("invalid_actuals", `observed arrival ${wall} is not within 12 hours of the planned arrival ${toIso(plannedArrival).slice(11)}`);
   }
-  const departed = Math.floor(Math.max(fromIso(first.from.planned), departureTime(first)) / MINUTE) * MINUTE;
-  if (at < departed) {
+  const due = Math.floor(fromIso(first.from.planned) / MINUTE) * MINUTE;
+  if (at < due) {
     throw new CliError(
       "invalid_actuals",
-      `observed arrival ${wall} (${toIso(at).slice(11)}, nearest the planned arrival) is before the train left ${first.from.station.name} at ${toIso(departed).slice(11)}`,
+      `observed arrival ${wall} (${toIso(at).slice(11)}, nearest the planned arrival) is before the train was due to leave ${first.from.station.name} at ${toIso(due).slice(11)}`,
     );
   }
   return toIso(at);
