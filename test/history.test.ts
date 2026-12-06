@@ -116,6 +116,16 @@ describe("check on a date with cached Infrabel data", () => {
 
     assert.ok(out.notes.some((n: string) => n.startsWith("Manual actuals on a cached date only adjust trains the alternative search already found")));
 
+    // A manual --delay makes the computed 18:40 beat the observed 19:30: the note names the computed arrival.
+    const both = await check([...trip("2026-10-15"), "--delay", "IC 4238=2", "--observed-arrival", "19:30"]);
+    assert.deepEqual([both.actualArrival, both.arrivalBasis], ["2026-10-15T18:40:00+02:00", "min(observed, computed)"]);
+    assert.ok(!both.notes.some((n: string) => n.startsWith("Observed arrival 18:40:00")));
+    assert.ok(both.notes.includes("Observed arrival 19:30:00 (--delay/--observed-arrival flags) is later than the computed arrival 18:40:00, which is used."));
+    assert.ok(both.notes.includes("IC 4238 arrival at Turnhout: manual 2 min late (18:40:00) replaces the official 18:38:29 (--delay/--observed-arrival flags)."));
+    const later = await check([...trip("2026-10-15"), "--observed-arrival", "19:30"]);
+    assert.equal(later.actuals.evidence[1].alighting.overriddenBy, undefined);
+    assert.ok(later.notes.some((n: string) => n.includes("is later than the computed arrival 18:38:29")));
+
     const plain = await check(trip("2026-10-15"));
     assert.ok(!plain.notes.some((n: string) => n.startsWith("Manual actuals on a cached date")));
     assert.ok(plain.actuals.evidence.every((e: any) => e.boarding?.overriddenBy === undefined && e.alighting?.overriddenBy === undefined));

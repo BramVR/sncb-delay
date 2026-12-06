@@ -258,10 +258,15 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   }
   const actuals: ActualsStatus = { available: finished, sources, tried, evidence };
 
+  // min(observed, computed): only an observed arrival that won replaces the official record.
   const lastRecord = evidence.at(-1)?.alighting;
-  if (observedArrival && ev.actualArrival && ev.arrivalBasis !== "computed" && lastRecord && fromIso(ev.actualArrival) !== fromIso(lastRecord.actual)) {
-    lastRecord.overriddenBy = "manual";
-    notes.push(`Observed arrival ${ev.actualArrival.slice(11, 19)} (${q.manual!.label}) replaces the official ${lastRecord.actual.slice(11, 19)} of ${evidence.at(-1)!.train} at ${lastRecord.station}.`);
+  if (observedArrival && ev.actualArrival) {
+    if (fromIso(ev.actualArrival) !== fromIso(observedArrival)) {
+      notes.push(`Observed arrival ${observedArrival.slice(11, 19)} (${q.manual!.label}) is later than the computed arrival ${ev.actualArrival.slice(11, 19)}, which is used.`);
+    } else if (lastRecord && fromIso(ev.actualArrival) !== fromIso(lastRecord.actual)) {
+      lastRecord.overriddenBy = "manual";
+      notes.push(`Observed arrival ${ev.actualArrival.slice(11, 19)} (${q.manual!.label}) replaces the official ${lastRecord.actual.slice(11, 19)} of ${evidence.at(-1)!.train} at ${lastRecord.station}.`);
+    }
   }
   if (ev.actualArrival !== null && !finished) {
     notes.push(`The journey has not finished yet (forecast arrival ${localTime(fromIso(ev.actualArrival))}); rerun after arrival.`);
