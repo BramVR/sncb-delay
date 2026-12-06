@@ -209,7 +209,10 @@ Runs `check` for the same departure on every matching date (at most 366 days) an
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source.
 - `summary` counts and attribution for both data sources.
 
-Real result, Puurs to Turnhout at 17:06 on weekdays 2026-09-04 to 2026-11-30 (62 dates, 27 seconds including one iRail timetable request per date): 4 dates of 60 or more minutes (S32 2567 did not call at Puurs on 2026-10-06, 10-07, 10-30 and 11-23), 58 under 30.
+Real results on weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 35 seconds including one iRail timetable request per date):
+
+- Puurs to Turnhout at 17:06: 3 dates of 60 or more minutes (2026-10-07, 10-30, 11-23: S32 2567 did not call at Puurs, so S32 2367 at 17:36 and IC 4239), 1 at 59 min 48 s (2026-10-06, not a claim), 58 under 30.
+- Turnhout to Puurs at 07:21: 3 dates of 60 or more minutes (2026-09-15, 10-19, 10-29), 2 at 30 to 59 minutes (2026-09-08 at 59 min 57 s), 55 under 30, 2 without a 07:21 train (2026-10-12 reduced service, 11-11 public holiday).
 
 ### Data sources
 
