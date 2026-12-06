@@ -3,6 +3,7 @@ package sncb
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -70,6 +71,7 @@ type CheckOutput struct {
 	ArrivalBasis       *string            `json:"arrivalBasis"`
 	DelayMinutes       *int               `json:"delayMinutes"`
 	DelaySeconds       *int64             `json:"delaySeconds"`
+	Certainty          Certainty          `json:"certainty"`
 	MissedConnections  []MissedConnection `json:"missedConnections"`
 	FastestAlternative *Alternative       `json:"fastestAlternative"`
 	FasterIfOnTime     *Alternative       `json:"fasterIfOnTime"`
@@ -77,6 +79,14 @@ type CheckOutput struct {
 	Compensation       Compensation       `json:"compensation"`
 	Attribution        []Attribution      `json:"attribution"`
 	Notes              []string           `json:"notes"`
+}
+
+// Certainty says whether the delay may be taken as proof. Any reason makes it not definite: scan
+// reports the day unknown and claim refuses without --force. NextSteps say how to settle it.
+type Certainty struct {
+	Definite  bool     `json:"definite"`
+	Reasons   []string `json:"reasons"`
+	NextSteps []string `json:"nextSteps"`
 }
 
 type checkContext struct {
@@ -140,6 +150,44 @@ func noMatch(q checkQuery, nearest []Journey) *CliError {
 	return e
 }
 
+type departureOut struct {
+	Departure string   `json:"departure"`
+	UTCOffset string   `json:"utcOffset"`
+	Trains    []string `json:"trains"`
+}
+
+// On the autumn change a wall-clock --dep names two instants. Two departures at different instants are
+// two trips; response order must never pick one.
+func ambiguousDeparture(q checkQuery, journeys []Journey) *CliError {
+	departures := []departureOut{}
+	for _, j := range journeys {
+		at := j.Legs[0].From.Planned
+		departures = append(departures, departureOut{at, at[19:], trainsOf(j.Legs)})
+	}
+	slices.SortStableFunc(departures, func(a, b departureOut) int { return cmpInt64(fromIso(a.Departure), fromIso(b.Departure)) })
+	list := make([]string, len(departures))
+	for i, d := range departures {
+		list[i] = fmt.Sprintf("%s%s (%s)", d.Departure[11:19], d.UTCOffset, strings.Join(d.Trains, " + "))
+	}
+	e := cliError("ambiguous_departure",
+		fmt.Sprintf("--dep %s on %s falls in the hour repeated by the autumn clock change, and departures at both instants match: %s; sncb-delay cannot tell which one the traveller took", q.dep, q.date, strings.Join(list, " and ")),
+		KV{"departures", departures},
+		KV{"nextSteps", []string{fmt.Sprintf("Get the delay certificate for the train you took (%s, about 7 days back).", delayCertificateURL)}})
+	e.Exit = 2
+	return e
+}
+
+// single returns the one journey per departure instant, or nil; two instants are ambiguous.
+func single(q checkQuery, journeys []Journey) (*Journey, error) {
+	switch len(journeys) {
+	case 0:
+		return nil, nil
+	case 1:
+		return &journeys[0], nil
+	}
+	return nil, ambiguousDeparture(q, journeys)
+}
+
 // The store holds only trains that ran, so without the iRail timetable a missing departure may be a
 // canceled train rather than one that was never scheduled.
 func itineraryUnknown(q checkQuery, irailFailure string, nearest []Journey) *CliError {
@@ -185,16 +233,74 @@ func nearThreshold(planned, actual string, delaySeconds int64, thresholds []int)
 
 var longDelayMinutes = tracks[trackLongDelay].thresholdMinutes
 
-// The store holds only trains that ran, so a plan derived from it cannot see a canceled connection and
-// may plan a later arrival than the real timetable (2026-11-24: 72 s measured, 16 min 12 s real).
-var derivedPlanStep = fmt.Sprintf("Rerun when the iRail timetable has this departure, or get the delay certificate (%s, about 7 days back).", delayCertificateURL)
+// The store holds only trains that ran, so a plan derived from it cannot see a canceled train (2026-11-24:
+// 72 s measured, 16 min 12 s real), and without the timetable even the first train may not be the
+// traveller's: the planned itinerary itself, and so any delay against it, is unproven in both directions.
+var (
+	derivedPlanStep = fmt.Sprintf("Rerun when the iRail timetable has this departure, or get the delay certificate (%s, about 7 days back).", delayCertificateURL)
+	derivedPlanNote = "The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. " + derivedPlanStep
+	certificateStep = fmt.Sprintf("Get the delay certificate (%s, about 7 days back) and run check with manual actuals.", delayCertificateURL)
+)
 
-func derivedPlanNote(delayMinutes int) string {
-	why := "The itinerary was derived from Infrabel data, which holds only trains that ran: a canceled connection is invisible there, so the real planned arrival may be earlier and the real delay larger."
-	if delayMinutes >= longDelayMinutes {
-		return why + " The delay above is a lower bound on the real delay."
+// band: 0 under 30 minutes, 1 for 30-59, 2 for 60 or more.
+func band(minutes int) int {
+	switch {
+	case minutes >= longDelayMinutes:
+		return 2
+	case minutes >= tracks[trackFrequent].thresholdMinutes:
+		return 1
 	}
-	return fmt.Sprintf("%s A delay under %d minutes on this basis is not proof. %s", why, longDelayMinutes, derivedPlanStep)
+	return 0
+}
+
+type measured struct {
+	date, basis, plannedArrival string
+	actualArrival               *string
+	delayMinutes                *int
+	fastestAlternative          *Alternative
+	fasterIfOnTime              *Alternative
+	unusable                    []string
+}
+
+// certaintyOf is the one place that decides whether a result is proof; scan and claim only read it.
+func certaintyOf(m measured) Certainty {
+	reasons := []string{}
+	steps := newSet()
+	// Without the timetable the itinerary itself is a guess (see derivedPlanNote): no delay on it is proof.
+	if m.basis == "infrabel-planned" {
+		against := ""
+		if m.delayMinutes != nil {
+			against = fmt.Sprintf(" (measured %d min against it, not proof)", *m.delayMinutes)
+		}
+		reasons = append(reasons, "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on"+against)
+		steps.add(derivedPlanStep)
+	}
+	// Trains the arrival rests on without an actual: the reroute's assumed arrivals, and those of a faster
+	// unverified route when it would land in another delay band.
+	if m.actualArrival != nil && m.delayMinutes != nil {
+		assumed := newSet()
+		if m.fastestAlternative != nil {
+			for _, t := range m.fastestAlternative.AssumedOnTime {
+				assumed.add(t)
+			}
+		}
+		if f := m.fasterIfOnTime; f != nil && band(int(math.Floor(float64(fromIso(f.Arrival)-fromIso(m.plannedArrival))/minuteMs))) != band(*m.delayMinutes) {
+			for _, t := range f.AssumedOnTime {
+				assumed.add(t)
+			}
+		}
+		if assumed.size() > 0 {
+			names := strings.Join(assumed.list, ", ")
+			reasons = append(reasons, fmt.Sprintf("the computed arrival (%s) assumes %s ran on time: no actual time for them on %s", localTime(fromIso(*m.actualArrival)), names, m.date))
+			steps.add(fmt.Sprintf(`%s Or rerun check with --delay "TRAIN=MIN" for %s.`, certificateStep, names))
+		}
+	}
+	// Missing official times are never estimated; a route through one could have been faster.
+	if len(m.unusable) > 0 {
+		reasons = append(reasons, "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: "+strings.Join(m.unusable, "; "))
+		steps.add(certificateStep)
+	}
+	return Certainty{len(reasons) == 0, reasons, steps.values()}
 }
 
 // legsTaken: the planned legs up to the reroute, then the alternative's legs.
@@ -254,13 +360,18 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		}
 		observedArrival = ptr(toIso(ms))
 	}
-	matches := func(c Connections) *Journey {
+	// By wall-clock minute, like the Infrabel plan; the first journey per departure instant.
+	matches := func(c Connections) (*Journey, error) {
+		var byInstant []Journey
+		seen := map[int64]bool{}
 		for _, j := range c.Journeys {
-			if fromIso(j.Legs[0].From.Planned) == depMs {
-				return &j
+			at := fromIso(j.Legs[0].From.Planned)
+			if localTime(at) == q.dep && localDate(at) == q.date && !seen[at] {
+				seen[at] = true
+				byInstant = append(byInstant, j)
 			}
 		}
-		return nil
+		return single(q, byInstant)
 	}
 	minTransfer := int64(q.minTransfer)
 
@@ -269,6 +380,8 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	sources := []any{}
 	tried := []Tried{}
 	responses := []labeledConnections{}
+	// Stops the cached alternative search skipped for lack of an official time.
+	unusable := newSet()
 	day, err := ctx.day(q.date)
 	if err != nil {
 		return nil, err
@@ -285,7 +398,9 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		c, err := ctx.irail.connections(q.from, q.to, depMs, false)
 		if err == nil {
 			found = &c
-			journey = matches(c)
+			if journey, err = matches(c); err != nil {
+				return nil, err
+			}
 		} else if ce, ok := asCliError(err, "irail_error"); ok {
 			irailFailure = ce.Message
 		} else {
@@ -316,7 +431,9 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 			if err != nil {
 				return nil, err
 			}
-			journey = day.planned(from.Ptcar, to.Ptcar, depMs, minTransfer)
+			if journey, err = single(q, day.planned(from.Ptcar, to.Ptcar, q.date, q.dep, minTransfer)); err != nil {
+				return nil, err
+			}
 			if journey == nil && irailFailure != "" {
 				return nil, itineraryUnknown(q, irailFailure, day.nearest(from.Ptcar, to.Ptcar, depMs, minTransfer))
 			}
@@ -342,7 +459,11 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 			if dest == nil {
 				return out, nil
 			}
-			for _, j := range day.alternatives(stationID, readyAt, *dest, minTransfer) {
+			journeys, skipped := day.alternatives(stationID, readyAt, *dest, minTransfer)
+			for _, stop := range skipped {
+				unusable.add(stop)
+			}
+			for _, j := range journeys {
 				out = append(out, applyActuals(j, q.manual, matched))
 			}
 			return out, nil
@@ -353,7 +474,10 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		if err != nil {
 			return nil, err
 		}
-		journey := matches(found)
+		journey, err := matches(found)
+		if err != nil {
+			return nil, err
+		}
 		if journey == nil {
 			return nil, noMatch(q, found.Journeys)
 		}
@@ -414,11 +538,16 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	}
 	actuals := ActualsStatus{finished, sources, tried, evidence}
 
-	if len(evidence) > 0 {
-		lastEvidence := evidence[len(evidence)-1]
-		if rec := lastEvidence.Alighting; observedArrival != nil && ev.ActualArrival != nil && (ev.ArrivalBasis == nil || *ev.ArrivalBasis != "computed") && rec != nil && fromIso(*ev.ActualArrival) != fromIso(rec.Actual) {
-			rec.OverriddenBy = "manual"
-			notes = append(notes, fmt.Sprintf("Observed arrival %s (%s) replaces the official %s of %s at %s.", (*ev.ActualArrival)[11:19], q.manual.Label, rec.Actual[11:19], lastEvidence.Train, rec.Station))
+	// min(observed, computed): only an observed arrival that won replaces the official record.
+	if observedArrival != nil && ev.ActualArrival != nil {
+		if fromIso(*ev.ActualArrival) != fromIso(*observedArrival) {
+			notes = append(notes, fmt.Sprintf("Observed arrival %s (%s) is later than the computed arrival %s, which is used.", (*observedArrival)[11:19], q.manual.Label, (*ev.ActualArrival)[11:19]))
+		} else if len(evidence) > 0 {
+			lastEvidence := evidence[len(evidence)-1]
+			if rec := lastEvidence.Alighting; rec != nil && fromIso(*ev.ActualArrival) != fromIso(rec.Actual) {
+				rec.OverriddenBy = "manual"
+				notes = append(notes, fmt.Sprintf("Observed arrival %s (%s) replaces the official %s of %s at %s.", (*ev.ActualArrival)[11:19], q.manual.Label, rec.Actual[11:19], lastEvidence.Train, rec.Station))
+			}
 		}
 	}
 	if ev.ActualArrival != nil && !finished {
@@ -448,8 +577,8 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 			notes = append(notes, note)
 		}
 	}
-	if basis == "infrabel-planned" && finished && ev.DelayMinutes != nil {
-		notes = append(notes, derivedPlanNote(*ev.DelayMinutes))
+	if basis == "infrabel-planned" {
+		notes = append(notes, derivedPlanNote)
 	}
 	if ev.NoAlternativeFrom != nil {
 		notes = append(notes, fmt.Sprintf("No catchable alternative found from %s.", ev.NoAlternativeFrom.Name))
@@ -475,6 +604,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		out.ActualArrival, out.ArrivalBasis, out.DelayMinutes, out.DelaySeconds = ev.ActualArrival, ev.ArrivalBasis, ev.DelayMinutes, ev.DelaySeconds
 		delayMinutes = ev.DelayMinutes
 	}
+	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values()})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)
@@ -496,6 +626,9 @@ type claimable struct {
 	ticket                   string
 	reached                  bool // the occasional-long-delay track was reached
 	claimDeadline            any
+	certainty                any // as read, for the refusal details
+	definite                 bool
+	reasons                  []string
 }
 
 type ClaimForm struct {
@@ -544,5 +677,5 @@ func (c *CheckOutput) claimable() claimable {
 		}
 	}
 	legs := c.Planned.Legs
-	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline}
+	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons}
 }

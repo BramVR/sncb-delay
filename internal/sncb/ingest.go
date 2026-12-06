@@ -355,13 +355,11 @@ func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool
 			return nil
 		}
 		trains := newTrainSet()
-		var existing *DayData
-		if written[date] || source.yesterday {
-			if existing, err = readDay(dir, date); err != nil {
+		if written[date] {
+			existing, err := readDay(dir, date)
+			if err != nil {
 				return err
 			}
-		}
-		if written[date] {
 			trains.merge(existing.Trains)
 		}
 		trains.merge(buffer.list())
@@ -370,8 +368,14 @@ func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool
 		for _, t := range list {
 			summary.Stops += len(t.Stops)
 		}
-		if source.yesterday && existing != nil && isMonthlyDataset(existing.Dataset) {
-			summary.Skipped = fmt.Sprintf("monthly data (%s) already stored; D-1 never overwrites it", existing.Dataset)
+		stored := ""
+		if source.yesterday && !written[date] {
+			if stored, err = storedDataset(dir, date); err != nil {
+				return err
+			}
+		}
+		if isMonthlyDataset(stored) {
+			summary.Skipped = fmt.Sprintf("monthly data (%s) already stored; D-1 never overwrites it", stored)
 		} else {
 			if err := writeDay(dir, DayData{date, dataset, url, ingestedAt, list}); err != nil {
 				return err

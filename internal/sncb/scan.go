@@ -2,7 +2,6 @@ package sncb
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -104,46 +103,13 @@ func weekdayOf(date string) string {
 // Infrabel data shows when the train ran late, never who was on it.
 const travelCaveat = "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming."
 
-var certificateStep = fmt.Sprintf("Get the delay certificate (%s, about 7 days back) and run check with manual actuals.", delayCertificateURL)
-
-// band: 0 under 30 minutes, 1 for 30-59, 2 for 60 or more.
-func band(minutes int) int {
-	switch {
-	case minutes >= longDelayMinutes:
-		return 2
-	case minutes >= qualifyingMinutes:
-		return 1
-	}
-	return 0
-}
-
-// Trains the day's verdict rests on without an actual: the reroute's assumed arrivals, and those of a
-// faster unverified route when it would land in another delay band.
-func assumedOnTime(c *CheckOutput) []string {
-	if c.DelayMinutes == nil {
-		return nil
-	}
-	var trains []string
-	if c.FastestAlternative != nil {
-		trains = append(trains, c.FastestAlternative.AssumedOnTime...)
-	}
-	if f := c.FasterIfOnTime; f != nil {
-		minutes := int(math.Floor(float64(fromIso(f.Arrival)-fromIso(c.Planned.Arrival)) / minuteMs))
-		if band(minutes) != band(*c.DelayMinutes) {
-			trains = append(trains, f.AssumedOnTime...)
-		}
-	}
-	return dedupe(trains)
-}
-
 func classify(date string, c *CheckOutput, nowMs int64) ScanDay {
 	base := ScanDay{Date: date, Weekday: weekdayOf(date)}
-	// A computed arrival that assumed a train on time is a timetable estimate, not a measured result.
-	assumed := assumedOnTime(c)
-	if c.ActualArrival != nil && len(assumed) > 0 {
+	// check decides certainty; scan never second-guesses it.
+	if !c.Certainty.Definite {
 		base.Status = "unknown"
-		base.Reason = fmt.Sprintf("the computed arrival (%s) assumes %s ran on time: no actual time for them on %s", hhmm(*c.ActualArrival), strings.Join(assumed, ", "), date)
-		base.NextStep = fmt.Sprintf(`%s Or rerun check with --delay "TRAIN=MIN" for %s.`, certificateStep, strings.Join(assumed, ", "))
+		base.Reason = strings.Join(c.Certainty.Reasons, "; ")
+		base.NextStep = strings.Join(c.Certainty.NextSteps, " ")
 		return base
 	}
 	if c.ActualArrival == nil || c.DelayMinutes == nil || c.DelaySeconds == nil {
@@ -169,13 +135,6 @@ func classify(date string, c *CheckOutput, nowMs int64) ScanDay {
 				base.NextStep = certificateStep
 			}
 		}
-		return base
-	}
-	// Under 60 on an itinerary derived from Infrabel may hide a canceled connection (see check's note).
-	if c.Planned.Basis == "infrabel-planned" && *c.DelayMinutes < longDelayMinutes {
-		base.Status = "unknown"
-		base.Reason = fmt.Sprintf("measured %d min against an itinerary derived from Infrabel data (no iRail timetable for this departure), which cannot show a canceled connection: under %d minutes this is not proof", *c.DelayMinutes, longDelayMinutes)
-		base.NextStep = derivedPlanStep
 		return base
 	}
 	base.DelayMinutes = c.DelayMinutes

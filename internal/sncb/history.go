@@ -69,6 +69,9 @@ func official(s Stop, delay *float64, canceled bool) Stop {
 	return Stop{Station: s.Station, Planned: s.Planned, Delay: delay, Canceled: canceled}
 }
 
+// Actual mode boards and alights only on official times, never estimates. A stop with a planned time
+// and no official one is skipped, and the search names it so check can say the result is not definite
+// (Sep-Nov 2026: none in 3.7 million stored stops, besides one run's last stop; see missingDepartures).
 func departs(s StopRecord, m mode) int64 {
 	if s.PlannedDep == noTime || m == modePlanned {
 		return s.PlannedDep
@@ -84,10 +87,14 @@ func arrives(s StopRecord, m mode) int64 {
 }
 
 type Day struct {
-	data      *DayData
-	places    *Stations
-	byNumber  map[string]*TrainRun
-	indexes   map[mode]map[int][]departure
+	data     *DayData
+	places   *Stations
+	byNumber map[string]*TrainRun
+	indexes  map[mode]map[int][]departure
+	// Departures with a planned time and no official one, by PTCAR: actual mode cannot board them. A
+	// run's last stored stop is no gap: past it the data has no stop, so no route could use the
+	// departure (2026-10-12: IC 2131 ended at Namen, planned on to Brussel-Zuid).
+	gaps      map[int][]departure
 	ptcarByID map[string]*int
 	// The itinerary's label per train number, so a train reads the same in planned legs and
 	// alternatives (evaluate tells the traveller's own train apart by label, and manual --delay keys
@@ -126,6 +133,37 @@ func (d *Day) departures(m mode) map[int][]departure {
 	}
 	d.indexes[m] = index
 	return index
+}
+
+func (d *Day) missingDepartures(ptcar int) []departure {
+	if d.gaps == nil {
+		d.gaps = map[int][]departure{}
+		for r, run := range d.data.Trains {
+			if !domesticTicketValid(run) {
+				continue
+			}
+			for i, s := range run.Stops {
+				if s.PlannedDep != noTime && s.ActualDep == noTime && i < len(run.Stops)-1 {
+					d.gaps[s.Ptcar] = append(d.gaps[s.Ptcar], departure{s.PlannedDep, r, i})
+				}
+			}
+		}
+	}
+	return d.gaps[ptcar]
+}
+
+func (d *Day) unusable(r, i int, arrival bool) string {
+	run := d.data.Trains[r]
+	s := run.Stops[i]
+	side, planned := "departure", s.PlannedDep
+	if arrival {
+		side, planned = "arrival", s.PlannedArr
+	}
+	train, ok := d.labels[run.Number]
+	if !ok {
+		train = trainLabel(run)
+	}
+	return fmt.Sprintf("%s at %s (planned %s %s, no official time)", train, d.ref(s.Ptcar).Name, side, iso(planned)[11:19])
 }
 
 func cmpInt64(a, b int64) int {
@@ -208,8 +246,11 @@ func (lm *labelMap) set(p int, l *label) {
 }
 
 // search finds the earliest arrival at dest riding one of starts first, with up to two transfers of
-// at least minTransfer minutes at the same station (round-based, like RAPTOR).
-func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, horizon int64) *label {
+// at least minTransfer minutes at the same station (round-based, like RAPTOR). In actual mode, every
+// stop the search skipped for lack of an official time goes into skipped: deliberately coarse (any
+// such arrival on a ridden train, any such departure from a reached station, up to the horizon), so a
+// result it might have changed is never reported as definite.
+func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, horizon int64, skipped *orderedSet) *label {
 	best := map[int]*label{}
 	bound := func() int64 {
 		if l, ok := best[dest]; ok {
@@ -221,6 +262,9 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 		stops := d.data.Trains[r].Stops
 		for j := board + 1; j < len(stops); j++ {
 			t := arrives(stops[j], m)
+			if planned := stops[j].PlannedArr; skipped != nil && t == noTime && planned != noTime && planned <= horizon {
+				skipped.add(d.unusable(r, j, true))
+			}
 			if t == noTime || t > horizon || t >= bound() {
 				continue
 			}
@@ -250,6 +294,13 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 			for _, x := range l.rides {
 				used[x.run] = true
 			}
+			if skipped != nil {
+				for _, g := range d.missingDepartures(p) {
+					if g.time <= horizon && !used[g.run] {
+						skipped.add(d.unusable(g.run, g.stop, false))
+					}
+				}
+			}
 			for i := lowerBound(list, l.time+minTransfer*60); i < len(list); i++ {
 				dep := list[i]
 				if dep.time >= bound() || dep.time > horizon {
@@ -265,21 +316,34 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 	return best[dest]
 }
 
-// planned derives an itinerary from Infrabel planned times: the earliest planned arrival whose first
-// train leaves `from` exactly at depMs.
-func (d *Day) planned(from, to int, depMs int64, minTransfer int64) *Journey {
-	dep := depMs / 1000
+// planned derives itineraries from Infrabel planned times whose first train leaves `from` in the
+// Brussels wall-clock minute dep (HH:MM) on date, one per departure instant: the earliest planned
+// arrival among the trains leaving then. Infrabel planned times carry seconds (20:22:54), and on the
+// autumn change a wall minute occurs twice, so two instants can match; the caller must not pick one.
+func (d *Day) planned(from, to int, date, dep string, minTransfer int64) []Journey {
 	var starts []departure
+	var instants []int64
 	for _, x := range d.departures(modePlanned)[from] {
-		if x.time*1000 == depMs {
+		if localTime(x.time*1000) == dep && localDate(x.time*1000) == date {
 			starts = append(starts, x)
+			if !slices.Contains(instants, x.time) {
+				instants = append(instants, x.time)
+			}
 		}
 	}
-	l := d.search(starts, to, modePlanned, minTransfer, dep+horizonS)
-	if l == nil {
-		return nil
+	out := []Journey{}
+	for _, t := range instants {
+		var at []departure
+		for _, x := range starts {
+			if x.time == t {
+				at = append(at, x)
+			}
+		}
+		if l := d.search(at, to, modePlanned, minTransfer, t+horizonS, nil); l != nil {
+			out = append(out, d.journey(l, modePlanned))
+		}
 	}
-	return ptr(d.journey(l, modePlanned))
+	return out
 }
 
 // nearest lists departures from `from` at or after depMs that reach `to`, by planned time.
@@ -288,7 +352,7 @@ func (d *Day) nearest(from, to int, depMs int64, minTransfer int64) []Journey {
 	out := []Journey{}
 	for i := lowerBoundMs(list, depMs); i < len(list) && len(out) < 5; i++ {
 		x := list[i]
-		if l := d.search([]departure{x}, to, modePlanned, minTransfer, x.time+horizonS); l != nil {
+		if l := d.search([]departure{x}, to, modePlanned, minTransfer, x.time+horizonS, nil); l != nil {
 			out = append(out, d.journey(l, modePlanned))
 		}
 	}
@@ -298,11 +362,19 @@ func (d *Day) nearest(from, to int, depMs int64, minTransfer int64) []Journey {
 // alternatives returns one candidate per distinct first train leaving the station within 3 h of atMs
 // (actual time), each the earliest actual arrival at `to` when boarding that train first. Ordered by
 // arrival, then earliest departure (a traveller takes the first train that gets them there), then
-// fewest legs; evaluate keeps the first catchable candidate among equal arrivals.
-func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int64) []Journey {
+// fewest legs; evaluate keeps the first catchable candidate among equal arrivals. unusable names the
+// stops the search skipped for lack of an official time, first trains from here included.
+func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int64) (journeys []Journey, unusable []string) {
+	skipped := newSet()
 	from := d.ptcarOfID(stationID)
 	if from == nil {
-		return []Journey{}
+		return []Journey{}, []string{}
+	}
+	at := float64(atMs) / 1000
+	for _, g := range d.missingDepartures(*from) {
+		if float64(g.time) <= at+alternativeWindowS {
+			skipped.add(d.unusable(g.run, g.stop, false))
+		}
 	}
 	list := d.departures(modeActual)[*from]
 	seen := map[int]bool{}
@@ -311,15 +383,14 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 		departs int64
 	}
 	var found []candidate
-	at := float64(atMs) / 1000
+	horizon := int64(math.Floor(at + horizonS))
 	for i := lowerBoundMs(list, atMs); i < len(list) && float64(list[i].time) <= at+alternativeWindowS; i++ {
 		x := list[i]
 		if seen[x.run] {
 			continue
 		}
 		seen[x.run] = true
-		horizon := int64(math.Floor(at + horizonS))
-		if l := d.search([]departure{x}, to, modeActual, minTransfer, horizon); l != nil {
+		if l := d.search([]departure{x}, to, modeActual, minTransfer, horizon, skipped); l != nil {
 			found = append(found, candidate{l, x.time})
 		}
 	}
@@ -332,14 +403,14 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 		}
 		return len(x.label.rides) - len(y.label.rides)
 	})
-	out := []Journey{}
+	journeys = []Journey{}
 	for i, f := range found {
 		if i == maxAlternatives {
 			break
 		}
-		out = append(out, d.journey(f.label, modeActual))
+		journeys = append(journeys, d.journey(f.label, modeActual))
 	}
-	return out
+	return journeys, skipped.values()
 }
 
 func (d *Day) findStop(run *TrainRun, from, to *int) (int, int) {

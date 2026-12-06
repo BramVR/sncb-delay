@@ -133,10 +133,7 @@ func travel(legs []Leg, start int64, atOrigin bool, depth int, w walk) (*trip, e
 			transfer = 0
 		}
 		canceled := leg.From.Canceled || leg.To.Canceled
-		// The traveller's own first train needs no departure actual: they board it whenever it leaves,
-		// even when the official record has it leaving seconds early.
-		own := depth == 0 && i == 0
-		if (own && canceled) || (!own && !catchable(leg, readyAt, transfer)) {
+		if !catchable(leg, readyAt, transfer) {
 			var actual *string
 			if !canceled && leg.From.Delay != nil && !leg.From.Forecast {
 				actual = ptr(toIso(departureTime(leg)))
@@ -350,7 +347,9 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 	if observedArrival != nil {
 		observed = ptr(fromIso(*observedArrival))
 	}
-	t, err := travel(planned.Legs, fromIso(first.From.Planned), true, 0, w)
+	// At the origin the traveller is on the platform for their own train, even when it leaves early
+	// (the official record has trains leaving seconds early): every reroute from there starts no later.
+	t, err := travel(planned.Legs, min(fromIso(first.From.Planned), departureTime(first)), true, 0, w)
 	if err != nil {
 		return Evaluation{}, err
 	}

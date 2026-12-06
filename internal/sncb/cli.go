@@ -372,7 +372,25 @@ func parseCheck(text string) (claimable, error) {
 	if schema, _ := str(raw, "schema"); schema != "sncb-delay/check@1" {
 		return claimable{}, invalid
 	}
-	c := claimable{trains: []string{}, trainsTaken: []string{}}
+	c := claimable{trains: []string{}, trainsTaken: []string{}, definite: true, reasons: []string{}}
+	// certainty is optional: a check@1 from before it (main at 349f23c) is read as definite, as that claim did.
+	c.certainty = Obj{{"definite", true}, {"reasons", []string{}}}
+	if certainty, has := field(raw, "certainty"); has {
+		definite, isBool := field(certainty, "definite")
+		reasons, _ := field(certainty, "reasons")
+		list, isList := reasons.([]any)
+		if _, ok := definite.(bool); !ok || !isBool || !isList {
+			return claimable{}, invalid
+		}
+		for _, r := range list {
+			s, isString := r.(string)
+			if !isString {
+				return claimable{}, invalid
+			}
+			c.reasons = append(c.reasons, s)
+		}
+		c.certainty, c.definite = certainty, definite == true
+	}
 	var ok bool
 	planned, _ := field(raw, "planned")
 	compensation, _ := field(raw, "compensation")
@@ -463,25 +481,31 @@ func runClaim(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 
-	eligible := c.actualArrival != nil && c.reached
-	if !eligible && !f.bools["force"] {
-		why := "actual arrival is unknown"
-		if c.actualArrival != nil {
-			why = fmt.Sprintf("delay of %s min is below 60", jsValueString(c.delayMinutes))
-		}
+	var why []string
+	switch {
+	case c.actualArrival == nil:
+		why = append(why, "actual arrival is unknown")
+	case !c.reached:
+		why = append(why, fmt.Sprintf("delay of %s min is below 60", jsValueString(c.delayMinutes)))
+	}
+	if !c.definite {
+		why = append(why, "the result is not definite: "+strings.Join(c.reasons, "; "))
+	}
+	if len(why) > 0 && !f.bools["force"] {
 		var actual any
 		if c.actualArrival != nil {
 			actual = *c.actualArrival
 		}
-		e := cliError("claim_not_eligible", fmt.Sprintf("not claiming: %s; pass --force to print the values anyway", why), KV{"actualArrival", actual}, KV{"delayMinutes", c.delayMinutes})
+		e := cliError("claim_not_eligible", fmt.Sprintf("not claiming: %s; pass --force to print the values anyway", strings.Join(why, "; ")),
+			KV{"actualArrival", actual}, KV{"delayMinutes", c.delayMinutes}, KV{"certainty", c.certainty})
 		e.Exit = 3
 		return nil, e
 	}
 
 	form := claimForm(c)
 	warning := ""
-	if !eligible {
-		warning = "forced: this trip does not meet the 60-minute threshold or lacks an actual arrival"
+	if len(why) > 0 {
+		warning = "forced: " + strings.Join(why, "; ")
 	}
 	if format == "json" {
 		out := Obj{{"schema", "sncb-delay/claim@1"}, {"submit", submit}}

@@ -174,39 +174,78 @@ func decodeTrains(raw json.RawMessage) ([]TrainRun, bool) {
 	return trains, true
 }
 
+// decode reads a day file; problem says why it holds no usable data, with its dataset when readable.
+func decode(gz []byte, date string) (day *DayData, problem string, dataset *string) {
+	text, err := gunzip(gz)
+	if err == nil && !json.Valid(text) {
+		err = errors.New("not valid JSON")
+	}
+	if err != nil {
+		return nil, "is unreadable (" + zlibMessage(gz, err) + ")", nil
+	}
+	var doc map[string]json.RawMessage
+	_ = json.Unmarshal(text, &doc)
+	str := func(key string) (string, bool) { return asString(doc[key]) }
+	if ds, ok := str("dataset"); ok {
+		dataset = &ds
+	}
+	schema, hasSchema := str("schema")
+	if hasSchema && schema != daySchema && strings.HasPrefix(schema, "sncb-delay/day@") {
+		return nil, fmt.Sprintf("was written by an older sncb-delay (%s, need %s)", schema, daySchema), dataset
+	}
+	docDate, _ := str("date")
+	url, okURL := str("url")
+	ingestedAt, okIngested := str("ingestedAt")
+	trains, okTrains := decodeTrains(doc["trains"])
+	if schema != daySchema || docDate != date || dataset == nil || !okURL || !okIngested || !okTrains {
+		return nil, "is not a valid " + daySchema + " file", dataset
+	}
+	return &DayData{date, *dataset, url, ingestedAt, trains}, "", dataset
+}
+
+// zlibMessage words gzip errors like Node's zlib, so store messages match the original CLI.
+func zlibMessage(gz []byte, err error) string {
+	badMagic := (len(gz) > 0 && gz[0] != 0x1f) || (len(gz) > 1 && gz[1] != 0x8b)
+	switch {
+	case badMagic, errors.Is(err, gzip.ErrHeader):
+		return "incorrect header check"
+	case errors.Is(err, gzip.ErrChecksum):
+		return "incorrect data check"
+	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+		return "unexpected end of file"
+	}
+	return err.Error()
+}
+
 func readDay(dir, date string) (*DayData, error) {
 	path := dayPath(dir, date)
 	gz, err := readOptional(path)
 	if err != nil || gz == nil {
 		return nil, err
 	}
-	text, err := gunzip(gz)
-	if err == nil && !json.Valid(text) {
-		err = errors.New("not valid JSON")
+	day, problem, dataset := decode(gz, date)
+	if day != nil {
+		return day, nil
 	}
-	if err != nil {
-		return nil, cliError("store_error", fmt.Sprintf("%s is unreadable (%s); rerun ingest for that month", path, err.Error()))
+	// Any ingest replaces such a file (see storedDataset); D-1 only holds yesterday.
+	rerun := "rerun `sncb-delay ingest --month " + date[:7] + "`"
+	if dataset == nil || !isMonthlyDataset(*dataset) {
+		rerun += " once Infrabel publishes it, or `sncb-delay ingest --yesterday` if " + date + " is yesterday"
 	}
-	var doc map[string]json.RawMessage
-	_ = json.Unmarshal(text, &doc)
-	str := func(key string) (string, bool) { return asString(doc[key]) }
-	rerun := "rerun `sncb-delay ingest --yesterday`"
-	if dataset, ok := str("dataset"); ok && isMonthlyDataset(dataset) {
-		rerun = "rerun `sncb-delay ingest --month " + date[:7] + "`"
+	return nil, cliError("store_error", fmt.Sprintf("%s %s; %s", path, problem, rerun))
+}
+
+// storedDataset is the dataset of a usable stored day, or "". An unreadable or older-format file
+// holds no usable data, monthly or not, so any ingest may replace it.
+func storedDataset(dir, date string) (string, error) {
+	gz, err := readOptional(dayPath(dir, date))
+	if err != nil || gz == nil {
+		return "", err
 	}
-	schema, hasSchema := str("schema")
-	if hasSchema && schema != daySchema && strings.HasPrefix(schema, "sncb-delay/day@") {
-		return nil, cliError("store_error", fmt.Sprintf("%s was written by an older sncb-delay (%s, need %s); %s", path, schema, daySchema, rerun))
+	if day, _, _ := decode(gz, date); day != nil {
+		return day.Dataset, nil
 	}
-	docDate, _ := str("date")
-	dataset, okDataset := str("dataset")
-	url, okURL := str("url")
-	ingestedAt, okIngested := str("ingestedAt")
-	trains, okTrains := decodeTrains(doc["trains"])
-	if schema != daySchema || docDate != date || !okDataset || !okURL || !okIngested || !okTrains {
-		return nil, cliError("store_error", fmt.Sprintf("%s is not a valid %s file; %s", path, daySchema, rerun))
-	}
-	return &DayData{date, dataset, url, ingestedAt, trains}, nil
+	return "", nil
 }
 
 func gunzip(gz []byte) ([]byte, error) {
