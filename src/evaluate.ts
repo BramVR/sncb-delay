@@ -202,6 +202,9 @@ async function fasterFromBoardings(
     const found = (await alternatives(b.station, b.readyAt, b.transfer, 0, walk)).filter(
       (t) => t.taken.map((l) => l.train).join("|") !== own,
     );
+    // Among equal arrivals, staying on the train the traveller boards here wins (earliest keeps the first).
+    const boarded = planned.legs[b.index]!.train;
+    found.sort((x, y) => Number(y.taken[0]?.train === boarded) - Number(x.taken[0]?.train === boarded));
     const known = earliest(found.filter(verified));
     if (known && known.arrival! < bestArrival) {
       best = {
