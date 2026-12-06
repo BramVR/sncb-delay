@@ -385,6 +385,17 @@ describe("a planned itinerary derived from Infrabel times by wall-clock minute",
   });
 });
 
+describe("several trains in one wall-clock minute at one UTC offset", () => {
+  // Real 2026-09-09: IC 2810 leaves Gent-Sint-Pieters at 11:41:00 (Brussel-Noord 12:22), IC 2309 at
+  // 11:41:24 (Brussel-Noord 12:32). Two trains in a minute are not two instants of the same minute.
+  it("takes the earliest planned arrival from the Infrabel plan, not ambiguous_departure", async () => {
+    const out = await check(["--date", "2026-09-09", "--from", "Gent-Sint-Pieters", "--to", "Brussel-Noord", "--dep", "11:41"], cached({ irail: false }));
+    assert.equal(out.planned.basis, "infrabel-planned");
+    assert.deepEqual(legSummary(out.planned.legs), ["IC 2810 Gent-Sint-Pieters 11:41+4:34 -> Brussel-Noord 12:22+2:29"]);
+    assert.equal(out.certainty.definite, false);
+  });
+});
+
 describe("an iRail departure in the repeated autumn hour", () => {
   // Synthetic iRail responses for 2026-10-25 Brussel-Noord -> Brussel-Centraal 02:03 (no Infrabel day
   // cached): S1 1996 leaves 02:03+02:00, S1 1998 leaves 02:03+01:00, an hour later.
@@ -424,6 +435,11 @@ describe("an iRail departure in the repeated autumn hour", () => {
       assert.equal(day.status, "unknown");
       assert.match(day.reason, /02:03:00\+02:00 \(S1 1996\) and 02:03:00\+01:00 \(S1 1998\)/);
     }
+  });
+
+  it("is not ambiguous when the matches leave in the same minute at one offset", async () => {
+    const out = await check(["--date", "2026-10-25", ...route], d(first, trip("2026-10-25T02:03:30+02:00", "2026-10-25T02:06:00+02:00", "S1 1990")));
+    assert.deepEqual(out.planned.legs.map((l: any) => l.train), ["S1 1996"]);
   });
 
   it("is not ambiguous when the matches leave at the same instant", async () => {

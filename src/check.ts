@@ -104,7 +104,7 @@ function ambiguousDeparture(q: CheckQuery, journeys: Journey[]): CliError {
   );
 }
 
-// One journey per departure instant, or none; two instants are ambiguous.
+// One journey per UTC offset, or none; the same wall minute at two offsets is ambiguous.
 function single(q: CheckQuery, journeys: Journey[]): Journey | null {
   if (journeys.length > 1) throw ambiguousDeparture(q, journeys);
   return journeys[0] ?? null;
@@ -243,15 +243,16 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     }
     observedArrival = toIso(ms);
   }
-  // By wall-clock minute, like the Infrabel plan; the first journey per departure instant.
+  // By wall-clock minute, like the Infrabel plan; the first journey per UTC offset (iRail lists by
+  // departure, and its times are whole minutes).
   const leaves = (iso: string) => localTime(fromIso(iso)) === q.dep && localDate(fromIso(iso)) === q.date;
   const matches = (c: Connections) => {
-    const byInstant = new Map<number, Journey>();
+    const byOffset = new Map<string, Journey>();
     for (const j of c.journeys) {
       const at = j.legs[0]!.from.planned;
-      if (leaves(at) && !byInstant.has(fromIso(at))) byInstant.set(fromIso(at), j);
+      if (leaves(at) && !byOffset.has(at.slice(19))) byOffset.set(at.slice(19), j);
     }
-    return single(q, [...byInstant.values()]);
+    return single(q, [...byOffset.values()]);
   };
 
   const matched = new Map<string, string>();

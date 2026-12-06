@@ -20,6 +20,7 @@
 - `check` output: `certainty` (`definite`, `reasons`, `nextSteps`) decides once whether the delay is proof (Infrabel-derived itinerary, a train assumed on time, a stop skipped for lack of an official time); `scan` reports a date that is not definite `unknown` with those reasons, and `claim` refuses it without `--force`, the warning listing them.
 - `check` on a cached date: missing official times are never estimated; the alternative search skips such a stop and the result is not definite. A missing departure at a train's last stop is the train ending there.
 - `check`: a `--dep` in the repeated autumn hour that matches departures at both instants exits 2 with `ambiguous_departure`, listing each with its UTC offset and trains, instead of picking by response order; `scan` reports the date `unknown`.
+- `check`: several trains leaving in the same `--dep` minute at one UTC offset are no longer `ambiguous_departure` (2026-09-09 Gent-Sint-Pieters 11:41, IC 2810 at 11:41:00 and IC 2309 at 11:41:24, exited 2); only the two offsets of the repeated autumn hour are.
 - `claim`: accepts a `check@1` saved before `planned.basis` and `certainty` existed, read as definite as before.
 - `claim`: a saved `check@1` without `certainty` whose itinerary was derived from Infrabel data (`infrabel-planned`) is not definite and is refused without `--force`; only a timetable itinerary (or no `basis`, as main saved) reads as definite.
 - `check`: when an observed arrival is later than the computed one, the note names the computed arrival as the one used.

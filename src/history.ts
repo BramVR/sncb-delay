@@ -163,14 +163,16 @@ export function day(data: DayData, places: Stations) {
     ref,
 
     // Planned itineraries from Infrabel planned times whose first train leaves `from` in the Brussels
-    // wall-clock minute `dep` (HH:MM) on `date`, one per departure instant: the earliest planned arrival
-    // among the trains leaving then. Infrabel planned times carry seconds (20:22:54), and on the autumn
-    // change a wall minute occurs twice, so two instants can match; the caller must not pick one.
+    // wall-clock minute `dep` (HH:MM) on `date`, one per UTC offset: the earliest planned arrival among
+    // the trains leaving in that minute (planned times carry seconds: 11:41:00 and 11:41:24 are one
+    // minute). On the autumn change the minute occurs at two offsets; the caller must not pick one.
     planned(from: number, to: number, date: string, dep: string, minTransfer: number): Journey[] {
       const starts = (departures("planned").get(from) ?? []).filter((d) => localTime(d.time * 1000) === dep && localDate(d.time * 1000) === date);
+      const offset = (d: Departure) => iso(d.time).slice(19);
       const out: Journey[] = [];
-      for (const time of new Set(starts.map((d) => d.time))) {
-        const label = search(starts.filter((d) => d.time === time), to, "planned", minTransfer, time + HORIZON_S);
+      for (const at of new Set(starts.map(offset))) {
+        const same = starts.filter((d) => offset(d) === at);
+        const label = search(same, to, "planned", minTransfer, same[0]!.time + HORIZON_S);
         if (label) out.push({ legs: label.rides.map((r) => leg(r, "planned")) });
       }
       return out;
