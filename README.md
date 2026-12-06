@@ -1,3 +1,5 @@
+![Double-decker train at a station with a platform clock and a JSON terminal symbol](docs/assets/header.png)
+
 # sncb-delay
 
 [![CI](https://github.com/BramVR/sncb-delay/actions/workflows/ci.yml/badge.svg)](https://github.com/BramVR/sncb-delay/actions/workflows/ci.yml)
