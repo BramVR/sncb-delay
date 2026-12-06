@@ -162,7 +162,7 @@ export async function ingest(source: IngestSource, dir: string, deps: IngestDeps
       date = row.date;
     }
     let train = buffer.get(row.number);
-    if (!train) buffer.set(row.number, (train = { number: row.number, relation: row.relation, stops: [] }));
+    if (!train) buffer.set(row.number, (train = { number: row.number, relation: row.relation, operator: row.operator, stops: [] }));
     if (row.stop) train.stops.push(row.stop);
   }
   await flush();

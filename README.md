@@ -183,7 +183,7 @@ Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 
 
 ### Store
 
-Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (every command that touches it) or `SNCB_DELAY_STORE`. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz`, recording the dataset, source URL, license and ingest time with the trains.
+Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (every command that touches it) or `SNCB_DELAY_STORE`. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. A day file from an older version is refused with the `ingest` command that rewrites it.
 
 ### `check` on a cached date
 
@@ -191,6 +191,7 @@ Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sn
 - The planned itinerary comes from iRail with realtime off (`planned.basis: "irail-timetable"`). If iRail fails or has no connection leaving exactly at `--dep`, it is derived from Infrabel's planned times: earliest planned arrival, first train leaving `--from` at `--dep`, up to 2 transfers, `--min-transfer` honoured (`"infrabel-planned"`). Station names then resolve by exact, case-insensitive match on Infrabel's Dutch, French and commercial names, passenger stations first, never by substring; ambiguous or unknown names exit 1 with candidates.
 - Each leg gets its exact official departure and arrival delays (fractional minutes: seconds / 60), so transfers and arrivals are computed to the second. `delayMinutes` counts whole minutes down, as Infrabel does: 59 min 48 s late is 59, not 60. `delaySeconds` gives the exact delay; when it is within 2 minutes of a track threshold, a note quotes the official times and warns that NMBS's own rounding may differ. A train absent from that day's data, or one that did not stop at the boarding or alighting station, is treated as canceled, with a note.
 - Alternatives come from the cache too: every train that ran, with its actual times. From the station where a connection was missed (or a boarding point, when the trip ran late) the fastest catchable alternative is found among the trains leaving within 3 hours, up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins (then fewer transfers): a traveller takes the first train that gets them there. The evaluation rules are unchanged.
+- Alternatives and derived itineraries only use trains an ordinary domestic ticket covers; see [Ticket validity](#ticket-validity). A Eurostar or TGV that would have arrived sooner never cuts the delay.
 - `actuals.evidence` lists, per train taken, the official record for boarding and alighting: station, PTCAR, planned and actual time with seconds, delay in seconds.
 - Manual `--actuals`, `--delay` and `--observed-arrival` still apply on top.
 
@@ -219,6 +220,16 @@ Real results on weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 35 secon
 - Monthly punctuality history: `https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_YYYYMM.csv`. A row is a stop unless its real or planned operation code is `P` or `D` (pass-through). A planned stop the train skipped has real code `P` and is dropped: "did not stop here".
 - D-1 punctuality (yesterday): the `ruwe-gegevens-van-stiptheid-d-1` dataset on [opendata.infrabel.be](https://opendata.infrabel.be). It has no operation codes, so stops are inferred: a middle row is a pass-through if its planned arrival equals its planned departure and its real arrival equals its real departure. On September 2026 monthly data that rule agrees with the codes on 99.7% of rows (2807 stops look like pass-throughs and 651 pass-throughs look like stops, of 1.87 million).
 - Operational points (station name to PTCAR): the `operationele-punten-van-het-netwerk` dataset on opendata.infrabel.be.
+
+### Ticket validity
+
+Cached alternatives board only trains an ordinary SNCB/NMBS domestic ticket covers, judged from each train's operator (Infrabel `TRAIN_SERV`) and product (first token of `RELATION`). The table lives in `src/infrabel.ts` (`domesticTicketValid`):
+
+- Operator must be `SNCB/NMBS`. Excluded: `THI-FACT` (Eurostar) and `EURSLEEPER` (European Sleeper night trains).
+- Excluded products: `EURST` (Eurostar, ex-Thalys, also seen under `SNCB/NMBS`), `TGV`, `CHARTER`.
+- Included: `IC`, `L`, `P`, `S*`, `EXTRA`, `INT` (Benelux / EuroCity) and `ICE` (Brussels-Liege).
+
+Source: NMBS ticket conditions ([validity restrictions FAQ](https://www.belgiantrain.be/nl/support/faq/faq-tickets-and-railcards/faq-validity-restrictions)). That site refuses automated requests, so these rows were not re-confirmed against it on 2026-12-06. Unconfirmed: `ICE` and `INT` are included on the maintainer's reading that domestic tickets are accepted on the ICE between Brussels and Liege and on the Benelux train within Belgium (search snippets of NMBS pages say ordinary tickets are not valid on high-speed trains, and limit the EuroCity Brussels-Rotterdam to Brussel-Zuid-Noorderkempen); `CHARTER` (not open to the public) and `EXTRA` (extra SNCB trains, open) are inferred, not sourced. The traveller's own train is matched whatever its operator.
 
 ## `claim`
 

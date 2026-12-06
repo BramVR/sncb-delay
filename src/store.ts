@@ -3,9 +3,10 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { CliError } from "./errors.ts";
-import { type DayData, LICENSE, type Point, type StopRecord, type TrainRun } from "./infrabel.ts";
+import { type DayData, isMonthlyDataset, LICENSE, type Point, type StopRecord, type TrainRun } from "./infrabel.ts";
 
-const DAY_SCHEMA = "sncb-delay/day@1";
+// day@2 added each train's operator (TRAIN_SERV); day@1 files cannot tell a Eurostar from an IC.
+const DAY_SCHEMA = "sncb-delay/day@2";
 const POINTS_SCHEMA = "sncb-delay/points@1";
 
 export function defaultStoreDir(env: Record<string, string | undefined>, platform: string, home: string): string {
@@ -38,15 +39,16 @@ async function readOptional(path: string): Promise<Buffer | null> {
 
 const dayPath = (dir: string, date: string) => join(dir, "days", `${date}.json.gz`);
 
-// On disk a stop is [ptcar, plannedArr, plannedDep, actualArr, actualDep] and a train [number, relation, stops].
+// On disk a stop is [ptcar, plannedArr, plannedDep, actualArr, actualDep] and a train [number, relation, operator, stops].
 type StopTuple = [number, number | null, number | null, number | null, number | null];
-type TrainTuple = [string, string, StopTuple[]];
+type TrainTuple = [string, string, string, StopTuple[]];
 
 export async function writeDay(dir: string, day: DayData): Promise<void> {
   await mkdir(join(dir, "days"), { recursive: true });
   const trains: TrainTuple[] = day.trains.map((t) => [
     t.number,
     t.relation,
+    t.operator,
     t.stops.map((s): StopTuple => [s.ptcar, s.plannedArr, s.plannedDep, s.actualArr, s.actualDep]),
   ]);
   const doc = {
@@ -56,6 +58,7 @@ export async function writeDay(dir: string, day: DayData): Promise<void> {
     url: day.url,
     license: day.license,
     ingestedAt: day.ingestedAt,
+    trainFields: ["number", "relation", "operator", "stops"],
     stopFields: ["ptcar", "plannedArr", "plannedDep", "actualArr", "actualDep"],
     trains,
   };
@@ -65,7 +68,7 @@ export async function writeDay(dir: string, day: DayData): Promise<void> {
 const isTime = (v: unknown) => v === null || Number.isInteger(v);
 const isStopTuple = (s: any): s is StopTuple => Array.isArray(s) && s.length === 5 && Number.isInteger(s[0]) && s.slice(1).every(isTime);
 const isTrainTuple = (t: any): t is TrainTuple =>
-  Array.isArray(t) && typeof t[0] === "string" && typeof t[1] === "string" && Array.isArray(t[2]) && t[2].every(isStopTuple);
+  Array.isArray(t) && typeof t[0] === "string" && typeof t[1] === "string" && typeof t[2] === "string" && Array.isArray(t[3]) && t[3].every(isStopTuple);
 
 export async function readDay(dir: string, date: string): Promise<DayData | null> {
   const path = dayPath(dir, date);
@@ -77,6 +80,10 @@ export async function readDay(dir: string, date: string): Promise<DayData | null
   } catch (err) {
     throw new CliError("store_error", `${path} is unreadable (${(err as Error).message}); rerun ingest for that month`);
   }
+  const rerun = `rerun \`sncb-delay ingest ${typeof doc?.dataset === "string" && isMonthlyDataset(doc.dataset) ? `--month ${date.slice(0, 7)}` : "--yesterday"}\``;
+  if (typeof doc?.schema === "string" && doc.schema !== DAY_SCHEMA && doc.schema.startsWith("sncb-delay/day@")) {
+    throw new CliError("store_error", `${path} was written by an older sncb-delay (${doc.schema}, need ${DAY_SCHEMA}); ${rerun}`);
+  }
   const valid =
     doc?.schema === DAY_SCHEMA &&
     doc.date === date &&
@@ -85,11 +92,12 @@ export async function readDay(dir: string, date: string): Promise<DayData | null
     typeof doc.ingestedAt === "string" &&
     Array.isArray(doc.trains) &&
     doc.trains.every(isTrainTuple);
-  if (!valid) throw new CliError("store_error", `${path} is not a valid ${DAY_SCHEMA} file; rerun ingest for that month`);
+  if (!valid) throw new CliError("store_error", `${path} is not a valid ${DAY_SCHEMA} file; ${rerun}`);
   const trains = (doc.trains as TrainTuple[]).map(
-    ([number, relation, stops]): TrainRun => ({
+    ([number, relation, operator, stops]): TrainRun => ({
       number,
       relation,
+      operator,
       stops: stops.map(([ptcar, plannedArr, plannedDep, actualArr, actualDep]): StopRecord => ({ ptcar, plannedArr, plannedDep, actualArr, actualDep })),
     }),
   );

@@ -13,7 +13,8 @@ export type StopRecord = {
   actualDep: EpochSeconds | null;
 };
 
-export type TrainRun = { number: string; relation: string; stops: StopRecord[] };
+// operator: Infrabel's TRAIN_SERV ("SNCB/NMBS", "THI-FACT" for Eurostar, "EURSLEEPER").
+export type TrainRun = { number: string; relation: string; operator: string; stops: StopRecord[] };
 
 export type DayData = {
   date: string;
@@ -58,13 +59,32 @@ export function trainNumber(label: string): string | null {
   return /(\d+)$/.exec(label.trim())?.[1] ?? null;
 }
 
+const product = (relation: string) => relation.trim().split(/[\s-]+/)[0] ?? "";
+
 export function trainLabel(run: Pick<TrainRun, "number" | "relation">): string {
-  const product = run.relation.trim().split(/[\s-]+/)[0];
-  return product ? `${product} ${run.number}` : run.number;
+  const p = product(run.relation);
+  return p ? `${p} ${run.number}` : run.number;
+}
+
+// Trains an ordinary SNCB/NMBS domestic ticket covers: operator SNCB/NMBS, minus the products below.
+// ICE (Brussels-Liege) and INT (Benelux/EuroCity) stay in on the maintainer's reading of NMBS's
+// ticket conditions (https://www.belgiantrain.be/nl/support/faq/faq-tickets-and-railcards/faq-validity-restrictions);
+// that page refuses automated requests and was not re-checked here, see README "Ticket validity".
+// Operators and products seen in Infrabel data Sep-Nov 2026: SNCB/NMBS (IC, L, P, S*, EXTRA, INT,
+// ICE, TGV, EURST, CHARTER), THI-FACT (EURST), EURSLEEPER (INT, L).
+export const DOMESTIC_OPERATOR = "SNCB/NMBS";
+export const EXCLUDED_PRODUCTS: Record<string, string> = {
+  EURST: "Eurostar (ex-Thalys): own fares and reservation",
+  TGV: "TGV: own fares and reservation",
+  CHARTER: "chartered train, not open to the public",
+};
+
+export function domesticTicketValid(run: Pick<TrainRun, "relation" | "operator">): boolean {
+  return run.operator === DOMESTIC_OPERATOR && !(product(run.relation) in EXCLUDED_PRODUCTS);
 }
 
 // `unmapped`: a D-1 station name with no operational point; the row is skipped and reported.
-export type Row = { date: string; number: string; relation: string; stop: StopRecord | null; unmapped?: string };
+export type Row = { date: string; number: string; relation: string; operator: string; stop: StopRecord | null; unmapped?: string };
 export type RowParser = (fields: string[]) => Row;
 
 const MONTHS: Record<string, string> = {
@@ -97,7 +117,7 @@ function columns<const N extends string>(header: string[], names: readonly N[]):
 }
 
 const MONTHLY_COLUMNS = [
-  "DATDEP", "TRAIN_NO", "RELATION", "OP1_COD", "THOP1_COD", "PTCAR_NO",
+  "DATDEP", "TRAIN_NO", "RELATION", "TRAIN_SERV", "OP1_COD", "THOP1_COD", "PTCAR_NO",
   "REAL_DATE_ARR", "REAL_TIME_ARR", "REAL_DATE_DEP", "REAL_TIME_DEP",
   "PLANNED_DATE_ARR", "PLANNED_TIME_ARR", "PLANNED_DATE_DEP", "PLANNED_TIME_DEP",
 ] as const;
@@ -107,7 +127,7 @@ const MONTHLY_COLUMNS = [
 export function monthlyParser(header: string[]): RowParser {
   const c = columns(header, MONTHLY_COLUMNS);
   return (f) => {
-    const row: Row = { date: isoDate(f[c.DATDEP]!), number: f[c.TRAIN_NO]!, relation: f[c.RELATION]!, stop: null };
+    const row: Row = { date: isoDate(f[c.DATDEP]!), number: f[c.TRAIN_NO]!, relation: f[c.RELATION]!, operator: f[c.TRAIN_SERV]!, stop: null };
     const codes = [f[c.OP1_COD], f[c.THOP1_COD]];
     if (codes.includes("P") || codes.includes("D")) return row;
     row.stop = {
@@ -122,7 +142,7 @@ export function monthlyParser(header: string[]): RowParser {
 }
 
 const D1_COLUMNS = [
-  "datdep", "train_no", "relation", "ptcar_lg_nm_nl",
+  "datdep", "train_no", "relation", "train_serv", "ptcar_lg_nm_nl",
   "real_date_arr", "real_time_arr", "real_date_dep", "real_time_dep",
   "planned_date_arr", "planned_time_arr", "planned_date_dep", "planned_time_dep",
 ] as const;
@@ -133,7 +153,7 @@ const D1_COLUMNS = [
 export function d1Parser(header: string[], ptcarByName: Map<string, number>): RowParser {
   const c = columns(header, D1_COLUMNS);
   return (f) => {
-    const row: Row = { date: f[c.datdep]!, number: f[c.train_no]!, relation: f[c.relation]!, stop: null };
+    const row: Row = { date: f[c.datdep]!, number: f[c.train_no]!, relation: f[c.relation]!, operator: f[c.train_serv]!, stop: null };
     const plannedArr = epoch(f[c.planned_date_arr], f[c.planned_time_arr]);
     const plannedDep = epoch(f[c.planned_date_dep], f[c.planned_time_dep]);
     const actualArr = epoch(f[c.real_date_arr], f[c.real_time_arr]);

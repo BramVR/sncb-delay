@@ -65,3 +65,18 @@ export function keysDeep(value: unknown): string[] {
   if (typeof value !== "object" || value === null) return [];
   return Object.entries(value).flatMap(([k, v]) => [k, ...keysDeep(v)]);
 }
+
+// One synthetic monthly CSV row (same-day times "HH:MM:SS", null when absent); delays derive from the times.
+export type SynthStop = { ptcar: number; name: string; planned: [string | null, string | null]; real: [string | null, string | null] };
+const secs = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0);
+export function monthlyRows(date: string, train: string, relation: string, operator: string, stops: SynthStop[]): string[] {
+  return stops.map(({ ptcar, name, planned: [pa, pd], real: [ra, rd] }) => {
+    const delay = (p: string | null, r: string | null) => (p && r ? String(secs(r) - secs(p)) : "");
+    const d = (t: string | null) => (t ? date : "");
+    return [
+      date, "1", train, relation, operator, "=", "=", ptcar, name, "",
+      d(ra), ra ?? "", d(rd), rd ?? "", d(pa), pa ?? "", pd ?? "", d(pd),
+      delay(pa, ra), delay(pd, rd), `${relation}: X -> Y`, "",
+    ].join(",");
+  });
+}

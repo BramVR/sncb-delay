@@ -1,7 +1,7 @@
 // Infrabel day data as journeys: overlay official actuals on a planned itinerary, derive a planned
 // itinerary when iRail cannot, and find alternatives from the trains that actually ran.
 import type { Journey, Leg, StationRef, Stop } from "./evaluate.ts";
-import { type DayData, LICENSE, type Stations, type StopRecord, trainLabel, trainNumber } from "./infrabel.ts";
+import { type DayData, domesticTicketValid, LICENSE, type Stations, type StopRecord, trainLabel, trainNumber } from "./infrabel.ts";
 import { toIso } from "./time.ts";
 
 type Mode = "planned" | "actual";
@@ -40,15 +40,17 @@ export function day(data: DayData, places: Stations) {
     let index = indexes.get(mode);
     if (index) return index;
     index = new Map();
-    runs.forEach((run, r) =>
-      run.stops.forEach((s, i) => {
+    // Searches board only trains a domestic ticket covers; overlay still finds any train by number.
+    for (const [r, run] of runs.entries()) {
+      if (!domesticTicketValid(run)) continue;
+      for (const [i, s] of run.stops.entries()) {
         const time = departs(s, mode);
-        if (time === null) return;
-        const list = index!.get(s.ptcar) ?? [];
+        if (time === null) continue;
+        const list = index.get(s.ptcar) ?? [];
         list.push({ time, run: r, stop: i });
-        index!.set(s.ptcar, list);
-      }),
-    );
+        index.set(s.ptcar, list);
+      }
+    }
     for (const list of index.values()) list.sort((a, b) => a.time - b.time);
     indexes.set(mode, index);
     return index;

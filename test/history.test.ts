@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { before, describe, it } from "node:test";
 import { type Deps, runCheck, runIngest, runScan } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
-import { POINTS_URL } from "../src/infrabel.ts";
-import { defaultStoreDir } from "../src/store.ts";
-import { deps, fixtureFetch, infrabelFixture, tempStore } from "./helpers.ts";
+import { day as dayModel } from "../src/history.ts";
+import { parsePoints, POINTS_URL, stations } from "../src/infrabel.ts";
+import { defaultStoreDir, readDay } from "../src/store.ts";
+import { deps, fixtureFetch, infrabelFixture, monthlyRows, tempStore } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-06T09:00:00+01:00");
 const store = tempStore();
@@ -192,6 +195,63 @@ describe("check on a date with cached Infrabel data", () => {
       assert.equal(err.code, "unknown_station");
       const names = (err.details!.candidates as any[]).map((c) => c.name);
       assert.ok(names.includes("Antwerpen-Berchem") && names.includes("Sint-Agatha-Berchem"));
+      return true;
+    });
+  });
+});
+
+describe("ticket validity on cached alternatives", () => {
+  // Synthetic 2026-12-01 at Antwerpen-Berchem (139) -> Lier (732): the traveller's IC runs 65 min late;
+  // a Eurostar would get them there at 10:20, the next domestic train at 10:45.
+  const store = tempStore();
+  const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
+  const leg = (dep: [string, string], arr: [string, string]) => [
+    { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, dep[0]] as [null, string], real: [null, dep[1]] as [null, string] },
+    { ptcar: 732, name: "LIER", planned: [arr[0], null] as [string, null], real: [arr[1], null] as [string, null] },
+  ];
+  const rows = [
+    ...monthlyRows("01DEC2026", "9001", "IC 30", "SNCB/NMBS", leg(["10:00:00", "10:50:00"], ["10:15:00", "11:20:00"])),
+    ...monthlyRows("01DEC2026", "9435", "EURST", "THI-FACT", leg(["10:05:00", "10:05:00"], ["10:20:00", "10:20:00"])),
+    ...monthlyRows("01DEC2026", "9500", "TGV", "SNCB/NMBS", leg(["10:06:00", "10:06:00"], ["10:21:00", "10:21:00"])),
+    ...monthlyRows("01DEC2026", "9002", "L 23", "SNCB/NMBS", leg(["10:30:00", "10:30:00"], ["10:45:00", "10:45:00"])),
+  ];
+  const file = join(store, "dec.csv");
+  writeFileSync(file, `${[header, ...rows].join("\n")}\n`);
+  const args = ["--date", "2026-12-01", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00", "--store", store];
+
+  before(async () => {
+    await runIngest(["--month", "2026-12", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
+  });
+
+  it("never takes a Eurostar or TGV as an alternative on a domestic ticket", async () => {
+    const stored = (await readDay(store, "2026-12-01"))!;
+    assert.deepEqual(stored.trains.map((t) => [t.number, t.operator]), [["9001", "SNCB/NMBS"], ["9002", "SNCB/NMBS"], ["9435", "THI-FACT"], ["9500", "SNCB/NMBS"]]);
+
+    const out = await check(args, cached({ irail: false }));
+    assert.deepEqual(out.trainsTaken, ["L 9002"]);
+    assert.equal(out.actualArrival, "2026-12-01T10:45:00+01:00");
+    assert.equal(out.delayMinutes, 30);
+  });
+
+  it("still reads an ineligible train's actuals when it is the itinerary's own train", async () => {
+    const day = dayModel((await readDay(store, "2026-12-01"))!, stations(parsePoints(JSON.parse(points))));
+    const ref = (ptcar: number) => day.ref(ptcar);
+    const { journey } = day.overlay({
+      legs: [{ train: "EURST 9435", vehicleId: "x", from: { station: ref(139), planned: "2026-12-01T10:05:00+01:00", delay: null, canceled: false }, to: { station: ref(732), planned: "2026-12-01T10:20:00+01:00", delay: null, canceled: false } }],
+    });
+    assert.deepEqual([journey.legs[0]!.from.delay, journey.legs[0]!.to.delay, journey.legs[0]!.to.canceled], [0, 0, false]);
+  });
+
+  it("asks for a re-ingest instead of misreading a day file from an older version", async () => {
+    const old = tempStore();
+    mkdirSync(join(old, "days"));
+    writeFileSync(join(old, "points.json"), readFileSync(join(store, "points.json")));
+    const doc = { schema: "sncb-delay/day@1", date: "2026-10-15", dataset: "Data_raw_punctuality_202610.csv", url: "u", license: "CC0 1.0", ingestedAt: "t", trains: [["4238", "IC 30", [[139, 1, 1, 1, 1]]]] };
+    writeFileSync(join(old, "days", "2026-10-15.json.gz"), gzipSync(JSON.stringify(doc)));
+    await assert.rejects(runCheck([...trip("2026-10-15"), "--store", old], cached()), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.equal(err.code, "store_error");
+      assert.match(err.message, /older sncb-delay \(sncb-delay\/day@1, need sncb-delay\/day@2\); rerun `sncb-delay ingest --month 2026-10`/);
       return true;
     });
   });
