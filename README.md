@@ -1,8 +1,21 @@
 # sncb-delay
 
-Check whether a Belgian SNCB/NMBS train journey was delayed enough for compensation, and prepare the values for the My NMBS claim form. Works for any route and ticket type, for today and for past trips across the 3-month claim window: official Infrabel punctuality data, cached locally with `ingest`, supplies the actual times once iRail realtime is gone. Output is JSON so an agent can drive it; [`skills/sncb-delay/SKILL.md`](skills/sncb-delay/SKILL.md) tells an agent how.
+[![CI](https://github.com/BramVR/sncb-delay/actions/workflows/ci.yml/badge.svg)](https://github.com/BramVR/sncb-delay/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Was your Belgian train late? `sncb-delay` checks whether an SNCB/NMBS journey qualifies for delay compensation and prepares the values for the claim form on My NMBS. Give it the travel date, the two stations, and the planned departure. It finds the connection, works out when you actually arrived, missed transfers included, and checks the delay against the NMBS compensation rules for your ticket type.
+
+NL: Was je NMBS-trein te laat? `sncb-delay` berekent of je recht hebt op compensatie bij vertraging en zet de gegevens klaar voor je aanvraag in My NMBS.
+
+FR : Votre train SNCB était en retard ? `sncb-delay` vérifie si vous avez droit à une compensation pour retard et prépare les données de votre demande dans My SNCB.
+
+It works for any route and ticket type, for today and for past trips across the 3-month claim window: official Infrabel punctuality data, cached locally with `ingest`, supplies the actual times once iRail realtime is gone. Output is JSON so an agent can drive it; [`skills/sncb-delay/SKILL.md`](skills/sncb-delay/SKILL.md) tells an agent how.
 
 It never logs in to My NMBS and never submits a claim.
+
+## Disclaimer
+
+`sncb-delay` is an independent project. It is not affiliated with or endorsed by SNCB/NMBS, iRail, or Infrabel. Its results are an aid, not legal advice. SNCB/NMBS decides every claim under its own rules. You file each claim yourself on My NMBS. Read the official [NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation) before you claim.
 
 ## Install and run
 
@@ -43,6 +56,8 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
 - On the autumn clock change a `--dep` in the repeated hour (02:00-02:59) names two instants. When departures at both match, `check` exits 2 with `ambiguous_departure`, listing each (`departure`, `utcOffset`, `trains`) in `error.departures`, and never picks one by response order; `scan` reports that date `unknown`. Only matches at different UTC offsets are ambiguous: several trains in the same minute at one offset (11:41:00 and 11:41:24) are not, and the earliest planned arrival among them is the plan.
 - When actuals are unavailable for a past date that is not cached, `notes` say which `ingest` command covers it, or when Infrabel will publish that month.
 - Exit codes: 0 success (also when actuals are unavailable), 1 usage, input (unreadable file, impossible date), iRail, store or station error, 2 no matching departure or an ambiguous one (`ambiguous_departure`). Errors print `{"error": {"code", "message"}}` on stdout.
+
+The examples in this README use one sample route, Puurs to Turnhout, the route the test fixtures were recorded on. Any route works.
 
 Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 2026-12-06 with nothing cached. iRail has no realtime for that date any more, so the tool says so instead of reporting 0 minutes:
 
@@ -228,7 +243,7 @@ Runs `check` for the same departure on every matching date (at most 366 days) an
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source.
 - `summary` counts, `caveat` (the warning above) and attribution for both data sources.
 
-Real results on weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 30 to 33 seconds including one iRail timetable request per date):
+Real results for the sample route in both directions, weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 30 to 33 seconds including one iRail timetable request per date):
 
 - Puurs to Turnhout at 17:06: 3 dates of 60 or more minutes (2026-10-07, 10-30, 11-23: S32 2567 did not call at Puurs, so S32 2367 at 17:36 and IC 4239), 1 at 59 min 48 s (2026-10-06, not a claim), 58 under 30.
 - Turnhout to Puurs at 07:21: 3 dates of 60 or more minutes (2026-09-15, 10-19, 10-29), 2 at 30 to 59 minutes (2026-09-08 at 59 min 57 s), 55 under 30, 2 without a 07:21 train (2026-10-12 reduced service, 11-11 public holiday).

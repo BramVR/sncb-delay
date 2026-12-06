@@ -2,6 +2,7 @@
   "name": "sncb-delay",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Check SNCB/NMBS train delays and prepare compensation claims. JSON-first CLI for agents.",
   "type": "module",
   "bin": {
