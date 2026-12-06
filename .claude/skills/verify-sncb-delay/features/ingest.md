@@ -25,7 +25,7 @@ Preconditions:
 
 - **Golden replay.** `$S replay`. Ingest steps and the `store` dumps after them are `PASS`; D-1 and download steps are `NEEDS-HTTP` and the dumps that follow them `BLOCKED`.
 - **Month from file.** `$S offline ingest --month 2026-10 --file test/fixtures/infrabel/monthly-202610.csv`. Exit 0, `points.fetched: false`, `days[]` lists each date with `written: true`. `$S store` shows one `days/<date>.json.gz` per date, schema `sncb-delay/day@2`.
-- **Idempotent.** Run the same command again. Exit 0, the same `days[]`, and `$S store` lists the same files with the same content apart from `ingestedAt`.
+- **Idempotent.** Run the same command again. Exit 0, the same `days[]`, and `$S store` lists the same files with the same digests (content without `ingestedAt`).
 - **Wrong month.** `$S offline ingest --month 2026-11 --file test/fixtures/infrabel/monthly-202610.csv`. Exit 1 with an error naming the mismatch; `$S store` unchanged.
 - **Live D-1.** Only when the change touches the D-1 path: `$S live ingest --yesterday`. Exit 0 with yesterday's date in `days[]`, or a `download_error` naming the URL.
 
@@ -34,4 +34,4 @@ Preconditions:
 - Without `seed-points`, offline ingest fails on the operational points download before reading the file.
 - `--refresh-points` always downloads; offline it fails by design.
 - The fixture CSVs are slices of the real monthly files; counts in `days[]` are small.
-- Never point `--store` at the user's real store; `sncb.sh` already sets `SNCB_DELAY_STORE` inside the run dir.
+- `sncb.sh` refuses `--store`; the run's store is `$VERIFY_RUN/store`.

@@ -65,6 +65,7 @@ func main() {
 	check(json.Unmarshal(text, &groups))
 	filter := regexp.MustCompile(*only)
 	if *list {
+		listed := 0
 		for _, g := range groups {
 			for _, s := range g.Steps {
 				if !filter.MatchString(g.Name + "/" + s.Name) {
@@ -78,7 +79,11 @@ func main() {
 					kind = "store-dump"
 				}
 				fmt.Printf("%s/%s\t%s\t%s\n", g.Name, s.Name, kind, strings.Join(s.Args, " "))
+				listed++
 			}
+		}
+		if listed == 0 {
+			fail("no group/step matches " + *only)
 		}
 		return
 	}
@@ -91,10 +96,12 @@ func main() {
 
 	counts := map[string]int{}
 	var summary bytes.Buffer
+	ran := 0
 	for _, g := range groups {
 		if !filter.MatchString(g.Name) {
 			continue
 		}
+		ran++
 		tmp, err := os.MkdirTemp("", "sncb-replay-")
 		check(err)
 		store := filepath.Join(tmp, "store")
@@ -102,18 +109,23 @@ func main() {
 		unexpand := strings.NewReplacer(store, "$STORE", tmp, "$TMP", fix, "$FIX")
 		blocked := "" // set once a step that changes the store could not run as recorded
 		for _, s := range g.Steps {
-			verdict, note, got := runStep(s, binPath, tmp, store, fix, points, expand, unexpand, blocked)
+			verdict, note, raw, got := runStep(s, binPath, tmp, store, fix, points, expand, unexpand, blocked)
 			want, err := os.ReadFile(filepath.Join(goldenDir, g.Name, s.Name+".out"))
 			check(err)
-			if verdict == "" || verdict == "PINNED-NOW" && normalize(got) == normalize(string(want)) {
+			if verdict != "BLOCKED" {
 				wantN, gotN := normalize(string(want)), normalize(got)
 				switch {
 				case wantN == gotN:
 					verdict, note = "PASS", ""
-				case clockDrift(wantN, gotN):
-					verdict, note = "CLOCK", "only clock-derived lines differ (golden clock "+goldenNow+"); go test covers it"
-				case hadHTTP(s) && triedNetwork(got):
+				case hadHTTP(s) && triedNetwork(raw):
 					verdict, note = "NEEDS-HTTP", "the golden run had a recorded HTTP response; go test covers it"
+				// Only `ingest --yesterday` takes its input date from the clock, so only there may a
+				// pinned clock change the exit code.
+				case firstLine(wantN) != firstLine(gotN) && !(verdict == "PINNED-NOW" && slices.Contains(s.Args, "--yesterday")):
+					verdict, note = "DIFF", "exit code: want "+firstLine(wantN)+", got "+firstLine(gotN)
+				case verdict == "PINNED-NOW":
+				case clockDrift(wantN, gotN):
+					verdict, note = "CLOCK", "only clock-derived values differ (golden clock "+goldenNow+"); go test covers it"
 				default:
 					verdict, note = "DIFF", firstDifference(wantN, gotN)
 				}
@@ -125,8 +137,8 @@ func main() {
 			counts[verdict]++
 			dir := filepath.Join(*out, g.Name)
 			check(os.MkdirAll(dir, 0o755))
-			if got != "" {
-				check(os.WriteFile(filepath.Join(dir, s.Name+".out"), []byte(got), 0o644))
+			if raw != "" {
+				check(os.WriteFile(filepath.Join(dir, s.Name+".out"), []byte(raw), 0o644))
 			}
 			line := fmt.Sprintf("%-10s %s/%s", verdict, g.Name, s.Name)
 			if note != "" {
@@ -139,6 +151,9 @@ func main() {
 			}
 		}
 		os.RemoveAll(tmp)
+	}
+	if ran == 0 {
+		fail("no group matches " + *only)
 	}
 	keys := []string{"PASS", "DIFF", "CLOCK", "NEEDS-HTTP", "PINNED-NOW", "BLOCKED"}
 	var tally []string
@@ -154,10 +169,11 @@ func main() {
 	}
 }
 
-// runStep returns a verdict only when the step is not compared; otherwise "" and the binary's output.
-func runStep(s step, bin, tmp, store, fix string, points []byte, expand, unexpand *strings.Replacer, blocked string) (string, string, string) {
+// runStep returns an early verdict (BLOCKED, PINNED-NOW) or "", a note, the binary's output as
+// printed (raw, kept as evidence), and the output to compare with the golden one.
+func runStep(s step, bin, tmp, store, fix string, points []byte, expand, unexpand *strings.Replacer, blocked string) (verdict, note, raw, got string) {
 	if blocked != "" {
-		return "BLOCKED", "store state depends on " + blocked, ""
+		return "BLOCKED", "store state depends on " + blocked, "", ""
 	}
 	for name, content := range s.Files {
 		path := filepath.Join(tmp, name)
@@ -165,9 +181,9 @@ func runStep(s step, bin, tmp, store, fix string, points []byte, expand, unexpan
 		check(os.WriteFile(path, fileContent(content, fix), 0o644))
 	}
 	if s.Dump {
-		return "", "", unexpand.Replace(dumpStore(store))
+		dump := unexpand.Replace(dumpStore(store))
+		return "", "", dump, dump
 	}
-	note := ""
 	seeded := false
 	if _, ok := s.Served[pointsURL]; ok {
 		// The binary would download Infrabel operational points. Seed the store with the points.json
@@ -201,20 +217,26 @@ func runStep(s step, bin, tmp, store, fix string, points []byte, expand, unexpan
 		}
 		code = exit.ExitCode()
 	}
-	got := fmt.Sprintf("exit %d\n%s", code, unexpand.Replace(stdout.String()))
+	raw = fmt.Sprintf("exit %d\n%s", code, unexpand.Replace(stdout.String()))
+	got = raw
 	if seeded {
 		// The only field seeding changes: the golden run downloaded the points, this one read them.
 		got = strings.Replace(got, "\"fetched\": false", "\"fetched\": true", 1)
 	}
 	if s.Now != "" {
 		// Run it so the store moves on as the user's would; its output may depend on that clock.
-		return "PINNED-NOW", "recorded at a fixed clock " + s.Now + "; go test covers it", got
+		return "PINNED-NOW", "recorded at a fixed clock " + s.Now + "; go test covers it", raw, got
 	}
-	return "", note, got
+	return "", note, raw, got
+}
+
+func firstLine(out string) string {
+	line, _, _ := strings.Cut(out, "\n")
+	return line
 }
 
 var (
-	ingestedAt  = regexp.MustCompile(`"ingestedAt":"[^"]*"`)
+	ingestedAt  = regexp.MustCompile(`"ingestedAt":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"`)
 	goldenIrail = regexp.MustCompile(`unmapped iRail request in test: https://[^\s)"\\]+`)
 )
 
@@ -229,26 +251,25 @@ func normalize(out string) string {
 // The clock every golden step without "now" ran at (golden_test.go goldenNow).
 const goldenNow = "2026-12-06T09:00:00+01:00"
 
-// Output lines that read the wall clock: scan's deadlinePassed and the ingest advice in notes and
-// nextStep (check.go ingestAdvice).
-var clockLine = regexp.MustCompile(`"deadlinePassed"|Infrabel publishes|ingest --yesterday|ingest --month`)
+// The values that read the wall clock: scan's deadlinePassed and the sentences of ingest advice in
+// notes and nextStep (check.go ingestAdvice).
+var (
+	clockValue = regexp.MustCompile(`"deadlinePassed": (true|false)` +
+		"|Run `sncb-delay ingest --(yesterday|month \\d{4}-\\d{2})` to load official Infrabel actuals for (yesterday|this date), then rerun\\." +
+		"|Infrabel publishes \\d{4}-\\d{2} around \\d{4}-\\d{2}-\\d{2}; then `sncb-delay ingest --month \\d{4}-\\d{2}` covers this date\\.")
+	clockRun = regexp.MustCompile(`<clock>( <clock>)*`)
+)
 
-// clockDrift: same line count, and every differing line on both sides reads the clock. Never on
-// the golden date itself, where those lines must match too.
+// clockDrift: the outputs are equal once every clock value is masked. Never on the golden date
+// itself, where those values must match too.
 func clockDrift(want, got string) bool {
 	if time.Now().In(brussels()).Format("2006-01-02") == goldenNow[:10] {
 		return false
 	}
-	w, g := strings.Split(want, "\n"), strings.Split(got, "\n")
-	if len(w) != len(g) {
-		return false
+	mask := func(s string) string {
+		return clockRun.ReplaceAllString(clockValue.ReplaceAllString(s, "<clock>"), "<clock>")
 	}
-	for i := range w {
-		if w[i] != g[i] && !(clockLine.MatchString(w[i]) && clockLine.MatchString(g[i])) {
-			return false
-		}
-	}
-	return true
+	return mask(want) == mask(got)
 }
 
 func brussels() *time.Location {

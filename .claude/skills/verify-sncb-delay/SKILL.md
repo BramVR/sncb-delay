@@ -14,13 +14,13 @@ The surface is one Go binary that prints one JSON object per command (`claim --f
 - Routes, dates and departures come from the recorded data (`sncb.sh scenarios`, `test/fixtures/check-*.json` `query`) or from the report or PR under test. Write none into this skill or its helpers.
 - Delay values come from Infrabel data, a recorded fixture, or a traveller's delay certificate. A `--delay`, `--observed-arrival` or `--actuals` value you made up proves nothing about a real trip; label any synthetic value as synthetic in the evidence.
 - `claim` output is the end of the path: values a traveller pastes into My NMBS. Drive nothing past it, and never open or log in to My NMBS.
-- Run the binary only through `sncb.sh`. A bare `sncb-delay ingest` writes to the user's real store (`~/Library/Application Support/sncb-delay` on macOS).
+- Run the binary only through `sncb.sh`, which refuses `--store`. A bare `sncb-delay ingest` writes to the user's real store (`~/Library/Application Support/sncb-delay` on macOS).
 - `live` mode calls iRail (and Infrabel for `ingest` without `--file`). The client already keeps under 3 requests per second; run live commands one at a time. `ingest --month` without `--file` streams about 340 MB: use it only when the change is in the download path.
 
 ## Launch
 
 ```sh
-export VERIFY_RUN=${TMPDIR:-/tmp}/verify-sncb-delay-$(date +%s)   # one per run; concurrent runs never share one
+export VERIFY_RUN=$(mktemp -d "${TMPDIR:-/tmp}/verify-sncb-delay.XXXXXX")   # a new dir per run
 .claude/skills/verify-sncb-delay/sncb.sh build
 ```
 
@@ -41,9 +41,9 @@ Pick the feature file in [`features/`](features/README.md) and follow its recipe
 - **Replay goldens through the binary** (hermetic, about 3 s): `sncb.sh replay [-group REGEXP]`. Each step of `internal/sncb/testdata/golden/scenarios.json` runs through the binary with the network blocked, in a fresh store, and its exit code plus stdout is compared with the golden `.out`. Verdicts:
   - `PASS`: byte-identical after masking the day files' `ingestedAt` and the wording of the iRail failure.
   - `DIFF`: a real difference. The command exits 1, and `.out` (binary) and `.want` (golden) sit side by side in the evidence dir.
-  - `CLOCK`: only lines that read the wall clock differ (`deadlinePassed`, ingest advice), on a date after the golden clock 2026-12-06. Confirm with `go test ./internal/sncb -run TestGolden`.
+  - `CLOCK`: the outputs are equal once the wall-clock values are masked (`deadlinePassed`, the ingest-advice sentences), on a date after the golden clock 2026-12-06. Confirm with `go test ./internal/sncb -run TestGolden`.
   - `NEEDS-HTTP`: the golden run had a recorded iRail or Infrabel response, and the binary's output shows its request hit the dead proxy. Covered by `go test`; drive the live path when the change touches it. A step that differs without reaching the network is `DIFF`.
-  - `PINNED-NOW`: recorded at a fixed clock and the output differs at today's clock. `go test` covers it.
+  - `PINNED-NOW`: recorded at a fixed clock, same exit code, output differs at today's clock. `go test` covers it. A different exit code is `DIFF`, except for `ingest --yesterday`, whose input date is the clock.
   - `BLOCKED`: an earlier store-writing step in the group needed HTTP, so the store differs from the recorded one.
 - **Offline journeys**: `sncb.sh seed-points`, then `sncb.sh offline ingest --month YYYY-MM --file test/fixtures/infrabel/monthly-YYYYMM.csv`, then `offline check|scan|claim`. A cached date with iRail blocked takes the documented iRail-down path: itinerary derived from Infrabel (`planned.basis: infrabel-planned`), never definite.
 - **Live journeys**: `sncb.sh live check ...` against real iRail, with Infrabel actuals from whatever the run's store holds.
@@ -52,7 +52,7 @@ Pick the feature file in [`features/`](features/README.md) and follow its recipe
 
 ## Evidence
 
-Every `offline` or `live` command writes `$VERIFY_RUN/evidence/NNN-<mode>-<command>.txt`: the argv, mode, store, build stamp, `exit N`, then stdout. `replay` writes `$VERIFY_RUN/evidence/replay/summary.txt` (one verdict per step plus the tally) and each step's binary output.
+Every `offline` or `live` command writes `$VERIFY_RUN/evidence/NNN-<mode>-<command>.txt`: the argv, mode, store, build stamp, `exit N`, then stdout. Each `replay` writes a new `$VERIFY_RUN/evidence/replay-<time>.XXXX/` with `summary.txt` (one verdict per step plus the tally) and each step's binary output as printed. A `-group` that matches nothing fails.
 
 A proof shows the command and the resulting state: the exit code, the JSON fields that carry the claim being proven (`delayMinutes`, `delaySeconds`, `certainty`, `planned.basis`, `actuals.sources`, `compensation.tracks[].reached`, `error.code`), and for `ingest` the store's day files (`sncb.sh store`). A replay `PASS` count is evidence only next to the DIFF count and the list of non-PASS steps.
 
