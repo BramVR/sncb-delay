@@ -173,6 +173,7 @@ type Measured = Pick<CheckOutput, "actualArrival" | "delayMinutes" | "fastestAlt
   basis: PlannedBasis;
   plannedArrival: string;
   unusable: string[];
+  observed: { arrival: string; label: string } | null;
 };
 
 // The one place that decides whether a result is proof; scan and claim only read it.
@@ -204,6 +205,14 @@ function certaintyOf(m: Measured): Certainty {
   if (m.unusable.length) {
     reasons.push(`the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: ${m.unusable.join("; ")}`);
     steps.add(CERTIFICATE_STEP);
+  }
+  // A typed wall time in the repeated autumn hour names two instants an hour apart; check had to pick
+  // one. iRail and stored times are instants and need no such rule.
+  if (m.observed && inRepeatedHour(fromIso(m.observed.arrival) / 1000)) {
+    reasons.push(
+      `the observed arrival ${m.observed.arrival.slice(11, 16)} (${m.observed.label}) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart`,
+    );
+    steps.add(`Get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and rerun check with --delay "TRAIN=MIN" instead of an observed arrival.`);
   }
   return { definite: reasons.length === 0, reasons, nextSteps: [...steps] };
 }
@@ -397,6 +406,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     fastestAlternative: ev.fastestAlternative,
     fasterIfOnTime: ev.fasterIfOnTime,
     unusable: [...unusable],
+    observed: observedArrival === null ? null : { arrival: observedArrival, label: q.manual!.label },
   });
 
   return {

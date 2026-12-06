@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runCheck } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
-import { ACCEPTANCE, deps, keysDeep } from "./helpers.ts";
+import { ACCEPTANCE, AUTUMN_NIGHT, autumnNightDeps, deps, keysDeep } from "./helpers.ts";
 
 type Check = any;
 
@@ -202,6 +202,18 @@ describe("check", () => {
       runCheck(["--date", "2026-03-29", "--from", "Puurs", "--to", "Turnhout", "--dep", "02:30"], deps()),
       (err: unknown) => err instanceof CliError && err.code === "usage",
     );
+  });
+
+  it("is not definite with an observed arrival in the repeated autumn hour (02:30 on 2026-10-25)", async () => {
+    const run = async (observed: string) => (await runCheck([...AUTUMN_NIGHT, "--offline", "--observed-arrival", observed], autumnNightDeps(0))).output as Check;
+    const ambiguous = await run("02:30");
+    assert.deepEqual([ambiguous.actualArrival, ambiguous.arrivalBasis, ambiguous.certainty.definite], ["2026-10-25T02:30:00+01:00", "observed", false]);
+    assert.deepEqual(ambiguous.certainty.reasons, [
+      "the observed arrival 02:30 (--delay/--observed-arrival flags) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart",
+    ]);
+    assert.match(ambiguous.certainty.nextSteps[0], /--delay "TRAIN=MIN" instead of an observed arrival/);
+    // An hour later the wall time names one instant.
+    assert.equal((await run("03:30")).certainty.definite, true);
   });
 
   it("rejects an observed arrival inside the spring DST gap", async () => {
