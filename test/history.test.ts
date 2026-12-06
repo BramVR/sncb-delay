@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { before, describe, it } from "node:test";
-import { type Deps, runCheck, runIngest, runScan } from "../src/cli.ts";
+import { type Deps, runCheck, runClaim, runIngest, runScan } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
 import { day as dayModel } from "../src/history.ts";
 import { parsePoints, POINTS_URL, stations } from "../src/infrabel.ts";
@@ -181,7 +181,7 @@ describe("check on a date with cached Infrabel data", () => {
       "IC 4238 Antwerpen-Berchem 17:52+0:09 -> Turnhout 18:38+0:29",
     ]);
     assert.equal(out.delayMinutes, 0);
-    assert.ok(out.notes.some((n: string) => n.includes("A delay under 60 minutes on this basis is not proof")));
+    assert.ok(out.notes.some((n: string) => n.includes("The planned and actual arrivals and the delay above are not proof")));
     assert.deepEqual(out.attribution.map((a: any) => a.license.slice(0, 7)), ["CC0 1.0"]);
   });
 
@@ -255,38 +255,78 @@ describe("a traveller whose own train leaves seconds early", () => {
 });
 
 describe("an itinerary derived from Infrabel data", () => {
-  // Synthetic Antwerpen-Berchem -> Lier 10:00 with iRail down: IC 9201 arrives 65 min late on
-  // 2026-12-03 and 35 min late on 2026-12-04, with no other train. A canceled earlier connection would
-  // not show in the store, so only the 60+ day counts, as a lower bound.
+  // Synthetic Antwerpen-Berchem -> Lier 10:00: IC 9201 arrives 65 min late on 2026-12-03 and 35 min late
+  // on 2026-12-04, with no other train. On 2026-12-02 two trains leave at 10:00: IC 9201 (planned 10:15,
+  // arrives 11:20) and L 9203 (planned 10:40, arrives 11:25). Without the timetable the derived plan is
+  // IC 9201, 65 min late; if the traveller's timetable train was L 9203, the same ride is 40 min late.
   const store = tempStore();
   const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
-  const run = (date: string, arrival: string) =>
-    monthlyRows(date, "9201", "IC 30", "SNCB/NMBS", [
+  const run = (date: string, train: string, relation: string, planned: string, arrival: string) =>
+    monthlyRows(date, train, relation, "SNCB/NMBS", [
       { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "10:00:00"], real: [null, "10:00:00"] },
-      { ptcar: 732, name: "LIER", planned: ["10:15:00", null], real: [arrival, null] },
+      { ptcar: 732, name: "LIER", planned: [planned, null], real: [arrival, null] },
     ]);
   const file = join(store, "dec.csv");
-  writeFileSync(file, `${[header, ...run("03DEC2026", "11:20:00"), ...run("04DEC2026", "10:50:00")].join("\n")}\n`);
+  const rows = [
+    ...run("03DEC2026", "9201", "IC 30", "10:15:00", "11:20:00"),
+    ...run("04DEC2026", "9201", "IC 30", "10:15:00", "10:50:00"),
+    ...run("02DEC2026", "9201", "IC 30", "10:15:00", "11:20:00"),
+    ...run("02DEC2026", "9203", "L 23", "10:40:00", "11:25:00"),
+  ];
+  writeFileSync(file, `${[header, ...rows].join("\n")}\n`);
   const route = ["--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00", "--store", store];
+
+  // The timetable for 2026-12-02 as iRail would give it: the traveller's train is L 9203.
+  const at = (hhmm: string) => Date.parse(`2026-12-02T${hhmm}:00+01:00`);
+  const end = (station: string, id: string, hhmm: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(at(hhmm) / 1000),
+    delay: "0",
+    canceled: "0",
+    vehicle: "BE.NMBS.L9203",
+    vehicleinfo: { shortname: "L 9203" },
+  });
+  const timetable = { departure: end("Antwerpen-Berchem", "BE.NMBS.008821121", "10:00"), arrival: end("Lier", "BE.NMBS.008821311", "10:40") };
+  const served = { [connectionsUrl("Antwerpen-Berchem", "Lier", at("10:00"))]: { status: 200, body: JSON.stringify({ connection: [timetable] }) } };
 
   before(async () => {
     await runIngest(["--month", "2026-12", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
   });
 
-  it("counts a 60+ delay as a lower bound and never a shorter one as proof", async () => {
+  it("never counts a delay on it as proof, 60+ included", async () => {
     const long = await check(["--date", "2026-12-03", ...route], cached({ irail: false }));
     assert.deepEqual([long.planned.basis, long.delayMinutes], ["infrabel-planned", 65]);
-    assert.ok(long.notes.some((n: string) => n.includes("The delay above is a lower bound on the real delay.")));
+    assert.ok(long.notes.some((n: string) => n.includes("are not proof, neither as a delay nor as a lower bound")));
+    assert.ok(!long.notes.some((n: string) => /lower bound on the real delay/.test(n)));
 
     const short = await check(["--date", "2026-12-04", ...route], cached({ irail: false }));
     assert.equal(short.delayMinutes, 35);
     assert.ok(short.notes.some((n: string) => n.includes("not proof")));
 
     const scanned: any = (await runScan([...route, "--since", "2026-12-03", "--until", "2026-12-04"], cached({ irail: false }))).output;
-    assert.deepEqual(scanned.days.map((d: any) => [d.date, d.status, d.delayMinutes ?? null]), [["2026-12-03", "delayed", 65], ["2026-12-04", "unknown", null]]);
-    assert.match(scanned.days[1].reason, /derived from Infrabel data.*not proof/);
-    assert.match(scanned.days[1].nextStep, /iRail timetable has this departure.*delay-certificate/);
-    assert.deepEqual(scanned.claims.map((c: any) => [c.date, c.notes.some((n: string) => n.includes("lower bound"))]), [["2026-12-03", true]]);
+    assert.deepEqual(scanned.days.map((d: any) => [d.date, d.status, d.delayMinutes ?? null]), [["2026-12-03", "unknown", null], ["2026-12-04", "unknown", null]]);
+    assert.match(scanned.days[0].reason, /iRail timetable unavailable.*measured 65 min against it, not proof/);
+    assert.match(scanned.days[0].nextStep, /iRail timetable has this departure.*delay-certificate/);
+    assert.deepEqual([scanned.claims, scanned.summary.delayed60], [[], 0]);
+  });
+
+  it("can pick another first train than the timetable, so 60+ is not even a lower bound (2026-12-02)", async () => {
+    const derived = await check(["--date", "2026-12-02", ...route], cached({ irail: false }));
+    assert.deepEqual([derived.planned.basis, derived.trainsTaken, derived.delayMinutes], ["infrabel-planned", ["IC 9201"], 65]);
+
+    const timetable = await check(["--date", "2026-12-02", ...route], { ...cached(), fetch: fixtureFetch(served, { irail: false }) });
+    assert.deepEqual([timetable.planned.basis, timetable.planned.legs[0].train, timetable.trainsTaken, timetable.delayMinutes], ["irail-timetable", "L 9203", ["IC 9201"], 40]);
+
+    await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(derived) }), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.equal(err.code, "claim_not_eligible");
+      assert.match(err.message, /derived from Infrabel data, not the iRail timetable, so the delay is not proof; pass --force/);
+      return true;
+    });
+    const forced: any = (await runClaim(["--force"], { readInput: async () => JSON.stringify(derived) })).output;
+    assert.match(forced.warning, /^forced: the planned itinerary was derived from Infrabel data/);
+    assert.equal(forced.form.delayMinutes, 65);
   });
 });
 

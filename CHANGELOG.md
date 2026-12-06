@@ -12,7 +12,7 @@
 - `check` on a cached date: an official record replaced by a manual value is marked `overriddenBy: "manual"` in `actuals.evidence`, with a note quoting both times.
 - `check` on an uncached past date: notes say which `ingest` command covers it, or when Infrabel publishes that month.
 - `scan`: check one departure across a date range (up to 366 days) and list per-date status, ready claim forms for 60+ minute delays and the season-ticket frequent-delay count; dates without data are `unknown`, never on time, and so are dates whose arrival assumed a train on time for want of an actual.
-- `check`/`scan` on an itinerary derived from Infrabel data (`infrabel-planned`): a delay under 60 minutes is not proof (a canceled connection is invisible there), so `scan` reports it `unknown`; 60+ stays claimable as a lower bound, with a note.
+- `check`/`scan`/`claim` on an itinerary derived from Infrabel data (`infrabel-planned`, no iRail timetable): no delay is proof, 60+ included (a canceled train is invisible there and the planned train itself may differ), so `check` says so in a note, `scan` reports the date `unknown` and `claim` refuses without `--force`.
 - `check`: from a station where the traveller boards their own train, staying on it beats a detour that arrives no earlier (2026-09-21 Brussel-Zuid 13:13 now reads IC 2811, not IC 3211 + IC 1512 + IC 2811).
 - `scan` output: `caveat` says a late train is not proof the traveller rode it; confirm each date before claiming.
 - CI: type check and tests on Node 22.18 and 24 for pushes to `main` and pull requests.

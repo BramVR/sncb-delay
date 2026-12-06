@@ -65,6 +65,15 @@ function assumedOnTime(check: CheckOutput): string[] {
 
 function classify(date: string, check: CheckOutput, nowMs: number): ScanDay {
   const base = { date, weekday: weekdayOf(date) };
+  // Without the timetable the itinerary itself is a guess (see check's note): no delay on it is proof.
+  if (check.planned.basis === "infrabel-planned") {
+    return {
+      ...base,
+      status: "unknown",
+      reason: `iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on${check.delayMinutes === null ? "" : ` (measured ${check.delayMinutes} min against it, not proof)`}`,
+      nextStep: DERIVED_PLAN_STEP,
+    };
+  }
   // A computed arrival that assumed a train on time is a timetable estimate, not a measured result.
   const assumed = assumedOnTime(check);
   if (check.actualArrival !== null && assumed.length) {
@@ -81,15 +90,6 @@ function classify(date: string, check: CheckOutput, nowMs: number): ScanDay {
       ? `Infrabel data for ${date} does not settle the arrival: ${check.notes.filter((n) => !n.startsWith("Next steps")).join(" ")}`
       : `no official actuals stored for ${date}${check.notes.some((n) => n.includes("not finished")) ? " and the journey has not finished" : "; iRail realtime is gone after about 2 days"}`;
     return { ...base, status: "unknown", reason, nextStep: (official ? null : ingestAdvice(date, nowMs)) ?? CERTIFICATE_STEP };
-  }
-  // Under 60 on an itinerary derived from Infrabel may hide a canceled connection (see check's note).
-  if (check.planned.basis === "infrabel-planned" && check.delayMinutes < LONG_DELAY_MINUTES) {
-    return {
-      ...base,
-      status: "unknown",
-      reason: `measured ${check.delayMinutes} min against an itinerary derived from Infrabel data (no iRail timetable for this departure), which cannot show a canceled connection: under ${LONG_DELAY_MINUTES} minutes this is not proof`,
-      nextStep: DERIVED_PLAN_STEP,
-    };
   }
   const measured = {
     ...base,

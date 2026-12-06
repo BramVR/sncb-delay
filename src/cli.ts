@@ -185,6 +185,7 @@ function isCheck(c: any): c is ClaimableCheck {
   const tracks = c.compensation?.tracks;
   return (
     isString(c.query?.date) &&
+    isString(c.planned?.basis) &&
     isString(c.planned?.departure) &&
     isString(c.planned?.arrival) &&
     Array.isArray(legs) &&
@@ -210,17 +211,24 @@ export async function runClaim(args: string[], deps: Pick<Deps, "readInput">): P
   const check = parseCheck(await readOrFail(deps, v.check, "--check"));
 
   const track = check.compensation.tracks.find((t) => t.track === "occasional-long-delay");
-  const eligible = check.actualArrival !== null && track?.reached === true;
-  if (!eligible && !v.force) {
-    const why = check.actualArrival === null ? "actual arrival is unknown" : `delay of ${check.delayMinutes} min is below 60`;
+  const why =
+    check.actualArrival === null
+      ? "actual arrival is unknown"
+      : track?.reached !== true
+        ? `delay of ${check.delayMinutes} min is below 60`
+        : check.planned.basis === "infrabel-planned"
+          ? "the planned itinerary was derived from Infrabel data, not the iRail timetable, so the delay is not proof"
+          : null;
+  if (why && !v.force) {
     throw new CliError("claim_not_eligible", `not claiming: ${why}; pass --force to print the values anyway`, 3, {
       actualArrival: check.actualArrival,
       delayMinutes: check.delayMinutes,
+      plannedBasis: check.planned.basis,
     });
   }
 
   const form = claimForm(check);
-  const warning = eligible ? undefined : "forced: this trip does not meet the 60-minute threshold or lacks an actual arrival";
+  const warning = why ? `forced: ${why}` : undefined;
   const output = { schema: "sncb-delay/claim@1", submit: SUBMIT, ...(warning ? { warning } : {}), form };
   if (v.format === "json") return { code: 0, output };
 

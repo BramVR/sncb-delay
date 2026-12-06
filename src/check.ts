@@ -4,7 +4,7 @@ import { type Alternative, type ArrivalBasis, evaluate, type FindAlternatives, t
 import { type Day, day as dayModel, type Evidence } from "./history.ts";
 import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } from "./infrabel.ts";
 import type { Connections, IrailClient } from "./irail.ts";
-import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType, trackRule } from "./rules.ts";
+import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType } from "./rules.ts";
 import { readDay, readPoints } from "./store.ts";
 import { addDays, brusselsToEpoch, fromIso, localDate, localTime, toIso } from "./time.ts";
 
@@ -125,17 +125,11 @@ function nearThreshold(planned: string, actual: string, delaySeconds: number, th
   return `Official arrival ${actual.slice(11, 19)} against planned ${planned.slice(11, 19)}: ${late} late, within 2 minutes of the ${threshold}-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.`;
 }
 
-const LONG_DELAY_MINUTES = trackRule("occasional-long-delay").thresholdMinutes;
-
-// The store holds only trains that ran, so a plan derived from it cannot see a canceled connection and
-// may plan a later arrival than the real timetable (2026-11-24: 72 s measured, 16 min 12 s real).
+// The store holds only trains that ran, so a plan derived from it cannot see a canceled train (2026-11-24:
+// 72 s measured, 16 min 12 s real), and without the timetable even the first train may not be the
+// traveller's: the planned itinerary itself, and so any delay against it, is unproven in both directions.
 export const DERIVED_PLAN_STEP = `Rerun when the iRail timetable has this departure, or get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back).`;
-function derivedPlanNote(delayMinutes: number): string {
-  const why = "The itinerary was derived from Infrabel data, which holds only trains that ran: a canceled connection is invisible there, so the real planned arrival may be earlier and the real delay larger.";
-  return delayMinutes >= LONG_DELAY_MINUTES
-    ? `${why} The delay above is a lower bound on the real delay.`
-    : `${why} A delay under ${LONG_DELAY_MINUTES} minutes on this basis is not proof. ${DERIVED_PLAN_STEP}`;
-}
+const DERIVED_PLAN_NOTE = `The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. ${DERIVED_PLAN_STEP}`;
 
 // Legs behind trainsTaken: the planned legs up to the reroute, then the alternative's legs.
 function legsTaken(planned: Journey, trainsTaken: string[], alternative: Alternative | null): Leg[] {
@@ -287,7 +281,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     const note = nearThreshold(ev.plannedArrival, ev.actualArrival!, ev.delaySeconds, compensation(q.ticket, null, q.date).tracks.map((t) => t.thresholdMinutes));
     if (note) notes.push(note);
   }
-  if (basis === "infrabel-planned" && finished && ev.delayMinutes !== null) notes.push(derivedPlanNote(ev.delayMinutes));
+  if (basis === "infrabel-planned") notes.push(DERIVED_PLAN_NOTE);
   if (ev.noAlternativeFrom) notes.push(`No catchable alternative found from ${ev.noAlternativeFrom.name}.`);
   const unmatched = unmatchedTrains(q.manual, matched);
   if (unmatched.length) notes.push(`Manual actuals matched no train on this journey or its alternatives: ${unmatched.join(", ")}.`);
@@ -323,7 +317,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 // The subset of a check result the claim form needs; `claim` validates exactly these fields.
 export type ClaimableCheck = {
   query: { date: string };
-  planned: { departure: string; arrival: string; legs: Leg[] };
+  planned: { basis: string; departure: string; arrival: string; legs: Leg[] };
   actualArrival: string | null;
   delayMinutes: number | null;
   trainsTaken: string[];

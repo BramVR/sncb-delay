@@ -249,7 +249,7 @@ Source: NMBS ticket conditions ([validity restrictions FAQ](https://www.belgiant
 sncb-delay check ... | sncb-delay claim [--check FILE|-] [--format json|text] [--force]
 ```
 
-Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. It refuses with exit 3 when the actual arrival is unknown or the 60-minute track is not reached; `--force` prints anyway with a `warning`.
+Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached, or the planned itinerary was derived from Infrabel data (`planned.basis: "infrabel-planned"`, no iRail timetable: the delay is not proof); `--force` prints anyway with a `warning` naming the reason.
 
 ```text
 My NMBS compensation form values (this tool never logs in or submits):
@@ -278,7 +278,8 @@ The acceptance case above (no actuals) is refused:
     "code": "claim_not_eligible",
     "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
     "actualArrival": null,
-    "delayMinutes": null
+    "delayMinutes": null,
+    "plannedBasis": "irail"
   }
 }
 ```
@@ -326,7 +327,7 @@ Encoded in `src/rules.ts` as given in the maintainer's brief (2026-12). The offi
 ## Limitations
 
 - iRail realtime disappears within about 2 days. Older trips need `ingest` (or manual actuals); the current month becomes available around the 5th of the next one, yesterday through `ingest --yesterday`.
-- Infrabel data lists trains that ran. A train canceled outright is absent and reads as canceled. A derived `infrabel-planned` itinerary cannot see a train that was canceled or shortened that day: when iRail failed and Infrabel has no departure at `--dep`, `check` exits 1 with `itinerary_unknown` (and `scan` reports `unknown`) rather than claiming there was no train. `no_matching_departure` / `no-departure` only follow when the iRail timetable answered without that departure too. When a derived itinerary does give a result, a canceled connection may still be hidden (the real plan arrived earlier), so the measured delay can be too small: under 60 minutes it is not proof (`check` says so in `notes`, `scan` reports the date `unknown`); 60 minutes or more is a lower bound and stays claimable, with a note.
+- Infrabel data lists trains that ran. A train canceled outright is absent and reads as canceled. A derived `infrabel-planned` itinerary cannot see a train that was canceled or shortened that day: when iRail failed and Infrabel has no departure at `--dep`, `check` exits 1 with `itinerary_unknown` (and `scan` reports `unknown`) rather than claiming there was no train. `no_matching_departure` / `no-departure` only follow when the iRail timetable answered without that departure too. When a derived itinerary does give a result, it is still not proof in either direction: a canceled connection may be hidden (the real plan arrived earlier), and without the timetable even the first train may not be the traveller's (two trains leaving at `--dep`: the derived plan takes the earlier planned arrival). So `check` keeps its numbers with a note saying they are not proof, `scan` reports every such date `unknown` (rerun when iRail answers, or use the delay certificate), and `claim` refuses such a check unless `--force`.
 - Trips that cross into the next service date (overnight connections into trains of the following day) are not covered.
 - Cached alternatives transfer only within the same station (no walking between stations).
 - `check` and `scan` never download Infrabel data themselves; run `ingest` first.
