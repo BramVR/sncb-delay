@@ -58,6 +58,7 @@ describe("check on a date with cached Infrabel data", () => {
     assert.deepEqual(out.trainsTaken, ["S32 2567", "IC 4238"]);
     assert.equal(out.actualArrival, "2026-10-15T18:38:29+02:00");
     assert.equal(out.delayMinutes, 0);
+    assert.deepEqual(out.certainty, { definite: true, reasons: [], nextSteps: [] });
     assert.equal(out.delaySeconds, 29);
     assert.equal(out.actuals.available, true);
     assert.deepEqual(out.actuals.sources, [
@@ -306,7 +307,7 @@ describe("an itinerary derived from Infrabel data", () => {
 
   it("never counts a delay on it as proof, 60+ included", async () => {
     const long = await check(["--date", "2026-12-03", ...route], cached({ irail: false }));
-    assert.deepEqual([long.planned.basis, long.delayMinutes], ["infrabel-planned", 65]);
+    assert.deepEqual([long.planned.basis, long.delayMinutes, long.certainty.definite], ["infrabel-planned", 65, false]);
     assert.ok(long.notes.some((n: string) => n.includes("are not proof, neither as a delay nor as a lower bound")));
     assert.ok(!long.notes.some((n: string) => /lower bound on the real delay/.test(n)));
 
@@ -331,11 +332,11 @@ describe("an itinerary derived from Infrabel data", () => {
     await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(derived) }), (err) => {
       assert.ok(err instanceof CliError);
       assert.equal(err.code, "claim_not_eligible");
-      assert.match(err.message, /derived from Infrabel data, not the iRail timetable, so the delay is not proof; pass --force/);
+      assert.match(err.message, /not definite: iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data.*not proof\); pass --force/);
       return true;
     });
     const forced: any = (await runClaim(["--force"], { readInput: async () => JSON.stringify(derived) })).output;
-    assert.match(forced.warning, /^forced: the planned itinerary was derived from Infrabel data/);
+    assert.match(forced.warning, /^forced: the result is not definite: iRail timetable unavailable/);
     assert.equal(forced.form.delayMinutes, 65);
   });
 });
@@ -538,6 +539,11 @@ describe("scan never counts a timetable assumption as a measured day", () => {
     assert.equal(out.delayMinutes, 30);
     assert.deepEqual(out.trainsTaken, ["IC 9101", "L 9104"]);
     assert.deepEqual(out.fastestAlternative.assumedOnTime, ["L 9104"]);
+    assert.deepEqual(out.certainty, {
+      definite: false,
+      reasons: ["the computed arrival (11:20) assumes L 9104 ran on time: no actual time for them on 2026-12-05"],
+      nextSteps: [`Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay "TRAIN=MIN" for L 9104.`],
+    });
 
     const scanned: any = (await runScan([...route, "--since", "2026-12-05", "--until", "2026-12-05"], d())).output;
     assert.deepEqual(scanned.days.map((day: any) => [day.status, day.delayMinutes ?? null]), [["unknown", null]]);

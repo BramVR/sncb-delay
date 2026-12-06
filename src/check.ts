@@ -4,7 +4,7 @@ import { type Alternative, type ArrivalBasis, evaluate, type FindAlternatives, t
 import { type Day, day as dayModel, type Evidence } from "./history.ts";
 import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } from "./infrabel.ts";
 import type { Connections, IrailClient } from "./irail.ts";
-import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType } from "./rules.ts";
+import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType, trackRule } from "./rules.ts";
 import { readDay, readPoints } from "./store.ts";
 import { addDays, brusselsToEpoch, fromIso, localDate, localTime, toIso } from "./time.ts";
 
@@ -27,6 +27,10 @@ export type CheckQuery = {
 
 export type PlannedBasis = "irail" | "irail-timetable" | "infrabel-planned";
 
+// Whether the delay may be taken as proof. Any reason makes it not definite: scan reports the day
+// unknown and claim refuses without --force. nextSteps say how to settle it.
+export type Certainty = { definite: boolean; reasons: string[]; nextSteps: string[] };
+
 export type CheckOutput = {
   schema: "sncb-delay/check@1";
   query: Omit<CheckQuery, "manual" | "price"> & { priceEur?: number };
@@ -36,6 +40,7 @@ export type CheckOutput = {
   arrivalBasis: ArrivalBasis | null;
   delayMinutes: number | null;
   delaySeconds: number | null;
+  certainty: Certainty;
   missedConnections: MissedConnection[];
   fastestAlternative: Alternative | null;
   fasterIfOnTime: Alternative | null;
@@ -128,8 +133,44 @@ function nearThreshold(planned: string, actual: string, delaySeconds: number, th
 // The store holds only trains that ran, so a plan derived from it cannot see a canceled train (2026-11-24:
 // 72 s measured, 16 min 12 s real), and without the timetable even the first train may not be the
 // traveller's: the planned itinerary itself, and so any delay against it, is unproven in both directions.
-export const DERIVED_PLAN_STEP = `Rerun when the iRail timetable has this departure, or get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back).`;
+const DERIVED_PLAN_STEP = `Rerun when the iRail timetable has this departure, or get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back).`;
 const DERIVED_PLAN_NOTE = `The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. ${DERIVED_PLAN_STEP}`;
+
+export const CERTIFICATE_STEP = `Get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and run check with manual actuals.`;
+
+// 0: under 30 minutes, 1: 30-59, 2: 60 or more.
+const band = (minutes: number) =>
+  minutes >= trackRule("occasional-long-delay").thresholdMinutes ? 2 : minutes >= trackRule("frequent-delays").thresholdMinutes ? 1 : 0;
+
+type Measured = Pick<CheckOutput, "actualArrival" | "delayMinutes" | "fastestAlternative" | "fasterIfOnTime"> & { date: string; basis: PlannedBasis; plannedArrival: string };
+
+// The one place that decides whether a result is proof; scan and claim only read it.
+function certaintyOf(m: Measured): Certainty {
+  const reasons: string[] = [];
+  const steps = new Set<string>();
+  // Without the timetable the itinerary itself is a guess (see DERIVED_PLAN_NOTE): no delay on it is proof.
+  if (m.basis === "infrabel-planned") {
+    reasons.push(
+      `iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on${m.delayMinutes === null ? "" : ` (measured ${m.delayMinutes} min against it, not proof)`}`,
+    );
+    steps.add(DERIVED_PLAN_STEP);
+  }
+  // Trains the arrival rests on without an actual: the reroute's assumed arrivals, and those of a faster
+  // unverified route when it would land in another delay band.
+  if (m.actualArrival !== null && m.delayMinutes !== null) {
+    const assumed = new Set(m.fastestAlternative?.assumedOnTime ?? []);
+    const faster = m.fasterIfOnTime;
+    if (faster && band(Math.floor((fromIso(faster.arrival) - fromIso(m.plannedArrival)) / 60_000)) !== band(m.delayMinutes)) {
+      for (const train of faster.assumedOnTime) assumed.add(train);
+    }
+    if (assumed.size) {
+      const names = [...assumed].join(", ");
+      reasons.push(`the computed arrival (${localTime(fromIso(m.actualArrival))}) assumes ${names} ran on time: no actual time for them on ${m.date}`);
+      steps.add(`${CERTIFICATE_STEP} Or rerun check with --delay "TRAIN=MIN" for ${names}.`);
+    }
+  }
+  return { definite: reasons.length === 0, reasons, nextSteps: [...steps] };
+}
 
 // Legs behind trainsTaken: the planned legs up to the reroute, then the alternative's legs.
 function legsTaken(planned: Journey, trainsTaken: string[], alternative: Alternative | null): Leg[] {
@@ -293,6 +334,10 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   const unmatched = unmatchedTrains(q.manual, matched);
   if (unmatched.length) notes.push(`Manual actuals matched no train on this journey or its alternatives: ${unmatched.join(", ")}.`);
 
+  const actualArrival = finished ? ev.actualArrival : null;
+  const delayMinutes = finished ? ev.delayMinutes : null;
+  const certainty = certaintyOf({ date: q.date, basis, plannedArrival: ev.plannedArrival, actualArrival, delayMinutes, fastestAlternative: ev.fastestAlternative, fasterIfOnTime: ev.fasterIfOnTime });
+
   return {
     schema: "sncb-delay/check@1",
     query: {
@@ -307,24 +352,27 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     },
     planned: { basis, departure: first.from.planned, arrival: last.to.planned, legs: planned.legs },
     actuals,
-    actualArrival: finished ? ev.actualArrival : null,
+    actualArrival,
     arrivalBasis: finished ? ev.arrivalBasis : null,
-    delayMinutes: finished ? ev.delayMinutes : null,
+    delayMinutes,
     delaySeconds: finished ? ev.delaySeconds : null,
+    certainty,
     missedConnections: ev.missedConnections,
     fastestAlternative: ev.fastestAlternative,
     fasterIfOnTime: ev.fasterIfOnTime,
     trainsTaken: ev.trainsTaken,
-    compensation: compensation(q.ticket, finished ? ev.delayMinutes : null, q.date, q.price),
+    compensation: compensation(q.ticket, delayMinutes, q.date, q.price),
     attribution: [...(responses.length ? [IRAIL_ATTRIBUTION] : []), ...(day ? [INFRABEL_ATTRIBUTION] : [])],
     notes,
   };
 }
 
-// The subset of a check result the claim form needs; `claim` validates exactly these fields.
+// The subset of a check result claim reads; `claim` validates exactly these fields. certainty is
+// optional: a check@1 from before it (main at 349f23c) is read as definite, as that claim did.
 export type ClaimableCheck = {
   query: { date: string };
-  planned: { basis: string; departure: string; arrival: string; legs: Leg[] };
+  planned: { departure: string; arrival: string; legs: Leg[] };
+  certainty?: Pick<Certainty, "definite" | "reasons">;
   actualArrival: string | null;
   delayMinutes: number | null;
   trainsTaken: string[];
