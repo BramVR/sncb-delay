@@ -1,5 +1,6 @@
 import { CliError } from "./errors.ts";
 import type { Journey, Minutes, Stop } from "./evaluate.ts";
+import type { Evidence, InfrabelSource } from "./history.ts";
 
 export type TrainActuals = { arrivalDelay?: Minutes; departureDelay?: Minutes };
 
@@ -10,12 +11,14 @@ export type ManualActuals = {
   observedArrival: string | null;
 };
 
-export type ActualsSource = { kind: "irail"; url: string } | { kind: "manual"; label: string };
+export type ActualsSource = { kind: "irail"; url: string } | { kind: "manual"; label: string } | InfrabelSource;
 
 export type ActualsStatus = {
   available: boolean;
   sources: ActualsSource[];
   tried: { source: string; result: string }[];
+  // Official Infrabel records behind each train taken (cached dates only).
+  evidence: Evidence[];
 };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;

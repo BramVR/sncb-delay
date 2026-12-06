@@ -1,5 +1,7 @@
-import { fromIso, minutesBetween, MINUTE, toIso } from "./time.ts";
+import { fromIso, MINUTE, toIso } from "./time.ts";
 
+// Delays are minutes; Infrabel-backed stops carry fractional minutes (exact seconds / 60), iRail and
+// manual actuals whole minutes.
 export type Minutes = number;
 export type StationRef = { id: string; name: string };
 // forecast: the stop has not happened yet, so `delay` is a prediction, never an actual.
@@ -27,6 +29,7 @@ export type Evaluation = {
   actualArrival: string | null;
   arrivalBasis: ArrivalBasis | null;
   delayMinutes: Minutes | null;
+  delaySeconds: number | null;
   missedConnections: MissedConnection[];
   fastestAlternative: Alternative | null;
   fasterIfOnTime: Alternative | null;
@@ -59,8 +62,11 @@ type Walk = {
   minTransfer: Minutes;
 };
 
+// Rounded to whole ms: a fractional-minute delay (seconds / 60) times MINUTE is off by float error.
+const late = (planned: string, delay: Minutes) => fromIso(planned) + Math.round(delay * MINUTE);
+
 function departureTime(leg: Leg): number {
-  return fromIso(leg.from.planned) + (leg.from.delay ?? 0) * MINUTE;
+  return late(leg.from.planned, leg.from.delay ?? 0);
 }
 
 // Transfer rule: a leg is catchable iff it runs and the traveller is on the platform
@@ -91,8 +97,8 @@ async function travel(
 
   for (const [i, leg] of legs.entries()) {
     const transfer = i === 0 && atOrigin ? 0 : walk.minTransfer;
+    const canceled = leg.from.canceled || leg.to.canceled;
     if (!catchable(leg, readyAt, transfer)) {
-      const canceled = leg.from.canceled || leg.to.canceled;
       trip.missed.push({
         atStation: leg.from.station,
         train: leg.train,
@@ -127,7 +133,7 @@ async function travel(
       trip.assumedArrivals.add(leg.train);
       arrivalDelay = arrivalDelay ?? leg.from.delay ?? 0;
     }
-    readyAt = fromIso(leg.to.planned) + arrivalDelay * MINUTE;
+    readyAt = late(leg.to.planned, arrivalDelay);
     trip.taken.push(leg);
   }
 
@@ -193,6 +199,9 @@ async function fasterFromBoardings(
     const found = (await alternatives(b.station, b.readyAt, b.transfer, 0, walk)).filter(
       (t) => t.taken.map((l) => l.train).join("|") !== own,
     );
+    // Among equal arrivals, staying on the train the traveller boards here wins (earliest keeps the first).
+    const boarded = planned.legs[b.index]!.train;
+    found.sort((x, y) => Number(y.taken[0]?.train === boarded) - Number(x.taken[0]?.train === boarded));
     const known = earliest(found.filter(verified));
     if (known && known.arrival! < bestArrival) {
       best = {
@@ -228,19 +237,26 @@ export async function evaluate(
   const plannedArrival = fromIso(last.to.planned);
   const walk: Walk = { findAlternatives, minTransfer: options.minTransfer };
   const observed = options.observedArrival === null ? null : fromIso(options.observedArrival);
-  let trip = await travel(planned.legs, fromIso(first.from.planned), true, 0, walk);
+  // At the origin the traveller is on the platform for their own train, even when it leaves early
+  // (the official record has trains leaving seconds early): every reroute from there starts no later.
+  const start = Math.min(fromIso(first.from.planned), departureTime(first));
+  let trip = await travel(planned.legs, start, true, 0, walk);
   let unverified: Trip | null = null;
   const baseline = combine(trip.arrival, observed).actual;
   if (baseline !== null && baseline > plannedArrival) {
     ({ trip, unverified } = await fasterFromBoardings(planned, trip, baseline, walk));
   }
   const { actual, basis } = combine(trip.arrival, observed);
+  const delaySeconds = actual === null ? null : Math.round((actual - plannedArrival) / 1000);
 
   return {
     plannedArrival: toIso(plannedArrival),
     actualArrival: actual === null ? null : toIso(actual),
     arrivalBasis: basis,
-    delayMinutes: actual === null ? null : minutesBetween(plannedArrival, actual),
+    // Whole minutes counted down, as Infrabel does (5:59 late is on time) and as "at least 60 minutes"
+    // reads conservatively. Whole-minute inputs (iRail, manual) land exactly on a minute.
+    delayMinutes: delaySeconds === null ? null : Math.floor(delaySeconds / 60),
+    delaySeconds,
     missedConnections: trip.missed,
     fastestAlternative: trip.alternative && {
       legs: trip.alternative.legs,

@@ -1,6 +1,6 @@
 # sncb-delay
 
-Check whether a Belgian SNCB/NMBS train journey was delayed enough for compensation, and prepare the values for the My NMBS claim form. Works for any route and ticket type. Output is JSON so an agent can drive it; [`skills/sncb-delay/SKILL.md`](skills/sncb-delay/SKILL.md) tells an agent how.
+Check whether a Belgian SNCB/NMBS train journey was delayed enough for compensation, and prepare the values for the My NMBS claim form. Works for any route and ticket type, for today and for past trips across the 3-month claim window: official Infrabel punctuality data, cached locally with `ingest`, supplies the actual times once iRail realtime is gone. Output is JSON so an agent can drive it; [`skills/sncb-delay/SKILL.md`](skills/sncb-delay/SKILL.md) tells an agent how.
 
 It never logs in to My NMBS and never submits a claim.
 
@@ -17,7 +17,7 @@ npm link            # optional: puts `sncb-delay` on PATH
 
 Run it from a clone (or `npm link`). It is not published to npm: Node refuses to type-strip TypeScript under `node_modules`, so an `npm install`ed copy would not start.
 
-Development: `npm install`, then `npm run gate` (type check plus tests). Tests never touch the network.
+Development: `npm install`, then `npm run gate` (type check plus tests). Tests never touch the network. Fixtures: `npm run record-fixtures` (iRail, network) and `node scripts/slice-infrabel-fixtures.ts` (cuts `test/fixtures/infrabel/` from local Infrabel downloads).
 
 ## `check`
 
@@ -25,9 +25,10 @@ Development: `npm install`, then `npm run gate` (type check plus tests). Tests n
 sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
                  [--ticket single|return|flex|student-flex|season] [--price EUR]
                  [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
-                 [--min-transfer MIN] [--offline]
+                 [--min-transfer MIN] [--offline] [--store DIR]
 ```
 
+- If the store holds the travel date (see [`ingest`](#ingest)), actual times come from Infrabel only; see [Past trips from Infrabel data](#past-trips-from-infrabel-data). Otherwise:
 - Asks iRail for connections from `--from` to `--to` and picks the one whose planned departure is exactly `--dep` (Europe/Brussels time). No exact match: exit 2 with the departures iRail returned at or after `--dep`.
 - Reads actual delays from iRail when the response carries realtime (see below), then applies manual actuals on top, per train.
 - Walks the legs. A transfer is caught when the traveller arrives at least `--min-transfer` minutes (default 2) before the next train actually leaves. On the first missed or canceled leg it asks iRail for connections from that station to the destination and takes the **fastest catchable alternative** (one more level of rerouting inside an alternative, no deeper). The search starts 30 minutes before the traveller is ready, so an earlier train that runs late enough still counts. For alternative trains, an unknown arrival delay falls back to the forecast, or to the timetable plus any known departure delay. Those trains are listed in `assumedOnTime`.
@@ -37,9 +38,13 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
 - If an actual arrival needed for the planned itinerary is unknown, `actualArrival` is `null`, `actuals.available` is `false`, and `notes` say how to supply the missing values. Actuals are never guessed.
 - `--price` adds `amount*` fields to the compensation tracks. Without it there is no money in the output.
 - `--offline` ignores iRail realtime and uses the timetable only (useful with manual actuals).
-- Exit codes: 0 success (also when actuals are unavailable), 1 usage, input (unreadable file, impossible date) or iRail error, 2 no matching departure. Errors print `{"error": {"code", "message"}}` on stdout.
+- `planned.basis` says where the planned itinerary came from: `irail` (live path), `irail-timetable` or `infrabel-planned` (cached dates).
+- `certainty` says whether the measured delay may be taken as proof: `{ "definite", "reasons", "nextSteps" }`. It is `definite: false`, with one reason each, when the itinerary was derived from Infrabel data (`infrabel-planned`), when the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`) or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30-59, 60+), or when the cached alternative search skipped a stop missing its official time. `check` decides it once; `scan` reports such a date `unknown` with those reasons and `claim` refuses it. It does not judge an unknown arrival: then `actualArrival` is `null` and `claim` refuses on that.
+- On the autumn clock change a `--dep` in the repeated hour (02:00-02:59) names two instants. When departures at both match, `check` exits 2 with `ambiguous_departure`, listing each (`departure`, `utcOffset`, `trains`) in `error.departures`, and never picks one by response order; `scan` reports that date `unknown`. Two matches at the same instant are not ambiguous.
+- When actuals are unavailable for a past date that is not cached, `notes` say which `ingest` command covers it, or when Infrabel will publish that month.
+- Exit codes: 0 success (also when actuals are unavailable), 1 usage, input (unreadable file, impossible date), iRail, store or station error, 2 no matching departure or an ambiguous one (`ambiguous_departure`). Errors print `{"error": {"code", "message"}}` on stdout.
 
-Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 2026-12-06. iRail has no realtime for that date any more, so the tool says so instead of reporting 0 minutes:
+Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 2026-12-06 with nothing cached. iRail has no realtime for that date any more, so the tool says so instead of reporting 0 minutes:
 
 ```json
 {
@@ -54,6 +59,7 @@ Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 20
     "offline": false
   },
   "planned": {
+    "basis": "irail",
     "departure": "2026-12-04T17:06:00+01:00",
     "arrival": "2026-12-04T18:38:00+01:00",
     "legs": [
@@ -111,11 +117,18 @@ Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 20
         "source": "irail",
         "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
       }
-    ]
+    ],
+    "evidence": []
   },
   "actualArrival": null,
   "arrivalBasis": null,
   "delayMinutes": null,
+  "delaySeconds": null,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
   "missedConnections": [],
   "fastestAlternative": null,
   "fasterIfOnTime": null,
@@ -140,12 +153,15 @@ Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 20
       }
     ]
   },
-  "attribution": {
-    "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
-    "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
-  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    }
+  ],
   "notes": [
     "Actual arrival delay unknown for: S32 2567.",
+    "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
     "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
   ]
 }
@@ -153,13 +169,96 @@ Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 20
 
 With the delay from a delay certificate, `--delay "S32 2567=25"`, the traveller reaches Antwerpen-Berchem at 18:07, misses IC 4238 (17:52) and L 2867 (18:04), and the fastest catchable alternative is IC 4239, arriving 19:38: `delayMinutes: 60`, `occasional-long-delay` reached.
 
+## Past trips from Infrabel data
+
+iRail realtime vanishes after about 2 days. Infrabel publishes the official actual time of every train at every point, so past trips can be checked once the data is cached locally.
+
+### `ingest`
+
+```sh
+sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
+sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
+```
+
+- `--month` downloads Infrabel's monthly punctuality file (about 340 MB, published around the 5th of the next month) and keeps only the rows where a train stopped. It streams: memory stays bounded to one service date. `--file` reads a local copy instead.
+- An unpublished month exits 1 with `not_published`, the expected publication date and next steps.
+- `--yesterday` loads Infrabel's D-1 dataset (yesterday only). The monthly file replaces it once published; a D-1 ingest never overwrites monthly data.
+- The first ingest also fetches Infrabel's operational points (station names to PTCAR codes) into the store; `--refresh-points` refetches them.
+- Rerunning an ingest converges: the same input gives the same day files (only `ingestedAt` changes). Every write is a temp file plus rename.
+- Output `sncb-delay/ingest@1`: dataset, URL, store, per-day train and stop counts, attribution.
+
+Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 million stop rows) ingests in 4.9 to 5.1 seconds (6.3 s for the first, which also fetches the operational points) with a peak RSS of 263 to 313 MB, most of it Node runtime overhead: the same ingest completes with the V8 heap capped at 64 MB. The store grows by about 14 MB per month (three months: 42 MB).
+
+### Store
+
+Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check` and `scan`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. A day file from an older version is refused with the `ingest` command that rewrites it.
+
+### When data exists
+
+- Monthly files appear around the 5th of the next month: December 2026 around 5 January 2027. Before that, `ingest --month` exits with `not_published` and the expected date.
+- The D-1 dataset covers yesterday only. `ingest --yesterday` loads it; the monthly file replaces it later.
+- A date in between (older than yesterday, month not published yet) has no official data: `check` reports the arrival as unknown and `scan` marks the date `unknown`. Until the month is published, use the [delay certificate](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) (about 7 days back) or manual flags (`--delay`, `--observed-arrival`, `--actuals`).
+
+### `check` on a cached date
+
+- Actual times come from Infrabel only; official data beats iRail realtime. `actuals.sources` cites the dataset, date, URL and license.
+- The planned itinerary comes from iRail with realtime off (`planned.basis: "irail-timetable"`). If iRail fails or has no connection leaving exactly at `--dep`, it is derived from Infrabel's planned times: earliest planned arrival, first train leaving `--from` in the `--dep` minute (Infrabel planned times carry seconds; on the autumn change, trains leaving at both instances of the repeated hour are `ambiguous_departure`), up to 2 transfers, `--min-transfer` honoured (`"infrabel-planned"`). Station names then resolve by exact, case-insensitive match on Infrabel's Dutch, French and commercial names, passenger stations first, never by substring; ambiguous or unknown names exit 1 with candidates.
+- Each leg gets its exact official departure and arrival delays (fractional minutes: seconds / 60), so transfers and arrivals are computed to the second. `delayMinutes` counts whole minutes down, as Infrabel does: 59 min 48 s late is 59, not 60. `delaySeconds` gives the exact delay; when it is within 2 minutes of a track threshold, a note quotes the official times and warns that NMBS's own rounding may differ. A train absent from that day's data, or one that did not stop at the boarding or alighting station, is treated as canceled, with a note.
+- Alternatives come from the cache too: every train that ran, with its actual times. From the station where a connection was missed (or a boarding point, when the trip ran late) the fastest catchable alternative is found among the trains leaving within 3 hours, up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins (then fewer transfers): a traveller takes the first train that gets them there. From a station where the traveller boards their own train, staying on it beats any route that arrives no earlier. The evaluation rules are unchanged.
+- Missing official times are never estimated. The alternative search never boards or alights at a stop with a planned time but no official one; when it skips one, `certainty` is `definite: false` and its reason names the train and stop, so `scan` reports the date `unknown` and `claim` refuses. A missing departure at a train's last stop is no gap: the train ended there (2026-10-12, IC 2131 at Namen, planned on to Brussel-Zuid). In Sep-Nov 2026 that was the only stored stop missing an official time, out of 3.7 million.
+- Alternatives and derived itineraries only use trains an ordinary domestic ticket covers; see [Ticket validity](#ticket-validity). A Eurostar, TGV or ICE that would have arrived sooner never cuts the delay.
+- `actuals.evidence` lists, per train taken, the official record for boarding and alighting: station, PTCAR, planned and actual time with seconds, delay in seconds.
+- Manual `--actuals`, `--delay` and `--observed-arrival` still apply on top. Each official record a manual value replaced is marked `overriddenBy: "manual"` in `actuals.evidence`, and a note names the train, the manual value and the official time it replaced.
+
+### `scan`
+
+```sh
+sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
+                [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+                [--min-transfer MIN] [--store DIR]
+```
+
+Runs `check` for the same departure on every matching date (at most 366 days) and prints `sncb-delay/scan@1`.
+
+**A late train in the data is not proof you rode it.** A claim needs that you made that trip with a valid ticket. `scan` lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in `caveat`.
+
+
+- `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`. So is every date whose check is not definite (see `certainty` under [`check`](#check)): `reason` joins `certainty.reasons`, `nextStep` its `nextSteps` (the delay certificate, `--delay` for trains assumed on time, or a rerun when iRail answers). `check` on that date still computes the arrival. So is an `ambiguous_departure` date.
+- `claims`: the claim form values for every 60+ minute date, with `deadlinePassed`, the exact `actualArrival` and `delaySeconds`, the official evidence and the check's notes. Each measured day carries `delaySeconds` too.
+- `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source.
+- `summary` counts, `caveat` (the warning above) and attribution for both data sources.
+
+Real results on weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 30 to 33 seconds including one iRail timetable request per date):
+
+- Puurs to Turnhout at 17:06: 3 dates of 60 or more minutes (2026-10-07, 10-30, 11-23: S32 2567 did not call at Puurs, so S32 2367 at 17:36 and IC 4239), 1 at 59 min 48 s (2026-10-06, not a claim), 58 under 30.
+- Turnhout to Puurs at 07:21: 3 dates of 60 or more minutes (2026-09-15, 10-19, 10-29), 2 at 30 to 59 minutes (2026-09-08 at 59 min 57 s), 55 under 30, 2 without a 07:21 train (2026-10-12 reduced service, 11-11 public holiday).
+
+### Data sources
+
+All Infrabel data is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); attribution ("data: Infrabel open data") is appreciated.
+
+- Monthly punctuality history: `https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_YYYYMM.csv`. A row is a stop unless its real or planned operation code is `P` or `D` (pass-through). A planned stop the train skipped has real code `P` and is dropped: "did not stop here".
+- D-1 punctuality (yesterday): the [`ruwe-gegevens-van-stiptheid-d-1`](https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/) dataset, downloaded from `https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C`. It has no operation codes, so stops are inferred: a middle row is a pass-through if its planned arrival equals its planned departure and its real arrival equals its real departure. On September 2026 monthly data that rule agrees with the codes on 99.7% of rows (2807 stops look like pass-throughs and 651 pass-throughs look like stops, of 1.87 million).
+- Autumn clock change: Infrabel writes local wall times, so 02:00-02:59 on the last Sunday of October happens twice. Ingest places each train's times in route order: a time in that hour stays in the first instance unless the train's order needs the second, and among orders that never go back the shortest one wins (a train that starts after the clocks went back runs in the second hour). The `DELAY_*` columns cannot settle it: on 2026-10-25 they count every real 02:xx as the second instance, which would put S1 1974 at Mortsel 53 minutes before it left Hove. A train that only runs inside that hour, with nothing before or after it, is read as the first instance.
+- Operational points (station name to PTCAR): the `operationele-punten-van-het-netwerk` dataset on opendata.infrabel.be.
+
+### Ticket validity
+
+Cached alternatives board only trains an ordinary SNCB/NMBS domestic ticket covers, judged from each train's operator (Infrabel `TRAIN_SERV`) and product (first token of `RELATION`). The table lives in `src/infrabel.ts` (`domesticTicketValid`):
+
+- Operator must be `SNCB/NMBS`. Excluded: `THI-FACT` (Eurostar) and `EURSLEEPER` (European Sleeper night trains).
+- Excluded products: `EURST` (Eurostar, ex-Thalys, also seen under `SNCB/NMBS`), `TGV`, `ICE`, `CHARTER`.
+- Included: `IC`, `L`, `P`, `S*`, `EXTRA` and `INT` (Benelux / EuroCity).
+
+Sources: NMBS [domestic ticket conditions](https://www.belgiantrain.be/nl/support/-/media/59904cd339bb41d38b499eaa57519623.ashx#page=1) and the [Standard Ticket product sheet](https://www.belgiantrain.be/-/media/files/pdf/productfiches/nl/standard-ticket-maroaa.ashx#page=3): the ICE between Brussels and Liege needs a supplement and another ticket than an ordinary domestic one, so `ICE` is excluded. Unconfirmed: `INT` is included on the maintainer's reading that domestic tickets are accepted on the Benelux train within Belgium (search snippets of NMBS pages limit the EuroCity Brussels-Rotterdam to Brussel-Zuid-Noorderkempen); `CHARTER` (not open to the public) and `EXTRA` (extra SNCB trains, open) are inferred, not sourced. The traveller's own train is matched whatever its operator.
+
 ## `claim`
 
 ```sh
 sncb-delay check ... | sncb-delay claim [--check FILE|-] [--format json|text] [--force]
 ```
 
-Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. It refuses with exit 3 when the actual arrival is unknown or the 60-minute track is not reached; `--force` prints anyway with a `warning`.
+Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached, or the check is not definite (`certainty.definite: false`; the message lists `certainty.reasons`); `--force` prints anyway with a `warning` naming every reason. A `check@1` document saved before `certainty` existed is read as definite, as `claim` read it then.
 
 ```text
 My NMBS compensation form values (this tool never logs in or submits):
@@ -188,7 +287,12 @@ The acceptance case above (no actuals) is refused:
     "code": "claim_not_eligible",
     "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
     "actualArrival": null,
-    "delayMinutes": null
+    "delayMinutes": null,
+    "certainty": {
+      "definite": true,
+      "reasons": [],
+      "nextSteps": []
+    }
   }
 }
 ```
@@ -215,6 +319,7 @@ Pass `--actuals FILE` (or `-` for stdin). Every field is optional; unknown keys 
 - `--delay "TRAIN=MIN"` (repeatable) sets an arrival delay and `--observed-arrival HH:MM` sets the observed arrival; both apply on top of the file.
 - `observedArrival`: the final actual arrival becomes the earlier of the observed and the computed arrival, or the observed arrival alone when nothing can be computed. `arrivalBasis` says which.
 - Manual values override iRail for the trains they name, wherever that train appears (planned legs and alternatives). They are bound to the train, not to a station.
+- On a cached date the alternative search runs on official Infrabel times; manual values only adjust the candidates it found. A train the official times rule out (for example one that left before the traveller could reach it) is not added back by a manual delay. A note says so.
 
 ## iRail realtime heuristic
 
@@ -234,7 +339,11 @@ Encoded in `src/rules.ts` as given in the maintainer's brief (2026-12). The offi
 
 ## Limitations
 
-- iRail realtime disappears within about 2 days. Older trips need manual actuals.
+- iRail realtime disappears within about 2 days. Older trips need `ingest` (or manual actuals); the current month becomes available around the 5th of the next one, yesterday through `ingest --yesterday`.
+- Infrabel data lists trains that ran. A train canceled outright is absent and reads as canceled. A derived `infrabel-planned` itinerary cannot see a train that was canceled or shortened that day: when iRail failed and Infrabel has no departure at `--dep`, `check` exits 1 with `itinerary_unknown` (and `scan` reports `unknown`) rather than claiming there was no train. `no_matching_departure` / `no-departure` only follow when the iRail timetable answered without that departure too. When a derived itinerary does give a result, it is still not proof in either direction: a canceled connection may be hidden (the real plan arrived earlier), and without the timetable even the first train may not be the traveller's (two trains leaving at `--dep`: the derived plan takes the earlier planned arrival). So `check` keeps its numbers with a note saying they are not proof, `scan` reports every such date `unknown` (rerun when iRail answers, or use the delay certificate), and `claim` refuses such a check unless `--force`.
+- Trips that cross into the next service date (overnight connections into trains of the following day) are not covered.
+- Cached alternatives transfer only within the same station (no walking between stations).
+- `check` and `scan` never download Infrabel data themselves; run `ingest` first.
 - The [delay certificate](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) page goes back about 7 days.
 - Rerouting looks one level deep inside an alternative. Inside a selected reroute, the faster-train search does not revisit its own transfer stations, a nested reroute keeps only its earliest replacement, and an alternative made of the same trains as the planned itinerary is skipped even when it changes at another station. A real earliest-arrival search over all known connections is the planned fix.
 - Manual delays are matched by train name only; an alternative that leaves the same train at another station reuses the same delay.
@@ -242,5 +351,7 @@ Encoded in `src/rules.ts` as given in the maintainer's brief (2026-12). The offi
 - Station names go to iRail as typed; iRail resolves them.
 
 ## Attribution
+
+Past-trip data: [Infrabel open data](https://opendata.infrabel.be) (punctuality history, D-1 punctuality, operational points), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); Infrabel appreciates attribution. Requests identify themselves with the same `User-Agent` as iRail requests.
 
 Train data: [iRail API](https://api.irail.be), built on NMBS/SNCB open data, attributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [iRail docs](https://docs.irail.be) did not show license text when checked on 2026-12-06; the CC BY 4.0 attribution follows the maintainer's instruction. Requests are throttled to under 3 per second and identify themselves with a `User-Agent`, as the iRail docs ask.

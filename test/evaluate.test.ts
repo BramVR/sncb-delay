@@ -185,6 +185,17 @@ describe("evaluate", () => {
     assert.equal(ev.delayMinutes, 10);
   });
 
+  // Real case: 2026-09-21 Brussel-Zuid 13:13, IC 2811 then a late IC 412; staying on IC 2811 and a
+  // detour that rejoins it arrive together. The traveller stays on their own train.
+  it("keeps the traveller on their own train when a detour arrives no earlier", async () => {
+    const planned: Journey = { legs: [leg("A 1", "X", "10:00", "Y", "10:05"), leg("B 1", "Y", "10:20", "Z", "11:00", { arr: 60 })] };
+    const detour = { legs: [leg("C 1", "X", "10:00", "W", "10:30"), leg("A 1", "W", "10:40", "Z", "11:30")] };
+    const stayOn = { legs: [leg("A 1", "X", "10:00", "Z", "11:30")] };
+    const ev = await evaluate(planned, options, byStation({ "id:X": [detour, stayOn] }));
+    assert.deepEqual(ev.trainsTaken, ["A 1"]);
+    assert.equal(ev.delayMinutes, 30);
+  });
+
   it("prefers the copy with known actuals when both search windows return the same train", async () => {
     const planned: Journey = { legs: [leg("A 1", "X", "10:00", "Z", "11:00", { dep: 90, arr: 90 })] };
     const unknownCopy = { legs: [leg("A 2", "X", "10:30", "Z", "11:30", { dep: null, arr: null })] };

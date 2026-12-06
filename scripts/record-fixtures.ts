@@ -24,6 +24,13 @@ const queries: { name: string; from: string; to: string; date: string; time: str
   { name: "berchem-turnhout-2026-12-06-0915", from: BERCHEM, to: TURNHOUT, date: "2026-12-06", time: "09:15" },
   { name: "puurs-id-turnhout-2026-12-06-0906", from: PUURS, to: TURNHOUT, date: "2026-12-06", time: "09:06" },
   { name: "berchem-turnhout-2026-12-06-0945", from: BERCHEM, to: TURNHOUT, date: "2026-12-06", time: "09:45" },
+  // Past dates with Infrabel fixtures: iRail only supplies the timetable itinerary there.
+  { name: "puurs-turnhout-2026-09-15-1706", from: "Puurs", to: "Turnhout", date: "2026-09-15", time: "17:06" },
+  { name: "puurs-turnhout-2026-10-05-1706", from: "Puurs", to: "Turnhout", date: "2026-10-05", time: "17:06" },
+  { name: "puurs-turnhout-2026-10-06-1706", from: "Puurs", to: "Turnhout", date: "2026-10-06", time: "17:06" },
+  { name: "puurs-turnhout-2026-10-07-1706", from: "Puurs", to: "Turnhout", date: "2026-10-07", time: "17:06" },
+  { name: "puurs-turnhout-2026-10-10-1706", from: "Puurs", to: "Turnhout", date: "2026-10-10", time: "17:06" },
+  { name: "puurs-turnhout-2026-10-15-1706", from: "Puurs", to: "Turnhout", date: "2026-10-15", time: "17:06" },
 ];
 
 const only = new Set(process.argv.slice(2));
