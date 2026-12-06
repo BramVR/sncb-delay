@@ -241,12 +241,13 @@ func firstLine(out string) string {
 const proxyRefused = "proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused"
 
 var (
-	ingestedAt  = regexp.MustCompile(`"ingestedAt":"([^"]*)"`)
+	ingestedAt  = regexp.MustCompile(`"ingestedAt":"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"`)
 	goldenIrail = regexp.MustCompile(`unmapped iRail request in test: https://[^\s)"\\]+`)
 )
 
 // normalize masks what differs only because the golden run used a fixed clock and a fixture fetcher:
-// a valid ingest timestamp in day files, and the text of the iRail failure.
+// an ingest timestamp in day files that is a real instant in the stored format, and the text of the
+// iRail failure.
 func normalize(out string) string {
 	out = ingestedAt.ReplaceAllStringFunc(out, func(m string) string {
 		if _, err := time.Parse("2006-01-02T15:04:05.000Z", ingestedAt.FindStringSubmatch(m)[1]); err != nil {
@@ -267,8 +268,8 @@ const goldenNow = "2026-12-06T09:00:00+01:00"
 var (
 	deadlinePassed  = regexp.MustCompile(`"deadlinePassed": (true|false)`)
 	adviceYesterday = regexp.MustCompile("Run `sncb-delay ingest --yesterday` to load official Infrabel actuals for yesterday, then rerun\\. ?")
-	adviceMonth     = regexp.MustCompile("Run `sncb-delay ingest --month (\\d{4}-\\d{2})` to load official Infrabel actuals for this date, then rerun\\." +
-		"|Infrabel publishes (\\d{4}-\\d{2}) around \\d{4}-\\d{2}-\\d{2}; then `sncb-delay ingest --month (\\d{4}-\\d{2})` covers this date\\.")
+	adviceRun       = regexp.MustCompile("Run `sncb-delay ingest --month (\\d{4}-\\d{2})` to load official Infrabel actuals for this date, then rerun\\.")
+	advicePublishes = regexp.MustCompile("Infrabel publishes (\\d{4}-\\d{2}) around (\\d{4}-\\d{2}-\\d{2}); then `sncb-delay ingest --month (\\d{4}-\\d{2})` covers this date\\.")
 )
 
 // clockDrift: the outputs are equal once every clock decision is masked. Never on the golden date
@@ -280,7 +281,16 @@ func clockDrift(want, got string) bool {
 	mask := func(s string) string {
 		s = deadlinePassed.ReplaceAllString(s, `"deadlinePassed": <clock>`)
 		s = adviceYesterday.ReplaceAllString(s, "")
-		return adviceMonth.ReplaceAllString(s, "<ingest advice for $1$2>")
+		s = adviceRun.ReplaceAllString(s, "<ingest advice for $1>")
+		// Masked only when consistent: one month, published on the 5th of the next month (README).
+		return advicePublishes.ReplaceAllStringFunc(s, func(m string) string {
+			g := advicePublishes.FindStringSubmatch(m)
+			month, err := time.Parse("2006-01", g[1])
+			if err != nil || g[1] != g[3] || g[2] != month.AddDate(0, 1, 4).Format("2006-01-02") {
+				return m
+			}
+			return "<ingest advice for " + g[1] + ">"
+		})
 	}
 	return mask(want) == mask(got)
 }
