@@ -210,7 +210,7 @@ sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 - Rerunning an ingest converges: the same input gives the same day files (only `ingestedAt` changes). Every write is a temp file plus rename.
 - Output `sncb-delay/ingest@1`: dataset, URL, store, per-day train and stop counts, attribution.
 
-Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 million stop rows) ingests in 4.8 to 5.0 seconds (6.3 s for the first, which also fetches the operational points) with a peak RSS of 66 to 70 MB. The store grows by about 14 MB per month (three months: 42 MB).
+Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 million stop rows) ingests in 5.0 to 5.4 seconds (6.2 s for the first, which also fetches the operational points) with a peak RSS of 64 to 70 MB. The store grows by about 14 MB per month (three months: 42 MB).
 
 ### Store
 
