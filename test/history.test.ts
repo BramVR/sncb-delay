@@ -344,6 +344,9 @@ describe("ticket validity on cached alternatives", () => {
     ...monthlyRows("01DEC2026", "9435", "EURST", "THI-FACT", leg(["10:05:00", "10:05:00"], ["10:20:00", "10:20:00"])),
     ...monthlyRows("01DEC2026", "9500", "TGV", "SNCB/NMBS", leg(["10:06:00", "10:06:00"], ["10:21:00", "10:21:00"])),
     ...monthlyRows("01DEC2026", "9002", "L 23", "SNCB/NMBS", leg(["10:30:00", "10:30:00"], ["10:45:00", "10:45:00"])),
+    // 2026-12-02: the same late IC, and an ICE that would get the traveller there 10 min late.
+    ...monthlyRows("02DEC2026", "9001", "IC 30", "SNCB/NMBS", leg(["10:00:00", "10:50:00"], ["10:15:00", "11:20:00"])),
+    ...monthlyRows("02DEC2026", "9600", "ICE", "SNCB/NMBS", leg(["10:05:00", "10:05:00"], ["10:25:00", "10:25:00"])),
   ];
   const file = join(store, "dec.csv");
   writeFileSync(file, `${[header, ...rows].join("\n")}\n`);
@@ -361,6 +364,11 @@ describe("ticket validity on cached alternatives", () => {
     assert.deepEqual(out.trainsTaken, ["L 9002"]);
     assert.equal(out.actualArrival, "2026-12-01T10:45:00+01:00");
     assert.equal(out.delayMinutes, 30);
+  });
+
+  it("never takes an ICE as an alternative on a domestic ticket (2026-12-02: 65 min stays 65, not 10)", async () => {
+    const out = await check([...args.slice(0, 1), "2026-12-02", ...args.slice(2)], cached({ irail: false }));
+    assert.deepEqual([out.trainsTaken, out.delayMinutes, out.fastestAlternative, out.fasterIfOnTime], [["IC 9001"], 65, null, null]);
   });
 
   it("still reads an ineligible train's actuals when it is the itinerary's own train", async () => {

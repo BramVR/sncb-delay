@@ -67,15 +67,18 @@ export function trainLabel(run: Pick<TrainRun, "number" | "relation">): string {
 }
 
 // Trains an ordinary SNCB/NMBS domestic ticket covers: operator SNCB/NMBS, minus the products below.
-// ICE (Brussels-Liege) and INT (Benelux/EuroCity) stay in on the maintainer's reading of NMBS's
-// ticket conditions (https://www.belgiantrain.be/nl/support/faq/faq-tickets-and-railcards/faq-validity-restrictions);
-// that page refuses automated requests and was not re-checked here, see README "Ticket validity".
+// ICE: NMBS's domestic ticket conditions
+// (https://www.belgiantrain.be/nl/support/-/media/59904cd339bb41d38b499eaa57519623.ashx#page=1) and the
+// Standard Ticket product sheet, whose Brussels-Liege ICE exception needs a supplement and another ticket
+// (https://www.belgiantrain.be/-/media/files/pdf/productfiches/nl/standard-ticket-maroaa.ashx#page=3).
+// INT (Benelux/EuroCity) stays in, unconfirmed; see README "Ticket validity".
 // Operators and products seen in Infrabel data Sep-Nov 2026: SNCB/NMBS (IC, L, P, S*, EXTRA, INT,
 // ICE, TGV, EURST, CHARTER), THI-FACT (EURST), EURSLEEPER (INT, L).
 export const DOMESTIC_OPERATOR = "SNCB/NMBS";
 export const EXCLUDED_PRODUCTS: Record<string, string> = {
   EURST: "Eurostar (ex-Thalys): own fares and reservation",
   TGV: "TGV: own fares and reservation",
+  ICE: "ICE: Brussels-Liege only with a supplement and another ticket than an ordinary domestic one",
   CHARTER: "chartered train, not open to the public",
 };
 
