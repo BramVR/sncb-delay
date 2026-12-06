@@ -6,7 +6,7 @@ import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } fr
 import type { Connections, IrailClient } from "./irail.ts";
 import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType, trackRule } from "./rules.ts";
 import { readDay, readPoints } from "./store.ts";
-import { addDays, brusselsToEpoch, fromIso, inRepeatedHour, localDate, localTime, toIso } from "./time.ts";
+import { addDays, brusselsInstants, brusselsToEpoch, fromIso, inRepeatedHour, localDate, localTime, toIso } from "./time.ts";
 
 export const IRAIL_ATTRIBUTION = {
   data: "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
@@ -245,18 +245,35 @@ function markOverrides(evidence: Evidence[], legs: Leg[], manual: ManualActuals)
   return notes;
 }
 
+// The instants an observed wall time may name: on the travel date (both in the repeated autumn hour),
+// then the next day. Checked before any request: a time earlier on the clock than --dep means the next
+// day, and must exist there.
+function observedCandidates(q: CheckQuery, wall: string): number[] {
+  const sameDay = brusselsInstants(q.date, wall);
+  const nextDay = brusselsInstants(addDays(q.date, 1), wall);
+  if ((wall >= q.dep ? sameDay : nextDay).length === 0) {
+    throw new CliError("invalid_actuals", `observed arrival ${wall} does not exist in Belgium on that date (DST change)`);
+  }
+  return [...sameDay, ...nextDay];
+}
+
+const MAX_OBSERVED_AFTER_MS = 24 * 3600_000;
+
+// The earliest candidate at or after the selected journey's planned departure, never --dep's instant:
+// on the autumn change --dep 02:50 names two, and an arrival at 02:10+01:00 follows the first.
+function observedInstant(wall: string, candidates: number[], departureMs: number): string {
+  const at = candidates.find((ms) => ms >= departureMs);
+  if (at === undefined || at - departureMs > MAX_OBSERVED_AFTER_MS) {
+    throw new CliError("invalid_actuals", `observed arrival ${wall} is not within 24 hours after the planned departure ${toIso(departureMs).slice(11)}`);
+  }
+  return toIso(at);
+}
+
 export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<CheckOutput> {
   const depMs = brusselsToEpoch(q.date, q.dep);
   if (localTime(depMs) !== q.dep) throw new CliError("usage", `--dep: ${q.dep} does not exist on ${q.date} in Belgium (DST change)`);
-  let observedArrival: string | null = null;
-  if (q.manual?.observedArrival) {
-    let ms = brusselsToEpoch(q.date, q.manual.observedArrival);
-    if (ms < depMs) ms = brusselsToEpoch(addDays(q.date, 1), q.manual.observedArrival);
-    if (localTime(ms) !== q.manual.observedArrival) {
-      throw new CliError("invalid_actuals", `observed arrival ${q.manual.observedArrival} does not exist in Belgium on that date (DST change)`);
-    }
-    observedArrival = toIso(ms);
-  }
+  const observedWall = q.manual?.observedArrival ?? null;
+  const candidates = observedWall === null ? [] : observedCandidates(q, observedWall);
   // By wall-clock minute, like the Infrabel plan: per UTC offset, the earliest planned arrival among
   // the journeys leaving in that minute, never response order.
   const leaves = (iso: string) => localTime(fromIso(iso)) === q.dep && localDate(fromIso(iso)) === q.date;
@@ -339,6 +356,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 
   const first = planned.legs[0]!;
   const last = planned.legs.at(-1)!;
+  const observedArrival = observedWall === null ? null : observedInstant(observedWall, candidates, fromIso(first.from.planned));
 
   const ev = await evaluate(planned, { minTransfer: q.minTransfer, observedArrival }, findAlternatives);
 

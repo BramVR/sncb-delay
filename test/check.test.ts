@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { runCheck } from "../src/cli.ts";
+import { runCheck, runClaim } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
-import { ACCEPTANCE, AUTUMN_NIGHT, autumnNightDeps, deps, keysDeep } from "./helpers.ts";
+import { ACCEPTANCE, AUTUMN_NIGHT, autumnNightDeps, deps, keysDeep, oneTrainArgs, oneTrainDeps } from "./helpers.ts";
 
 type Check = any;
 
@@ -207,13 +207,39 @@ describe("check", () => {
   it("is not definite with an observed arrival in the repeated autumn hour (02:30 on 2026-10-25)", async () => {
     const run = async (observed: string) => (await runCheck([...AUTUMN_NIGHT, "--offline", "--observed-arrival", observed], autumnNightDeps(0))).output as Check;
     const ambiguous = await run("02:30");
-    assert.deepEqual([ambiguous.actualArrival, ambiguous.arrivalBasis, ambiguous.certainty.definite], ["2026-10-25T02:30:00+01:00", "observed", false]);
+    // The earliest instance after the 01:40+02:00 departure; the other is as likely.
+    assert.deepEqual([ambiguous.actualArrival, ambiguous.arrivalBasis, ambiguous.certainty.definite], ["2026-10-25T02:30:00+02:00", "observed", false]);
     assert.deepEqual(ambiguous.certainty.reasons, [
       "the observed arrival 02:30 (--delay/--observed-arrival flags) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart",
     ]);
     assert.match(ambiguous.certainty.nextSteps[0], /--delay "TRAIN=MIN" instead of an observed arrival/);
     // An hour later the wall time names one instant.
     assert.equal((await run("03:30")).certainty.definite, true);
+  });
+
+  // The reviewer's case: --dep 02:50 names 02:50+01:00, but the one train left at 02:50+02:00. Read
+  // after that instant, 02:10 is 02:10+01:00 the same night, not 02:10 the next day (1,450 min, definite).
+  it("places an observed arrival after the selected train's departure, not after --dep's instant (02:50+02:00, observed 02:10)", async () => {
+    const departure = "2026-10-25T02:50:00+02:00";
+    const deps = oneTrainDeps(departure, "2026-10-25T02:00:00+01:00", 0);
+    const out = (await runCheck([...oneTrainArgs(departure), "--offline", "--ticket", "flex", "--observed-arrival", "02:10"], deps)).output as Check;
+    assert.deepEqual([out.planned.departure, out.actualArrival, out.delayMinutes, out.certainty.definite], [departure, "2026-10-25T02:10:00+01:00", 10, false]);
+    await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(out) }), (err) => err instanceof CliError && err.code === "claim_not_eligible");
+  });
+
+  it("rolls an observed arrival earlier on the clock than the departure to the next day (23:30, observed 00:20)", async () => {
+    const departure = "2026-12-04T23:30:00+01:00";
+    const deps = oneTrainDeps(departure, "2026-12-04T23:50:00+01:00", 0);
+    const out = (await runCheck([...oneTrainArgs(departure), "--offline", "--observed-arrival", "00:20"], deps)).output as Check;
+    assert.deepEqual([out.actualArrival, out.delayMinutes, out.certainty.definite], ["2026-12-05T00:20:00+01:00", 30, true]);
+  });
+
+  // The autumn night has 25 hours: 01:20 the next day is 24 h 40 min after 01:40+02:00.
+  it("rejects an observed arrival more than 24 hours after the planned departure", async () => {
+    await assert.rejects(
+      runCheck([...AUTUMN_NIGHT, "--offline", "--observed-arrival", "01:20"], autumnNightDeps(0)),
+      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /not within 24 hours after the planned departure 01:40:00\+02:00/.test(err.message),
+    );
   });
 
   it("rejects an observed arrival inside the spring DST gap", async () => {
