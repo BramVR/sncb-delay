@@ -70,7 +70,7 @@
 <main id="main" class="wrap">
   <div class="prose">
     <h1>sncb-delay for AI agents</h1>
-    <p><code>sncb-delay</code> checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. Every command prints one JSON object on stdout, so an agent can run it, read the result and hand the claim values to the traveller.</p>
+    <p><code>sncb-delay</code> checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. <code>check</code>, <code>claim</code>, <code>ingest</code> and <code>scan</code> print one JSON object on stdout (except <code>claim --format text</code> and <code>--help</code>), so an agent can run it, read the result and hand the claim values to the traveller.</p>
     <p>Machine-readable entry points: the <a href="https://raw.githubusercontent.com/BramVR/sncb-delay/main/skills/sncb-delay/SKILL.md">raw agent skill file SKILL.md</a>, the site index <a href="../llms.txt">llms.txt</a> and a Markdown copy of this page, <a href="index.md">agents/index.md</a>.</p>
 
     <section id="rules" aria-labelledby="rules-h">
@@ -118,7 +118,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
         <li>Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the ticket type (<span data-fact="ticket-types">single, return, flex, student-flex, season</span>) and optionally the ticket price.</li>
         <li>Run <code>sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T</code>.</li>
         <li>If <code>actuals.available</code> is <code>true</code> and <code>certainty.definite</code> is <code>true</code>, <code>delayMinutes</code>, <code>fastestAlternative</code> and <code>compensation.tracks[].reached</code> are the answer. If <code>certainty.definite</code> is <code>false</code>, tell the traveller each of <code>certainty.reasons</code> and follow <code>certainty.nextSteps</code>.</li>
-        <li>If the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code> and hand the traveller the values.</li>
+        <li>If <code>actualArrival</code> is known, <code>certainty.definite</code> is <code>true</code> and the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code> and hand the traveller the values. Otherwise <code>claim</code> exits 3 with <code>claim_not_eligible</code>.</li>
       </ol>
       <h3>A commute</h3>
       <p><code>sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T</code> checks the same departure on every date. Skip <code>claims</code> entries with <code>deadlinePassed: true</code> and dates the traveller has not confirmed. An <code>unknown</code> day is never on time: follow its <code>nextStep</code>.</p>

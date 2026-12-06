@@ -2,7 +2,7 @@
 
 Votre train SNCB était en retard ? `sncb-delay` vérifie si vous avez droit à une compensation pour retard et prépare les données de votre demande dans My SNCB. Indiquez la date du voyage, les deux gares et l'heure de départ prévue. L'outil retrouve la liaison, calcule votre heure d'arrivée réelle, correspondances manquées comprises, et compare le retard aux règles de compensation de votre titre de transport.
 
-Votre train avait 60 minutes de retard ou plus ? Vous pouvez demander 100% de la valeur de ce trajet.
+Vous êtes arrivé à destination avec 60 minutes de retard ou plus ? La SNCB rembourse 100% de la valeur de ce trajet, sauf si un autre train que vous pouviez prendre vous y amenait plus tôt.
 
 ## Comment ça marche ?
 
@@ -22,7 +22,7 @@ Votre train avait 60 minutes de retard ou plus ? Vous pouvez demander 100% de la
 - Introduisez la demande dans les 3 mois suivant la date du voyage. Votre titre de transport doit être valable au moment du retard.
 - La règle ne s'applique pas si vous pouviez prendre un autre train arrivé avec moins de 60 minutes de retard. C'est pourquoi `sncb-delay` calcule avec l'alternative la plus rapide encore attrapable après une correspondance manquée.
 
-Source : la [page officielle de la SNCB sur les compensations (en néerlandais)](https://www.belgiantrain.be/nl/support/customer-service/compensation). L'outil suit les règles telles que décrites dans le cahier des charges du mainteneur (2026-12) et ne peut pas vérifier cette page automatiquement.
+Source : la [page officielle de la SNCB sur les compensations](https://www.belgiantrain.be/fr/support/customer-service/compensation). L'outil suit les règles telles que décrites dans le cahier des charges du mainteneur (2026-12) et ne peut pas vérifier cette page automatiquement.
 
 ## Abonnement : retards fréquents
 
@@ -34,7 +34,7 @@ Source : la [page officielle de la SNCB sur les compensations (en néerlandais)]
 
 ## Une sortie réelle
 
-Un trajet d'exemple, de Puurs à Turnhout à 17:06 le 2026-10-07 : le trajet sur lequel les données de test ont été enregistrées. Ce jour-là, le S32 2567 ne s'est pas arrêté à Puurs. Le voyageur a pris le S32 2367 puis l'IC 4239 et est arrivé avec 60 min 24 s de retard. L'outil affiche les champs du formulaire en anglais :
+Un trajet d'exemple, de Puurs à Turnhout à 17:06 le 2026-10-07 : le trajet sur lequel les données de test ont été enregistrées. Ce jour-là, le S32 2567 ne s'est pas arrêté à Puurs. L'outil a retenu l'alternative la plus rapide qu'on pouvait encore prendre, le S32 2367 puis l'IC 4239, arrivée à Turnhout avec 60 min 24 s de retard. L'outil affiche les champs du formulaire en anglais :
 
 `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
 
@@ -77,11 +77,11 @@ node bin/sncb-delay.js --help
 npm link            # optional: puts `sncb-delay` on PATH
 ```
 
-Votre voyage date de plus de 2 jours environ ? Chargez d'abord les données de ponctualité officielles d'Infrabel avec `sncb-delay ingest`. Sans données, vous pouvez saisir vous-même le retard indiqué sur l'[attestation de retard de la SNCB](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) (disponible environ 7 jours en arrière).
+Votre voyage date de plus de 2 jours environ ? Chargez d'abord les données de ponctualité officielles d'Infrabel avec `sncb-delay ingest`. Sans données, vous pouvez saisir vous-même le retard indiqué sur l'[attestation de retard de la SNCB](https://www.belgiantrain.be/fr/support/customer-service/delay-certificate) (disponible environ 7 jours en arrière).
 
 ## Avertissement
 
-`sncb-delay` est un projet indépendant. Il n'est ni affilié à la SNCB/NMBS, à iRail ou à Infrabel, ni approuvé par eux. Ses résultats sont une aide, pas un avis juridique. La SNCB décide de chaque demande selon ses propres règles. Vous introduisez chaque demande vous-même dans My SNCB. Lisez la [page officielle de la SNCB sur les compensations](https://www.belgiantrain.be/nl/support/customer-service/compensation) avant d'introduire une demande.
+`sncb-delay` est un projet indépendant. Il n'est ni affilié à la SNCB/NMBS, à iRail ou à Infrabel, ni approuvé par eux. Ses résultats sont une aide, pas un avis juridique. La SNCB décide de chaque demande selon ses propres règles. Vous introduisez chaque demande vous-même dans My SNCB. Lisez la [page officielle de la SNCB sur les compensations](https://www.belgiantrain.be/fr/support/customer-service/compensation) avant d'introduire une demande.
 
 ---
 

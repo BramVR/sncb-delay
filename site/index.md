@@ -4,7 +4,7 @@
 
 Was your Belgian train late? `sncb-delay` checks whether an SNCB/NMBS journey qualifies for delay compensation and prepares the values for the claim form on My NMBS. Give it the travel date, the two stations and the planned departure. It finds the connection, works out when you actually arrived, missed transfers included, and checks the delay against the rules for your ticket type.
 
-Was your train 60+ minutes late? You can claim 100% of that journey's value.
+Did you reach your destination 60+ minutes late? NMBS compensates 100% of that journey's value, unless another train you could have caught got you there sooner.
 
 [Install and run sncb-delay](https://bramvr.github.io/sncb-delay/docs/#install)
 
@@ -14,7 +14,7 @@ Was your train 60+ minutes late? You can claim 100% of that journey's value.
 
 ## Real output, not a mock-up
 
-An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the traveller took S32 2367 and IC 4239 and arrived 60 min 24 s late. The block below is printed by the CLI when the site is built.
+An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the CLI selected the fastest catchable alternative, S32 2367 and IC 4239, which reached Turnhout 60 min 24 s late. The block below is printed by the CLI when the site is built.
 
 `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
 
@@ -59,7 +59,7 @@ A late train in the data is not proof you rode it: confirm each date before you 
 
 ## Built for AI agents
 
-Every command prints one JSON object on stdout, with stable schemas (`sncb-delay/check@1`, `claim@1`, `scan@1`, `ingest@1`), exit codes 0 to 3 and errors as `{"error": {"code", "message"}}`. The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md) tells an agent how to collect a trip, read the result and hand the claim values to the traveller.
+`check`, `claim`, `ingest` and `scan` print one JSON object on stdout (`claim --format text` prints text), with stable schemas (`sncb-delay/check@1`, `claim@1`, `scan@1`, `ingest@1`), exit codes 0 to 3 and errors as `{"error": {"code", "message"}}`. The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md) tells an agent how to collect a trip, read the result and hand the claim values to the traveller.
 
 The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) has the command synopses, output schemas and the rules an agent must follow.
 

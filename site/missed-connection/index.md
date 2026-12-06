@@ -21,7 +21,7 @@ Because of the rule above, the delay is not measured on the train you happened t
 - On the first missed or canceled leg, `check` looks for connections from that station to the destination and takes the fastest catchable alternative. The search starts 30 minutes before the traveller is ready, so an earlier train that runs late enough still counts.
 - When the trip arrives late even without a missed connection, it also searches alternatives from every boarding point. Only an alternative whose actual times are all known replaces the arrival.
 - On a date with cached Infrabel data, alternatives come from the trains that actually ran, leaving within 3 hours, with up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins.
-- Alternatives only use trains an ordinary domestic ticket covers. A Eurostar, TGV or ICE that would have arrived sooner never cuts the delay.
+- On a cached date, alternatives only use trains an ordinary domestic ticket covers: a Eurostar, TGV or ICE that would have arrived sooner does not cut the delay. Alternatives from the live iRail search are not filtered this way.
 
 ## Assumptions are flagged, never hidden
 
@@ -34,7 +34,7 @@ Because of the rule above, the delay is not measured on the train you happened t
 An example route, the one the test fixtures were recorded on. The plan for 2026-10-07: S32 2567 from Puurs at 17:06 to Antwerpen-Berchem, then IC 4238 to Turnhout, arriving 18:38.
 
 1. Infrabel's official data has no stop of S32 2567 at Puurs that day, so the leg is treated as canceled: a missed connection at Puurs.
-2. The fastest catchable alternative from Puurs is S32 2367 at 17:36 to Antwerpen-Berchem, then IC 4239 at 18:52 to Turnhout.
+2. The fastest catchable alternative from Puurs is S32 2367, scheduled at 17:36, to Antwerpen-Berchem, then IC 4239, scheduled at 18:52, to Turnhout.
 3. IC 4239 reached Turnhout at 19:38:24 against the planned 18:38:00: 60 min 24 s late. `delayMinutes` is 60, so the 60-minute track is reached.
 
 `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex`

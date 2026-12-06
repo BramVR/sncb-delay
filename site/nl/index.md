@@ -2,7 +2,7 @@
 
 Was je NMBS-trein te laat? `sncb-delay` berekent of je recht hebt op compensatie bij vertraging en zet de gegevens klaar voor je aanvraag in My NMBS. Geef de reisdatum, de twee stations en het geplande vertrekuur. De tool zoekt de verbinding, berekent wanneer je echt aankwam, gemiste overstappen inbegrepen, en toetst de vertraging aan de compensatieregels voor jouw vervoerbewijs.
 
-Was je trein 60 minuten of meer te laat? Dan kun je 100% van de waarde van die reis terugvragen.
+Kwam je 60 minuten of meer te laat op je bestemming aan? Dan vergoedt de NMBS 100% van de waarde van die reis, tenzij een andere trein die je kon nemen je sneller ter plaatse bracht.
 
 ## Hoe werkt het?
 
@@ -34,7 +34,7 @@ Bron: de [officiële compensatiepagina van de NMBS](https://www.belgiantrain.be/
 
 ## Echte uitvoer
 
-Een voorbeeldtraject, Puurs naar Turnhout om 17:06 op 2026-10-07: het traject waarop de testgegevens zijn opgenomen. S32 2567 stopte die dag niet in Puurs. De reiziger nam S32 2367 en IC 4239 en kwam 60 min 24 s te laat aan. De tool toont de velden van het formulier in het Engels:
+Een voorbeeldtraject, Puurs naar Turnhout om 17:06 op 2026-10-07: het traject waarop de testgegevens zijn opgenomen. S32 2567 stopte die dag niet in Puurs. De tool koos het snelste haalbare alternatief, S32 2367 en IC 4239, dat 60 min 24 s te laat in Turnhout aankwam. De tool toont de velden van het formulier in het Engels:
 
 `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
 

@@ -8,7 +8,7 @@ Every English page of https://bramvr.github.io/sncb-delay/ as Markdown, generate
 
 Was your Belgian train late? `sncb-delay` checks whether an SNCB/NMBS journey qualifies for delay compensation and prepares the values for the claim form on My NMBS. Give it the travel date, the two stations and the planned departure. It finds the connection, works out when you actually arrived, missed transfers included, and checks the delay against the rules for your ticket type.
 
-Was your train 60+ minutes late? You can claim 100% of that journey's value.
+Did you reach your destination 60+ minutes late? NMBS compensates 100% of that journey's value, unless another train you could have caught got you there sooner.
 
 [Install and run sncb-delay](https://bramvr.github.io/sncb-delay/docs/#install)
 
@@ -18,7 +18,7 @@ Was your train 60+ minutes late? You can claim 100% of that journey's value.
 
 ## Real output, not a mock-up
 
-An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the traveller took S32 2367 and IC 4239 and arrived 60 min 24 s late. The block below is printed by the CLI when the site is built.
+An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the CLI selected the fastest catchable alternative, S32 2367 and IC 4239, which reached Turnhout 60 min 24 s late. The block below is printed by the CLI when the site is built.
 
 `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
 
@@ -63,7 +63,7 @@ A late train in the data is not proof you rode it: confirm each date before you 
 
 ## Built for AI agents
 
-Every command prints one JSON object on stdout, with stable schemas (`sncb-delay/check@1`, `claim@1`, `scan@1`, `ingest@1`), exit codes 0 to 3 and errors as `{"error": {"code", "message"}}`. The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md) tells an agent how to collect a trip, read the result and hand the claim values to the traveller.
+`check`, `claim`, `ingest` and `scan` print one JSON object on stdout (`claim --format text` prints text), with stable schemas (`sncb-delay/check@1`, `claim@1`, `scan@1`, `ingest@1`), exit codes 0 to 3 and errors as `{"error": {"code", "message"}}`. The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md) tells an agent how to collect a trip, read the result and hand the claim values to the traveller.
 
 The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) has the command synopses, output schemas and the rules an agent must follow.
 
@@ -103,7 +103,7 @@ HTML version: https://bramvr.github.io/sncb-delay/
 
 # sncb-delay for AI agents
 
-`sncb-delay` checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. Every command prints one JSON object on stdout, so an agent can run it, read the result and hand the claim values to the traveller.
+`sncb-delay` checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. `check`, `claim`, `ingest` and `scan` print one JSON object on stdout (except `claim --format text` and `--help`), so an agent can run it, read the result and hand the claim values to the traveller.
 
 Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.githubusercontent.com/BramVR/sncb-delay/main/skills/sncb-delay/SKILL.md), the site index [llms.txt](https://bramvr.github.io/sncb-delay/llms.txt) and a Markdown copy of this page, [agents/index.md](https://bramvr.github.io/sncb-delay/agents/index.md).
 
@@ -153,7 +153,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 1. Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the ticket type (single, return, flex, student-flex, season) and optionally the ticket price.
 2. Run `sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T`.
 3. If `actuals.available` is `true` and `certainty.definite` is `true`, `delayMinutes`, `fastestAlternative` and `compensation.tracks[].reached` are the answer. If `certainty.definite` is `false`, tell the traveller each of `certainty.reasons` and follow `certainty.nextSteps`.
-4. If the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text` and hand the traveller the values.
+4. If `actualArrival` is known, `certainty.definite` is `true` and the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text` and hand the traveller the values. Otherwise `claim` exits 3 with `claim_not_eligible`.
 
 ### A commute
 
@@ -330,7 +330,7 @@ A walkthrough of one trip, from the question "was I late enough?" to the values 
 2. **Load official data for an older trip.** iRail realtime covers about the last 2 days. For an older trip, cache Infrabel's punctuality data first with `sncb-delay ingest --month YYYY-MM` (or `--yesterday`). A check on an uncached date says in its notes which command to run.
 3. **Run the check.** `sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --ticket TYPE`. It finds the planned connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.
 4. **Read the result.** Look at `actualArrival`, `delayMinutes` and `certainty.definite`. A null arrival means the actual times are unknown: supply them from the delay certificate or official data, never by guessing.
-5. **Print the claim values.** When the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text`.
+5. **Print the claim values.** When the arrival is known, `certainty.definite` is `true` and the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text`. Otherwise `claim` refuses with exit 3.
 6. **File the claim yourself.** Log in to My NMBS and paste the values, within 3 months of the travel date.
 
 ### The example trip
@@ -1208,7 +1208,7 @@ Because of the rule above, the delay is not measured on the train you happened t
 - On the first missed or canceled leg, `check` looks for connections from that station to the destination and takes the fastest catchable alternative. The search starts 30 minutes before the traveller is ready, so an earlier train that runs late enough still counts.
 - When the trip arrives late even without a missed connection, it also searches alternatives from every boarding point. Only an alternative whose actual times are all known replaces the arrival.
 - On a date with cached Infrabel data, alternatives come from the trains that actually ran, leaving within 3 hours, with up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins.
-- Alternatives only use trains an ordinary domestic ticket covers. A Eurostar, TGV or ICE that would have arrived sooner never cuts the delay.
+- On a cached date, alternatives only use trains an ordinary domestic ticket covers: a Eurostar, TGV or ICE that would have arrived sooner does not cut the delay. Alternatives from the live iRail search are not filtered this way.
 
 ## Assumptions are flagged, never hidden
 
@@ -1221,7 +1221,7 @@ Because of the rule above, the delay is not measured on the train you happened t
 An example route, the one the test fixtures were recorded on. The plan for 2026-10-07: S32 2567 from Puurs at 17:06 to Antwerpen-Berchem, then IC 4238 to Turnhout, arriving 18:38.
 
 1. Infrabel's official data has no stop of S32 2567 at Puurs that day, so the leg is treated as canceled: a missed connection at Puurs.
-2. The fastest catchable alternative from Puurs is S32 2367 at 17:36 to Antwerpen-Berchem, then IC 4239 at 18:52 to Turnhout.
+2. The fastest catchable alternative from Puurs is S32 2367, scheduled at 17:36, to Antwerpen-Berchem, then IC 4239, scheduled at 18:52, to Turnhout.
 3. IC 4239 reached Turnhout at 19:38:24 against the planned 18:38:00: 60 min 24 s late. `delayMinutes` is 60, so the 60-minute track is reached.
 
 `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex`

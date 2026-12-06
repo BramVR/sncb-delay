@@ -49,6 +49,17 @@ describe("site", () => {
     assert.match(run.stdout, /check@1 keys differ from real output \(undocumented: notes; not in output: remarks\)/);
   });
 
+  it("check mode reports a schema whose field list is gone", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sncb-delay-site-"));
+    cpSync(SITE_DIR, dir, { recursive: true, verbatimSymlinks: true });
+    const agents = join(dir, "agents", "index.html");
+    writeFileSync(agents, readFileSync(agents, "utf8").replaceAll('<code data-field="check@1">', "<code>"));
+
+    const run = generate("--site", dir);
+    assert.equal(run.status, 1);
+    assert.match(run.stdout, /no page documents the check@1 fields/);
+  });
+
   it("every data-example and data-fact name exists", () => {
     for (const { rel, html } of pages) {
       for (const [, name] of html.matchAll(/data-example="([^"]*)"/g)) assert.ok(name && name in EXAMPLES, `${rel}: unknown example ${name}`);

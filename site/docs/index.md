@@ -29,7 +29,7 @@ A walkthrough of one trip, from the question "was I late enough?" to the values 
 2. **Load official data for an older trip.** iRail realtime covers about the last 2 days. For an older trip, cache Infrabel's punctuality data first with `sncb-delay ingest --month YYYY-MM` (or `--yesterday`). A check on an uncached date says in its notes which command to run.
 3. **Run the check.** `sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --ticket TYPE`. It finds the planned connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.
 4. **Read the result.** Look at `actualArrival`, `delayMinutes` and `certainty.definite`. A null arrival means the actual times are unknown: supply them from the delay certificate or official data, never by guessing.
-5. **Print the claim values.** When the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text`.
+5. **Print the claim values.** When the arrival is known, `certainty.definite` is `true` and the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text`. Otherwise `claim` refuses with exit 3.
 6. **File the claim yourself.** Log in to My NMBS and paste the values, within 3 months of the travel date.
 
 ### The example trip

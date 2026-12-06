@@ -79,7 +79,7 @@
       "@type": "HowToStep",
       "position": 5,
       "name": "Print the claim values",
-      "text": "When the occasional-long-delay track is reached, pipe the check into sncb-delay claim --format text.",
+      "text": "When the arrival is known, certainty.definite is true and the occasional-long-delay track is reached, pipe the check into sncb-delay claim --format text. Otherwise claim refuses with exit 3.",
       "url": "https://bramvr.github.io/sncb-delay/docs/#first-check"
     },
     {
@@ -249,7 +249,7 @@ npm link            # optional: puts `sncb-delay` on PATH
         <li><strong>Load official data for an older trip.</strong> iRail realtime covers about the last 2 days. For an older trip, cache Infrabel's punctuality data first with <code>sncb-delay ingest --month YYYY-MM</code> (or <code>--yesterday</code>). A check on an uncached date says in its notes which command to run.</li>
         <li><strong>Run the check.</strong> <code>sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --ticket TYPE</code>. It finds the planned connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.</li>
         <li><strong>Read the result.</strong> Look at <code>actualArrival</code>, <code>delayMinutes</code> and <code>certainty.definite</code>. A null arrival means the actual times are unknown: supply them from the delay certificate or official data, never by guessing.</li>
-        <li><strong>Print the claim values.</strong> When the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code>.</li>
+        <li><strong>Print the claim values.</strong> When the arrival is known, <code>certainty.definite</code> is <code>true</code> and the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code>. Otherwise <code>claim</code> refuses with exit 3.</li>
         <li><strong>File the claim yourself.</strong> Log in to My NMBS and paste the values, within <span data-fact="claim-months">3</span> months of the travel date.</li>
       </ol>
       <h3>The example trip</h3>

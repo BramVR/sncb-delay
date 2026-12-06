@@ -153,6 +153,9 @@ export const FACTS: Record<string, () => Promise<string>> = {
   "ticket-types": async () => TICKET_TYPES.join(", "),
   "compensation-url": async () => COMPENSATION_URL_NL,
   "delay-certificate-url": async () => DELAY_CERTIFICATE_URL,
+  // The French pages of the same NMBS URLs, for the French site page.
+  "compensation-url-fr": async () => COMPENSATION_URL_NL.replace("/nl/", "/fr/"),
+  "delay-certificate-url-fr": async () => DELAY_CERTIFICATE_URL.replace("/nl/", "/fr/"),
   install: async () => readmeInstall(),
   // The commands behind the examples, printed from the same argument lists the examples run.
   "cmd-check-2026-10-07": async () => shell(["check", ...trip1007("flex")]),
@@ -346,14 +349,18 @@ export async function build(dir: string): Promise<{ outputs: Output[]; problems:
     }
   };
   const pages: Page[] = [];
+  const documented = new Set<string>();
   for (const file of htmlFiles(dir)) {
     const before = read(file) as string;
     const page = await renderPage(dir, file, before, problems);
+    for (const schema of groupFields(page.html).keys()) documented.add(schema);
     pages.push(page);
     outputs.push({ file, before, after: page.html });
     const md = file.replace(/\.html$/, ".md");
     outputs.push({ file: md, before: read(md), after: twin(page) });
   }
+  // A schema whose field list vanished entirely would otherwise go unchecked.
+  for (const schema of Object.keys(SCHEMA_KEYS)) if (!documented.has(schema)) problems.push(`no page documents the ${schema} fields`);
   const english = pages.filter((p) => p.lang === "en");
   const full = [
     `# sncb-delay: full site text\n\nEvery English page of ${BASE} as Markdown, generated from the HTML. Each page ends with its HTML URL.\n`,

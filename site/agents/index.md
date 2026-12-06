@@ -1,6 +1,6 @@
 # sncb-delay for AI agents
 
-`sncb-delay` checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. Every command prints one JSON object on stdout, so an agent can run it, read the result and hand the claim values to the traveller.
+`sncb-delay` checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. `check`, `claim`, `ingest` and `scan` print one JSON object on stdout (except `claim --format text` and `--help`), so an agent can run it, read the result and hand the claim values to the traveller.
 
 Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.githubusercontent.com/BramVR/sncb-delay/main/skills/sncb-delay/SKILL.md), the site index [llms.txt](https://bramvr.github.io/sncb-delay/llms.txt) and a Markdown copy of this page, [agents/index.md](https://bramvr.github.io/sncb-delay/agents/index.md).
 
@@ -50,7 +50,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 1. Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the ticket type (single, return, flex, student-flex, season) and optionally the ticket price.
 2. Run `sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T`.
 3. If `actuals.available` is `true` and `certainty.definite` is `true`, `delayMinutes`, `fastestAlternative` and `compensation.tracks[].reached` are the answer. If `certainty.definite` is `false`, tell the traveller each of `certainty.reasons` and follow `certainty.nextSteps`.
-4. If the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text` and hand the traveller the values.
+4. If `actualArrival` is known, `certainty.definite` is `true` and the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text` and hand the traveller the values. Otherwise `claim` exits 3 with `claim_not_eligible`.
 
 ### A commute
 

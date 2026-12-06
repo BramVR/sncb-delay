@@ -347,6 +347,10 @@ pre:focus-visible {
   margin: 0 0 0.35rem;
 }
 
+.term .label {
+  color: var(--term-accent);
+}
+
 details {
   margin: 0 0 1.25rem;
   border: 1px solid var(--line);

@@ -73,7 +73,7 @@
     <div class="wrap">
       <h1 id="title">SNCB/NMBS train delay compensation checker</h1>
       <p class="lede">Was your Belgian train late? <code>sncb-delay</code> checks whether an SNCB/NMBS journey qualifies for delay compensation and prepares the values for the claim form on My NMBS. Give it the travel date, the two stations and the planned departure. It finds the connection, works out when you actually arrived, missed transfers included, and checks the delay against the rules for your ticket type.</p>
-      <p class="hook">Was your train <span data-fact="long-threshold">60</span>+ minutes late? You can claim <span data-fact="long-rate">100%</span> of that journey's value.</p>
+      <p class="hook">Did you reach your destination <span data-fact="long-threshold">60</span>+ minutes late? NMBS compensates <span data-fact="long-rate">100%</span> of that journey's value, unless another train you could have caught got you there sooner.</p>
       <div class="cta">
         <a class="btn" href="docs/#install">Install and run sncb-delay</a>
         <a class="btn secondary" href="docs/">Read the full guide</a>
@@ -85,7 +85,7 @@
   <div class="wrap">
     <section aria-labelledby="real-output">
       <h2 id="real-output">Real output, not a mock-up</h2>
-      <p class="prose">An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the traveller took S32 2367 and IC 4239 and arrived 60 min 24 s late. The block below is printed by the CLI when the site is built.</p>
+      <p class="prose">An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the CLI selected the fastest catchable alternative, S32 2367 and IC 4239, which reached Turnhout 60 min 24 s late. The block below is printed by the CLI when the site is built.</p>
       <figure class="term">
         <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text</code></div>
         <pre tabindex="0" aria-label="Output of sncb-delay claim" data-example="claim-2026-10-07">My NMBS compensation form values (this tool never logs in or submits):
@@ -138,7 +138,7 @@ submit: manual: log in to My NMBS and paste these values
     <section aria-labelledby="agents">
       <h2 id="agents">Built for AI agents</h2>
       <div class="prose">
-        <p>Every command prints one JSON object on stdout, with stable schemas (<code>sncb-delay/check@1</code>, <code>claim@1</code>, <code>scan@1</code>, <code>ingest@1</code>), exit codes 0 to 3 and errors as <code>{"error": {"code", "message"}}</code>. The <a href="https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md">agent skill file SKILL.md</a> tells an agent how to collect a trip, read the result and hand the claim values to the traveller.</p>
+        <p><code>check</code>, <code>claim</code>, <code>ingest</code> and <code>scan</code> print one JSON object on stdout (<code>claim --format text</code> prints text), with stable schemas (<code>sncb-delay/check@1</code>, <code>claim@1</code>, <code>scan@1</code>, <code>ingest@1</code>), exit codes 0 to 3 and errors as <code>{"error": {"code", "message"}}</code>. The <a href="https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md">agent skill file SKILL.md</a> tells an agent how to collect a trip, read the result and hand the claim values to the traveller.</p>
         <p>The <a href="agents/">page for AI agents</a> has the command synopses, output schemas and the rules an agent must follow.</p>
       </div>
     </section>
