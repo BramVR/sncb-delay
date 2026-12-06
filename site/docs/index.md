@@ -721,12 +721,12 @@ Excerpt: the summary and days fields
 - `claims`: the claim values for every 60+ minute date, with `deadlinePassed`.
 - `frequentDelays`: the 30+ minute dates for the season-ticket track. See the [season ticket page](https://bramvr.github.io/sncb-delay/season-ticket/).
 
+To check or scan a saved commute without retyping the route, use `profile add`, then `check --profile NAME` or `scan --profile NAME`. The [commute profiles section of the README](https://github.com/BramVR/sncb-delay#commute-profiles) documents them.
+
 ## Planned features
 
 None of these exist yet. Each is an open issue on GitHub.
 
-- Planned [#2 Port sncb-delay to Go](https://github.com/BramVR/sncb-delay/issues/2)
-- Planned [#6 A local commute profile so today's trips can be checked without retyping the route](https://github.com/BramVR/sncb-delay/issues/6)
 - Planned [#7 A local travel log to confirm which delayed trains were actually taken](https://github.com/BramVR/sncb-delay/issues/7)
 - Planned [#8 A deadlines command and optional calendar export for claim windows](https://github.com/BramVR/sncb-delay/issues/8)
 - Planned [#9 Coaching season-ticket holders through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9)
@@ -738,9 +738,14 @@ None of these exist yet. Each is an open issue on GitHub.
 
 ## Tickets and compensation rules
 
-The rules below are encoded as given in the maintainer's brief (2026-12). The official pages refuse automated requests, so the tool cannot re-check them. Read the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation) before you claim.
+The rules below were checked against the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation) (NL and EN), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. Read the page yourself before you claim.
 
-Ticket types: single, return, flex, student-flex, season. Flex, half-time multi-tickets and Student Flex Trips are treated like ordinary tickets.
+Ticket types: single, return, flex, student-flex, season. Pick the one you travelled on:
+
+- `single` or `return`: an ordinary ticket.
+- `flex`: a Flex ticket or a Half-Time season ticket. Both count as multi-tickets and get only the 60-minute track.
+- `student-flex`: Student Flex Trips. Only the 60-minute track.
+- `season`: a standard season ticket. This is the only type with the frequent-delays track.
 
 ### Occasional long delay (every ticket type)
 
@@ -750,13 +755,27 @@ Ticket types: single, return, flex, student-flex, season. Flex, half-time multi-
 
 ### Frequent delays (season tickets only)
 
-- Standard season tickets, not half-time: at least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay.
+- Season tickets (`--ticket season`): at least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay.
 - File between 6 and 9 months after the first delay. One check can only say whether a trip counts as one qualifying delay. The [season ticket page](https://bramvr.github.io/sncb-delay/season-ticket/) covers this track.
-- Wording note: the NL page says "minstens 10 vertragingen van minimum 30 minuten", which the tool follows. The EN page says "10 delays" without restating the 30-minute minimum in that sentence, and "more than 30 minutes" for the reimbursement rate.
+- The two tracks never mix: a 30-minute delay counts only toward this track, and only on a season ticket.
+- Wording note: the NL page says "minstens 10 vertragingen van minimum 30 minuten", which the tool follows. The EN page says "once you have accumulated 10 delays within a 6-month period" and "Delays of more than 30 minutes are reimbursed at 50%".
+
+### When no compensation applies
+
+The NMBS page lists these cases. The tool checks none of them, except the alternative-train rule:
+
+- Another transport company caused the delay (De Lijn, TEC, MIVB or STIB).
+- You travelled on a free-travel pass.
+- You were told about the delay before you bought the ticket.
+- Occasional long delay only: another train could have brought you to your destination less than 60 minutes late.
+- Frequent delays only: you did not travel on a season ticket.
+- Frequent delays only: both the outward and the return journey were delayed, and fewer than 2 hours passed between the outward arrival and the return departure.
+
+The page does not say outright whether a Half-Time season ticket counts toward frequent delays. Under frequent delays it asks you to note your "MoBIB or Flex season ticket number". The tool has no ticket type for a Flex season ticket.
 
 ### Delay certificate
 
-When the actual times are unknown, the [NMBS delay certificate page](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) gives a train's delay, about 7 days back. Pass its values with `--delay`, `--observed-arrival` or `--actuals`.
+A delay certificate is not required for a claim. When the actual times are unknown, the [NMBS delay certificate page](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) gives a train's delay, about 7 days back. Pass its values with `--delay`, `--observed-arrival` or `--actuals`.
 
 ## Certainty and refusals
 
@@ -827,8 +846,9 @@ Override it with `--store DIR` or the `SNCB_DELAY_STORE` environment variable; `
 
 ## Attribution
 
-- Train data: [iRail API](https://api.irail.be/), built on NMBS/SNCB open data, attributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Requests are throttled to under 3 per second and identify themselves with a `User-Agent`.
-- Past-trip data: [Infrabel open data](https://opendata.infrabel.be/) (punctuality history, D-1 punctuality, operational points), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Infrabel appreciates attribution.
+- Train data: [iRail API](https://api.irail.be/), built on NMBS/SNCB open data, attributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Requests are spaced at least 350 ms apart within one process (under 3 per second, as the iRail docs ask) and retried once after 1 second on HTTP 429, a 5xx response or a body that is not JSON.
+- Past-trip data: [Infrabel open data](https://opendata.infrabel.be/) (punctuality history, D-1 punctuality, operational points), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Infrabel appreciates attribution. Only `ingest` downloads it.
+- Every request sends the `User-Agent` `sncb-delay/VERSION (+https://github.com/BramVR/sncb-delay)`. Neither source needs an API key. The tool uses no other source: no NMBS GTFS or GTFS-RT feed, and no train-archive.
 
 ## For agents
 
