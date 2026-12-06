@@ -1,0 +1,264 @@
+package sncb
+
+import (
+	"reflect"
+	"testing"
+)
+
+func station(name string) StationRef { return StationRef{"id:" + name, name} }
+
+func clock(hhmm string) string { return "2026-12-04T" + hhmm + ":00+01:00" }
+
+type delays struct {
+	dep, arr       *float64
+	depSet, arrSet bool
+	canceled       bool
+}
+
+func dep(m float64) delays    { return delays{dep: &m, depSet: true} }
+func arr(m float64) delays    { return delays{arr: &m, arrSet: true} }
+func depArr(d, a float64) delays {
+	return delays{dep: &d, arr: &a, depSet: true, arrSet: true}
+}
+
+var unknownBoth = delays{depSet: true, arrSet: true}
+
+func leg(train, from, depTime, to, arrTime string, d ...delays) Leg {
+	var o delays
+	if len(d) > 0 {
+		o = d[0]
+	}
+	zero := 0.0
+	depDelay, arrDelay := &zero, &zero
+	if o.depSet {
+		depDelay = o.dep
+	}
+	if o.arrSet {
+		arrDelay = o.arr
+	}
+	return Leg{train, train,
+		Stop{Station: station(from), Planned: clock(depTime), Delay: depDelay, Canceled: o.canceled},
+		Stop{Station: station(to), Planned: clock(arrTime), Delay: arrDelay, Canceled: o.canceled}}
+}
+
+func journey(legs ...Leg) Journey { return Journey{legs} }
+
+type asked struct {
+	station string
+	from    string
+}
+
+func byStation(routes map[string][]Journey, log *[]asked) FindAlternatives {
+	return func(stationID string, searchFrom int64) ([]Journey, error) {
+		if log != nil {
+			*log = append(*log, asked{stationID, utcISO(searchFrom)})
+		}
+		return routes[stationID], nil
+	}
+}
+
+func run(t *testing.T, planned Journey, find FindAlternatives, observed ...string) Evaluation {
+	t.Helper()
+	var obs *string
+	if len(observed) > 0 {
+		obs = &observed[0]
+	}
+	ev, err := evaluate(planned, 2, obs, find)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+func equal(t *testing.T, got, want any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+}
+
+func minutes(ev Evaluation) int {
+	if ev.DelayMinutes == nil {
+		return -999
+	}
+	return *ev.DelayMinutes
+}
+
+func TestEvaluateReroutesAroundCanceledLeg(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30"), leg("B 1", "Y", "10:40", "Z", "11:00", delays{canceled: true}))
+	var log []asked
+	ev := run(t, planned, byStation(map[string][]Journey{"id:Y": {journey(leg("B 2", "Y", "11:40", "Z", "12:00", unknownBoth))}}, &log))
+	equal(t, log[0], asked{"id:Y", "2026-12-04T09:02:00.000Z"})
+	equal(t, ev.MissedConnections[0].Reason, "canceled")
+	equal(t, *ev.ActualArrival, clock("12:00"))
+	equal(t, minutes(ev), 60)
+	equal(t, ev.FastestAlternative.AssumedOnTime, []string{"B 2"})
+}
+
+func TestEvaluatePicksEarliestCatchableAlternative(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", arr(20)), leg("B 1", "Y", "10:40", "Z", "11:00"))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:Y": {
+		journey(leg("C 1", "Y", "10:51", "Z", "11:05")),
+		journey(leg("C 2", "Y", "10:55", "Z", "11:30")),
+		journey(leg("C 3", "Y", "11:00", "Z", "11:20")),
+	}}, nil))
+	equal(t, trainsOf(ev.FastestAlternative.Legs), []string{"C 3"})
+	equal(t, minutes(ev), 20)
+}
+
+func TestEvaluateCatchesEarlierTrainRunningLate(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", arr(20)), leg("B 1", "Y", "10:40", "Z", "11:00"))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:Y": {
+		journey(leg("C 0", "Y", "10:45", "Z", "11:05", depArr(10, 10))),
+		journey(leg("C 3", "Y", "11:00", "Z", "11:20")),
+	}}, nil))
+	equal(t, ev.TrainsTaken, []string{"A 1", "C 0"})
+	equal(t, minutes(ev), 15)
+}
+
+func TestEvaluateTakesFasterKnownTrainOverLateBoardableOne(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(90, 90)))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {planned, journey(leg("A 2", "X", "10:30", "Z", "11:30"))}}, nil))
+	equal(t, len(ev.MissedConnections), 0)
+	equal(t, ev.TrainsTaken, []string{"A 2"})
+	equal(t, minutes(ev), 30)
+	equal(t, ev.FasterIfOnTime, (*Alternative)(nil))
+}
+
+func TestEvaluateKeepsKnownDelayWhenFasterTrainIsUnknown(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(90, 90)))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {planned, journey(leg("A 2", "X", "10:30", "Z", "11:30", unknownBoth))}}, nil))
+	equal(t, ev.TrainsTaken, []string{"A 1"})
+	equal(t, minutes(ev), 90)
+	equal(t, ev.FasterIfOnTime.Arrival, clock("11:30"))
+	equal(t, ev.FasterIfOnTime.AssumedOnTime, []string{"A 2"})
+}
+
+func TestEvaluateAppliesFasterRuleWithOnlyObservedArrival(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", unknownBoth))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {planned, journey(leg("A 2", "X", "10:30", "Z", "11:30"))}}, nil), clock("12:10"))
+	equal(t, ev.TrainsTaken, []string{"A 2"})
+	equal(t, minutes(ev), 30)
+	equal(t, ev.FasterIfOnTime, (*Alternative)(nil))
+}
+
+func TestEvaluateNeverArrivesBeforeKnownLateDeparture(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", arr(20)), leg("B 1", "Y", "10:40", "Z", "11:00"))
+	sixty := 60.0
+	ev := run(t, planned, byStation(map[string][]Journey{"id:Y": {
+		journey(leg("C 1", "Y", "10:45", "Z", "11:00", delays{dep: &sixty, depSet: true, arrSet: true})),
+		journey(leg("C 2", "Y", "11:00", "Z", "11:30")),
+	}}, nil))
+	equal(t, ev.TrainsTaken, []string{"A 1", "C 2"})
+	equal(t, minutes(ev), 30)
+}
+
+func TestEvaluateKeepsMissedConnectionsInsideFasterRoute(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(90, 90)))
+	viaW := journey(leg("D 1", "X", "10:10", "W", "10:30", arr(20)), leg("D 2", "W", "10:45", "Z", "11:10"))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {planned, viaW}, "id:W": {journey(leg("D 3", "W", "11:00", "Z", "11:25"))}}, nil))
+	equal(t, ev.TrainsTaken, []string{"D 1", "D 3"})
+	equal(t, []string{ev.MissedConnections[0].Train}, []string{"D 2"})
+	equal(t, len(ev.MissedConnections), 1)
+	equal(t, minutes(ev), 25)
+}
+
+func TestEvaluateSearchesForwardWhenLookbackIsFull(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", arr(20)), leg("B 1", "Y", "10:40", "Z", "11:00"))
+	var early []Journey
+	for i, d := range []string{"10:22", "10:26", "10:30", "10:34", "10:38"} {
+		early = append(early, journey(leg("E "+string(rune('0'+i)), "Y", d, "Z", "11:00")))
+	}
+	early = append(early, journey(leg("S 1", "Y", "10:53", "Z", "11:45")))
+	ev := run(t, planned, func(stationID string, searchFrom int64) ([]Journey, error) {
+		if stationID != "id:Y" {
+			return nil, nil
+		}
+		if searchFrom < fromIso(clock("10:52")) {
+			return early, nil
+		}
+		return []Journey{journey(leg("L 1", "Y", "10:55", "Z", "11:15"))}, nil
+	})
+	equal(t, ev.TrainsTaken, []string{"A 1", "L 1"})
+	equal(t, minutes(ev), 15)
+}
+
+func TestEvaluateReroutesAroundCanceledTrainInsideFasterRoute(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(90, 90)))
+	zero := 0.0
+	viaW := journey(leg("D 1", "X", "10:10", "W", "10:30"), leg("D 2", "W", "10:40", "Z", "11:00", delays{depSet: true, arr: &zero, arrSet: true, canceled: true}))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {planned, viaW}, "id:W": {journey(leg("D 3", "W", "10:50", "Z", "11:20"))}}, nil))
+	equal(t, ev.TrainsTaken, []string{"D 1", "D 3"})
+	equal(t, minutes(ev), 20)
+}
+
+func TestEvaluateDoesNotCountMissedTrainAsAssumption(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(90, 90)))
+	viaW := journey(leg("D 1", "X", "10:10", "W", "10:30", arr(20)), leg("D 2", "W", "10:45", "Z", "11:05", delays{depSet: true}))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {planned, viaW}, "id:W": {journey(leg("D 3", "W", "11:00", "Z", "11:25"))}}, nil))
+	equal(t, ev.TrainsTaken, []string{"D 1", "D 3"})
+	equal(t, minutes(ev), 25)
+}
+
+func TestEvaluateConsidersRouteStartingOnOwnTrain(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(0, 90)))
+	viaW := journey(leg("A 1", "X", "10:00", "W", "10:30"), leg("E 1", "W", "10:40", "Z", "11:10"))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {planned, viaW}}, nil))
+	equal(t, ev.TrainsTaken, []string{"A 1", "E 1"})
+	equal(t, minutes(ev), 10)
+}
+
+// Real case: 2026-09-21 Brussel-Zuid 13:13, IC 2811 then a late IC 412; staying on IC 2811 and a
+// detour that rejoins it arrive together. The traveller stays on their own train.
+func TestEvaluateKeepsTravellerOnOwnTrainWhenDetourIsNoEarlier(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:05"), leg("B 1", "Y", "10:20", "Z", "11:00", arr(60)))
+	detour := journey(leg("C 1", "X", "10:00", "W", "10:30"), leg("A 1", "W", "10:40", "Z", "11:30"))
+	stayOn := journey(leg("A 1", "X", "10:00", "Z", "11:30"))
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {detour, stayOn}}, nil))
+	equal(t, ev.TrainsTaken, []string{"A 1"})
+	equal(t, minutes(ev), 30)
+}
+
+func TestEvaluatePrefersCopyWithKnownActuals(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(90, 90)))
+	unknownCopy := journey(leg("A 2", "X", "10:30", "Z", "11:30", unknownBoth))
+	knownCopy := journey(leg("A 2", "X", "10:30", "Z", "11:30", depArr(5, 5)))
+	ev := run(t, planned, func(stationID string, searchFrom int64) ([]Journey, error) {
+		if stationID != "id:X" {
+			return nil, nil
+		}
+		if searchFrom < fromIso(clock("10:00")) {
+			return []Journey{planned, unknownCopy}, nil
+		}
+		return []Journey{knownCopy}, nil
+	})
+	equal(t, ev.TrainsTaken, []string{"A 2"})
+	equal(t, minutes(ev), 35)
+}
+
+func TestEvaluateTimesAlternativeByItsForecast(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", arr(20)), leg("B 1", "Y", "10:40", "Z", "11:00"))
+	late := leg("C 1", "Y", "11:00", "Z", "11:30", depArr(120, 120))
+	late.From.Forecast = true
+	late.To.Forecast = true
+	ev := run(t, planned, byStation(map[string][]Journey{"id:Y": {journey(late)}}, nil))
+	equal(t, *ev.ActualArrival, clock("13:30"))
+	equal(t, ev.FastestAlternative.AssumedOnTime, []string{"C 1"})
+}
+
+func TestEvaluateReturnsNoArrivalWhenTransferArrivalIsUnknown(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", delays{arrSet: true}), leg("B 1", "Y", "10:40", "Z", "11:00"))
+	ev := run(t, planned, func(string, int64) ([]Journey, error) {
+		t.Fatal("must not look for alternatives")
+		return nil, nil
+	})
+	equal(t, ev.ActualArrival, (*string)(nil))
+	equal(t, ev.UnknownActuals, []string{"A 1"})
+}
+
+func TestEvaluateReportsStationWithoutAlternative(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", arr(15)), leg("B 1", "Y", "10:40", "Z", "11:00"))
+	ev := run(t, planned, func(string, int64) ([]Journey, error) { return nil, nil })
+	equal(t, ev.ActualArrival, (*string)(nil))
+	equal(t, ev.NoAlternativeFrom.Name, "Y")
+}
