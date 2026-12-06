@@ -302,7 +302,7 @@ Encoded in `src/rules.ts` as given in the maintainer's brief (2026-12). The offi
 ## Limitations
 
 - iRail realtime disappears within about 2 days. Older trips need `ingest` (or manual actuals); the current month becomes available around the 5th of the next one, yesterday through `ingest --yesterday`.
-- Infrabel data lists trains that ran. A train canceled outright is absent and reads as canceled. A derived `infrabel-planned` itinerary cannot see a train that was canceled or shortened that day, so it may report `no_matching_departure` where the timetable had one.
+- Infrabel data lists trains that ran. A train canceled outright is absent and reads as canceled. A derived `infrabel-planned` itinerary cannot see a train that was canceled or shortened that day: when iRail failed and Infrabel has no departure at `--dep`, `check` exits 1 with `itinerary_unknown` (and `scan` reports `unknown`) rather than claiming there was no train. `no_matching_departure` / `no-departure` only follow when the iRail timetable answered without that departure too.
 - Trips that cross into the next service date (overnight connections into trains of the following day) are not covered.
 - Cached alternatives transfer only within the same station (no walking between stations).
 - `check` and `scan` never download Infrabel data themselves; run `ingest` first.

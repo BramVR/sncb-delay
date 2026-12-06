@@ -159,6 +159,26 @@ describe("check on a date with cached Infrabel data", () => {
     assert.deepEqual(out.attribution.map((a: any) => a.license.slice(0, 7)), ["CC0 1.0"]);
   });
 
+  // S32 2567 skipped Puurs on 2026-10-07, so Infrabel has no 17:06 departure there: without the
+  // iRail timetable, a canceled train cannot be told from one that never ran.
+  it("reports an unknown itinerary, not no departure, when iRail fails and Infrabel has none (2026-10-07)", async () => {
+    await assert.rejects(runCheck(trip("2026-10-07"), cached({ irail: false })), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.equal(err.code, "itinerary_unknown");
+      assert.equal(err.exitCode, 1);
+      assert.match(err.message, /canceled that day is absent from Infrabel data/);
+      assert.ok((err.details!.nextSteps as string[]).some((s) => s.includes("Rerun when iRail is reachable")));
+      return true;
+    });
+    // The iRail timetable answers for Saturday 2026-10-10 and has no 17:06: that is no departure.
+    await assert.rejects(runCheck(trip("2026-10-10"), cached()), (err: unknown) => err instanceof CliError && err.code === "no_matching_departure");
+
+    const result = await runScan(["--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--since", "2026-10-07", "--until", "2026-10-07"], cached({ irail: false }));
+    const day = (result.output as any).days[0];
+    assert.equal(day.status, "unknown");
+    assert.match(day.nextStep, /Rerun when iRail is reachable/);
+  });
+
   it("resolves station names exactly, never to lookalikes", async () => {
     const out = await check(["--date", "2026-10-15", "--from", "antwerpen-berchem", "--to", "LIER", "--dep", "18:04"], cached({ irail: false }));
     assert.deepEqual(legSummary(out.planned.legs), ["L 2867 Antwerpen-Berchem 18:04+0:04 -> Lier 18:17-0:23"]);
@@ -195,7 +215,7 @@ describe("check on a date without cached data", () => {
 
 describe("scan", () => {
   it("classifies every date and collects claims (2026-10-05..12, Mon/Tue/Wed/Sat)", async () => {
-    // iRail fixtures exist for 10-05, 10-06 and 10-07 only; 10-12 is not in the store.
+    // 10-12 is not in the store.
     const result = await runScan(
       ["--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--since", "2026-10-05", "--until", "2026-10-12", "--weekdays", "mon,tue,wed,sat", "--ticket", "season", "--price", "12.5"],
       cached(),

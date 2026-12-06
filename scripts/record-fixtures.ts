@@ -29,6 +29,7 @@ const queries: { name: string; from: string; to: string; date: string; time: str
   { name: "puurs-turnhout-2026-10-05-1706", from: "Puurs", to: "Turnhout", date: "2026-10-05", time: "17:06" },
   { name: "puurs-turnhout-2026-10-06-1706", from: "Puurs", to: "Turnhout", date: "2026-10-06", time: "17:06" },
   { name: "puurs-turnhout-2026-10-07-1706", from: "Puurs", to: "Turnhout", date: "2026-10-07", time: "17:06" },
+  { name: "puurs-turnhout-2026-10-10-1706", from: "Puurs", to: "Turnhout", date: "2026-10-10", time: "17:06" },
   { name: "puurs-turnhout-2026-10-15-1706", from: "Puurs", to: "Turnhout", date: "2026-10-15", time: "17:06" },
 ];
 

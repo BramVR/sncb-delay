@@ -91,7 +91,11 @@ export async function scan(q: ScanQuery, ctx: CheckContext) {
       if (!(err instanceof CliError)) throw err;
       const base = { date, weekday: weekdayOf(date) };
       if (err.code === "no_matching_departure") days.push({ ...base, status: "no-departure", reason: err.message });
-      else days.push({ ...base, status: "unknown", reason: err.message, nextStep: ingestAdvice(date, ctx.now()) ?? CERTIFICATE_STEP });
+      else {
+        const steps = err.details?.nextSteps;
+        const nextStep = Array.isArray(steps) ? steps.join(" ") : (ingestAdvice(date, ctx.now()) ?? CERTIFICATE_STEP);
+        days.push({ ...base, status: "unknown", reason: err.message, nextStep });
+      }
       continue;
     }
     const day = classify(date, check, ctx.now());

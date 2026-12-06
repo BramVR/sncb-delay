@@ -84,6 +84,23 @@ function noMatch(q: CheckQuery, nearest: Journey[]): CliError {
   });
 }
 
+// The store holds only trains that ran, so without the iRail timetable a missing departure may be a
+// canceled train rather than one that was never scheduled.
+function itineraryUnknown(q: CheckQuery, irailFailure: string, nearest: Journey[]): CliError {
+  return new CliError(
+    "itinerary_unknown",
+    `iRail failed (${irailFailure}) and no train in the Infrabel data for ${q.date} left ${q.from} for ${q.to} at ${q.dep}; a train canceled that day is absent from Infrabel data, so the planned itinerary is unknown`,
+    1,
+    {
+      nearest: nearest.map((j) => ({ departure: localTime(fromIso(j.legs[0]!.from.planned)), trains: trains(j.legs) })),
+      nextSteps: [
+        "Rerun when iRail is reachable: its timetable tells a canceled train from one that never ran at that time.",
+        `Get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and rerun with --actuals FILE or --observed-arrival HH:MM.`,
+      ],
+    },
+  );
+}
+
 // Where official actuals for a past date come from, when the store does not have it yet.
 export function ingestAdvice(date: string, nowMs: number): string | null {
   const today = localDate(nowMs);
@@ -161,6 +178,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
       const from = day.places.resolve(q.from, "--from");
       const to = day.places.resolve(q.to, "--to");
       journey = day.planned(from.ptcar, to.ptcar, depMs, q.minTransfer);
+      if (!journey && irailFailure) throw itineraryUnknown(q, irailFailure, day.nearest(from.ptcar, to.ptcar, depMs, q.minTransfer));
       if (!journey) throw noMatch(q, found?.journeys.length ? found.journeys : day.nearest(from.ptcar, to.ptcar, depMs, q.minTransfer));
       basis = "infrabel-planned";
       const why = irailFailure ? `iRail failed (${irailFailure})` : `iRail has no connection departing at ${q.dep}`;
