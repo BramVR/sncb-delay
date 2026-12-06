@@ -179,22 +179,21 @@ const isString = (v: unknown): v is string => typeof v === "string";
 const isNullable = <T>(v: unknown, is: (v: unknown) => v is T) => v === null || is(v);
 const isNumber = (v: unknown): v is number => typeof v === "number";
 const isInstant = (v: unknown): v is string => isString(v) && Number.isFinite(Date.parse(v));
-const isRecord = (r: any) => r === null || isInstant(r?.actual);
 
 // Validates exactly the fields runClaim reads; the document comes from a file or stdin.
 function isCheck(c: any): c is ClaimableCheck {
   const legs = c.planned?.legs;
   const tracks = c.compensation?.tracks;
   return (
+    (c.rulesVersion === undefined || (Number.isInteger(c.rulesVersion) && c.certainty !== undefined)) &&
     isString(c.query?.date) &&
     (c.certainty === undefined || (typeof c.certainty?.definite === "boolean" && Array.isArray(c.certainty.reasons) && c.certainty.reasons.every(isString))) &&
     (c.planned?.basis === undefined || isString(c.planned.basis)) &&
-    isString(c.planned?.departure) &&
-    isString(c.planned?.arrival) &&
+    isInstant(c.planned?.departure) &&
+    isInstant(c.planned?.arrival) &&
     Array.isArray(legs) &&
     legs.length > 0 &&
     legs.every((l: any) => isString(l?.train) && isString(l?.from?.station?.name) && isString(l?.to?.station?.name)) &&
-    (c.actuals?.evidence === undefined || (Array.isArray(c.actuals.evidence) && c.actuals.evidence.every((e: any) => isRecord(e?.boarding) && isRecord(e?.alighting)))) &&
     isNullable(c.actualArrival, isInstant) &&
     isNullable(c.delayMinutes, isNumber) &&
     Array.isArray(c.trainsTaken) &&

@@ -38,6 +38,7 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
 - If an actual arrival needed for the planned itinerary is unknown, `actualArrival` is `null`, `actuals.available` is `false`, and `notes` say how to supply the missing values. Actuals are never guessed.
 - `--price` adds `amount*` fields to the compensation tracks. Without it there is no money in the output.
 - `--offline` ignores iRail realtime and uses the timetable only (useful with manual actuals).
+- `rulesVersion` (integer, currently `2`) names the rules that computed the document, so `claim` can trust its `certainty`; the schema stays `check@1`. Version 2: actual times in the repeated autumn hour read as missing (see `ingest`). Older documents have no `rulesVersion`.
 - `planned.basis` says where the planned itinerary came from: `irail` (live path), `irail-timetable` or `infrabel-planned` (cached dates).
 - `certainty` says whether the measured delay may be taken as proof: `{ "definite", "reasons", "nextSteps" }`. It is `definite: false`, with one reason each, when the itinerary was derived from Infrabel data (`infrabel-planned`), when the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`) or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30-59, 60+), or when the cached alternative search skipped a stop missing its official time. `check` decides it once; `scan` reports such a date `unknown` with those reasons and `claim` refuses it. It does not judge an unknown arrival: then `actualArrival` is `null` and `claim` refuses on that.
 - On the autumn clock change a `--dep` in the repeated hour (02:00-02:59) names two instants. When departures at both match, `check` exits 2 with `ambiguous_departure`, listing each (`departure`, `utcOffset`, `trains`) in `error.departures`, and never picks one by response order; `scan` reports that date `unknown`. Only matches at different UTC offsets are ambiguous: several trains in the same minute at one offset (11:41:00 and 11:41:24) are not, and the earliest planned arrival among them is the plan.
@@ -49,6 +50,7 @@ Real output, 2026-12-04 Puurs to Turnhout at 17:06 with a flex ticket, run on 20
 ```json
 {
   "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
   "query": {
     "date": "2026-12-04",
     "from": "Puurs",
@@ -258,7 +260,7 @@ Sources: NMBS [domestic ticket conditions](https://www.belgiantrain.be/nl/suppor
 sncb-delay check ... | sncb-delay claim [--check FILE|-] [--format json|text] [--force]
 ```
 
-Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached, or the check is not definite (`certainty.definite: false`; the message lists `certainty.reasons`); `--force` prints anyway with a `warning` naming every reason. A `check@1` document saved before `certainty` existed is definite only when its itinerary came from the timetable (`planned.basis` missing, as in main's first release, or `irail` / `irail-timetable`); one with `infrabel-planned` is not definite. Any saved check whose `actualArrival` or `actuals.evidence` official times fall in the repeated autumn hour (02:00-02:59 on the change date, either instance) is not definite either, whatever its `certainty` says: a check saved before those times read as missing (see `ingest`) may rest on them, so rerun `check`.
+Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached, or the check is not definite (`certainty.definite: false`; the message lists `certainty.reasons`); `--force` prints anyway with a `warning` naming every reason. A document with `rulesVersion` 2 or later is judged by its `certainty` exactly as `check` computed it. An older one (no `rulesVersion`) is judged by the legacy rules: without `certainty` it is definite only when its itinerary came from the timetable (`planned.basis` missing, as in main's first release, or `irail` / `irail-timetable`), so `infrabel-planned` is not definite; and whatever its `certainty` says, a trip whose window (planned departure to the later of planned and actual arrival) touches the repeated autumn hour (02:00-02:59 on the change date, either instance) is not definite, "computed before the clock-change fix; rerun check". Such a check may rest on a train the old store ruled out by misplacing its times, which no field of the document shows. The rerun gives a version-2 document that `claim` judges as is.
 
 ```text
 My NMBS compensation form values (this tool never logs in or submits):

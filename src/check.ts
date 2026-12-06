@@ -31,8 +31,13 @@ export type PlannedBasis = "irail" | "irail-timetable" | "infrabel-planned";
 // unknown and claim refuses without --force. nextSteps say how to settle it.
 export type Certainty = { definite: boolean; reasons: string[]; nextSteps: string[] };
 
+// Which rules computed a check@1 document, so claim can trust its certainty. 2: the store reads actual
+// times in the repeated autumn hour as missing. Documents without it predate that (see certaintyOfSaved).
+export const RULES_VERSION = 2;
+
 export type CheckOutput = {
   schema: "sncb-delay/check@1";
+  rulesVersion: typeof RULES_VERSION;
   query: Omit<CheckQuery, "manual" | "price"> & { priceEur?: number };
   planned: { basis: PlannedBasis; departure: string; arrival: string; legs: Leg[] };
   actuals: ActualsStatus;
@@ -396,6 +401,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 
   return {
     schema: "sncb-delay/check@1",
+    rulesVersion: RULES_VERSION,
     query: {
       date: q.date,
       from: q.from,
@@ -423,18 +429,26 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   };
 }
 
-// The subset of a check result claim reads; `claim` validates exactly these fields. basis, certainty
-// and evidence are optional: a check@1 saved before them must still be read (see certaintyOfSaved).
-export type ClaimableCheck = {
+// The subset of a check result claim reads; `claim` validates exactly these fields. A document with
+// rulesVersion always has certainty; one without may predate certainty and basis (see certaintyOfSaved).
+export type ClaimableCheck = (
+  | { rulesVersion: number; certainty: Pick<Certainty, "definite" | "reasons"> }
+  | { rulesVersion?: undefined; certainty?: Pick<Certainty, "definite" | "reasons"> }
+) & {
   query: { date: string };
   planned: { basis?: string; departure: string; arrival: string; legs: Leg[] };
-  certainty?: Pick<Certainty, "definite" | "reasons">;
-  actuals?: { evidence?: { boarding: { actual: string } | null; alighting: { actual: string } | null }[] };
   actualArrival: string | null;
   delayMinutes: number | null;
   trainsTaken: string[];
   compensation: { ticket: string; tracks: { track: string; reached: boolean | null; claimDeadline?: string }[] };
 };
+
+// Whether [fromS, toS] touches either instance of the repeated autumn hour. Offsets change on the UTC
+// hour, so testing each UTC hour the window touches is exact.
+function touchesRepeatedHour(fromS: number, toS: number): boolean {
+  for (let hour = Math.floor(fromS / 3600) * 3600; hour <= toS; hour += 3600) if (inRepeatedHour(hour)) return true;
+  return false;
+}
 
 // A document without certainty is definite only on a timetable itinerary: main's check@1 (349f23c)
 // has no basis and always used iRail. A branch-era check with an Infrabel-derived itinerary predates
@@ -446,16 +460,15 @@ function savedCertainty(check: ClaimableCheck): Pick<Certainty, "definite" | "re
   return { definite: false, reasons: [`the itinerary was derived from Infrabel data (basis ${basis}), not the timetable, and the saved check predates certainty`] };
 }
 
-// A check saved before the store read actual times in the repeated autumn hour as missing may rest on
-// them and still say definite (S1 1974, 2026-10-25: 67 min by route order, 446 s by Infrabel's
-// DELAY_ARR). The same rule as the store's, applied to the saved times.
+// A current document is judged exactly as check computed it. A legacy one through the repeated autumn
+// hour may rest on a train the old store ruled out by misplacing its times (02:01+02:00 for 02:01+01:00),
+// which no field of the document shows; a rerun of check settles it.
 export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
+  if (check.rulesVersion !== undefined && check.rulesVersion >= RULES_VERSION) return check.certainty;
   const saved = savedCertainty(check);
-  const times = [check.actualArrival, ...(check.actuals?.evidence ?? []).flatMap((e) => [e.boarding?.actual, e.alighting?.actual])];
-  const unplaced = [...new Set(times.filter((t): t is string => t != null && inRepeatedHour(fromIso(t) / 1000)))].sort((a, b) => fromIso(a) - fromIso(b));
-  if (!unplaced.length) return saved;
-  const listed = unplaced.map((t) => t.slice(11)).join(", ");
-  return { definite: false, reasons: [...saved.reasons, `official times in the repeated autumn hour cannot be placed (${listed}); rerun check`] };
+  const end = Math.max(fromIso(check.planned.arrival), check.actualArrival === null ? -Infinity : fromIso(check.actualArrival));
+  if (!touchesRepeatedHour(fromIso(check.planned.departure) / 1000, end / 1000)) return saved;
+  return { definite: false, reasons: [...saved.reasons, "the trip runs through the hour repeated by the autumn clock change and was computed before the clock-change fix; rerun check"] };
 }
 
 const hhmm = (iso: string) => iso.slice(11, 16);

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { runCheck, runClaim } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
-import { ACCEPTANCE, deps } from "./helpers.ts";
+import { connectionsUrl } from "../src/irail.ts";
+import { ACCEPTANCE, deps, fixtureFetch } from "./helpers.ts";
 
 async function checkJson(extra: string[]): Promise<string> {
   return JSON.stringify((await runCheck([...ACCEPTANCE, "--ticket", "flex", ...extra], deps())).output);
@@ -95,26 +96,73 @@ describe("claim", () => {
     });
   });
 
-  // Both saved by 917f250's check from the real fixture rows, before the store read actual times in
-  // the repeated autumn hour as missing.
-  it("refuses a saved check that rests on official times in the repeated autumn hour (real S1 1974, 2026-10-25)", async () => {
+  const LEGACY = "the trip runs through the hour repeated by the autumn clock change and was computed before the clock-change fix; rerun check";
+  const refusedAsLegacy = (err: unknown) => refusal(err) && (err as Error).message.includes(`not definite: ${LEGACY}`);
+
+  // Saved by 917f250's check from the real fixture rows, before the store read actual times in the
+  // repeated autumn hour as missing.
+  it("refuses a legacy check through the repeated autumn hour (real S1 1974, 2026-10-25)", async () => {
     const saved = readFileSync(new URL("./fixtures/check-917f250-s1-1974.json", import.meta.url), "utf8");
     const doc = JSON.parse(saved);
-    assert.deepEqual([doc.certainty.definite, doc.actualArrival, doc.delayMinutes], [true, "2026-10-25T02:09:26+01:00", 67]);
-    const why = "official times in the repeated autumn hour cannot be placed (02:55:43+02:00, 02:09:26+01:00); rerun check";
-    await assert.rejects(claim([], saved), (err) => {
-      refusal(err);
-      assert.match((err as Error).message, new RegExp(`not definite: ${why.replace(/[()+]/g, "\\$&")}`));
-      return true;
-    });
+    assert.deepEqual([doc.rulesVersion, doc.certainty.definite, doc.actualArrival, doc.delayMinutes], [undefined, true, "2026-10-25T02:09:26+01:00", 67]);
+    await assert.rejects(claim([], saved), refusedAsLegacy);
     const out = (await claim(["--force"], saved)).output as any;
-    assert.equal(out.warning, `forced: the result is not definite: ${why}`);
+    assert.equal(out.warning, `forced: the result is not definite: ${LEGACY}`);
+  });
 
-    // One evidence time is enough: the boarding time at Hove sits in the hour too.
-    const [record] = doc.actuals.evidence;
-    const later = "2026-10-25T03:09:26+01:00";
-    const boardingOnly = { ...doc, actualArrival: later, actuals: { ...doc.actuals, evidence: [{ ...record, alighting: { ...record.alighting, actual: later } }] } };
-    await assert.rejects(claim([], JSON.stringify(boardingOnly)), (err) => refusal(err) && /\(02:55:43\+02:00\); rerun check/.test((err as Error).message));
+  // The reviewer's case: the old store put a train's 02:01 at +02:00, where it was uncatchable, not at
+  // +01:00, where it was caught and arrived 35 min late. The legacy document shows only the 75 min
+  // through a later train, and no time in it falls in the repeated hour.
+  it("refuses a legacy check whose trip window overlaps the repeated autumn hour though no saved time falls in it", async () => {
+    const doc = JSON.parse(readFileSync(new URL("./fixtures/check-main-349f23c.json", import.meta.url), "utf8"));
+    const legacy = {
+      ...doc,
+      query: { ...doc.query, date: "2026-10-25" },
+      planned: { ...doc.planned, departure: "2026-10-25T01:40:00+02:00", arrival: "2026-10-25T01:50:00+02:00" },
+      actualArrival: "2026-10-25T03:05:00+01:00",
+      delayMinutes: 75,
+    };
+    await assert.rejects(claim([], JSON.stringify(legacy)), refusedAsLegacy);
+    // The same trip a day earlier, nowhere near the clock change, still claims.
+    const plain = { ...legacy, query: doc.query, planned: { ...legacy.planned, departure: "2026-10-24T01:40:00+02:00", arrival: "2026-10-24T01:50:00+02:00" }, actualArrival: "2026-10-24T03:05:00+02:00" };
+    assert.equal(((await claim([], JSON.stringify(plain))).output as any).form.delayMinutes, 75);
+  });
+
+  // iRail times are epochs: arrival 02:02+01:00 on the autumn change is one instant, and check@1 at
+  // rulesVersion 2 needs no rerun. Synthetic Puurs -> Antwerpen-Berchem 01:40, 72 min late.
+  it("claims a current check with iRail realtime in the repeated hour, and asks a legacy copy to rerun check", async () => {
+    const depMs = Date.parse("2026-10-25T01:40:00+02:00");
+    const end = (station: string, id: string, iso: string, delay: number) => ({
+      station,
+      stationinfo: { id, name: station },
+      time: String(Date.parse(iso) / 1000),
+      delay: String(delay),
+      canceled: "0",
+      vehicle: "BE.NMBS.S322599",
+      vehicleinfo: { shortname: "S32 2599" },
+    });
+    const connection = {
+      departure: end("Puurs", "BE.NMBS.008822715", "2026-10-25T01:40:00+02:00", 4320),
+      arrival: end("Antwerpen-Berchem", "BE.NMBS.008821121", "2026-10-25T01:50:00+02:00", 4320),
+    };
+    // The faster-route search asks by station id, at --dep and 30 min before: the same one train.
+    const body = { status: 200, body: JSON.stringify({ connection: [connection] }) };
+    const served = {
+      [connectionsUrl("Puurs", "Antwerpen-Berchem", depMs)]: body,
+      [connectionsUrl("BE.NMBS.008822715", "BE.NMBS.008821121", depMs)]: body,
+      [connectionsUrl("BE.NMBS.008822715", "BE.NMBS.008821121", depMs - 30 * 60_000)]: body,
+    };
+    const args = ["--date", "2026-10-25", "--from", "Puurs", "--to", "Antwerpen-Berchem", "--dep", "01:40", "--ticket", "flex"];
+    const result = await runCheck(args, { ...deps(), fetch: fixtureFetch(served, { irail: false }), now: () => Date.parse("2026-12-06T09:00:00+01:00") });
+    const check = result.output as any;
+    assert.deepEqual([check.rulesVersion, check.planned.basis, check.actualArrival, check.delayMinutes, check.certainty.definite], [2, "irail", "2026-10-25T02:02:00+01:00", 72, true]);
+
+    const out = await claim([], JSON.stringify(check));
+    assert.equal(out.code, 0);
+    assert.deepEqual([(out.output as any).warning, (out.output as any).form.actualArrival], [undefined, "02:02"]);
+
+    const { rulesVersion, ...legacy } = check;
+    await assert.rejects(claim([], JSON.stringify(legacy)), refusedAsLegacy);
   });
 
   it("still claims a saved check outside the repeated hour (real 2026-10-07 Puurs -> Turnhout)", async () => {
@@ -143,7 +191,9 @@ describe("claim", () => {
       { ...valid, compensation: { ...valid.compensation, tracks: [null] } },
       { ...valid, planned: { ...valid.planned, legs: [{}] } },
       { ...valid, actualArrival: "19:38" },
-      { ...valid, actuals: { evidence: [{ boarding: { actual: 5 }, alighting: null }] } },
+      { ...valid, planned: { ...valid.planned, departure: "17:06" } },
+      { ...valid, rulesVersion: "2" },
+      { ...valid, certainty: undefined },
     ]) {
       await assert.rejects(claim([], JSON.stringify(broken)), (err) => err instanceof CliError && err.code === "invalid_check");
     }
