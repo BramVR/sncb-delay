@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,14 +98,53 @@ type travelLog struct {
 
 func logPath(store string) string { return filepath.Join(store, logFileName) }
 
+const sqliteHeader = "SQLite format 3\x00"
+
+// checkHeader reports whether the log file is empty, and refuses a non-empty file that is not SQLite so
+// it is never overwritten. A missing file returns fs.ErrNotExist as is.
+func checkHeader(path string) (bool, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	if err != nil {
+		return false, cliError("store_error", fmt.Sprintf("cannot read %s: %s", path, fsMessage(err, "open", path)))
+	}
+	defer f.Close()
+	head := make([]byte, len(sqliteHeader))
+	n, err := io.ReadFull(f, head)
+	if n == 0 && errors.Is(err, io.EOF) {
+		return true, nil
+	}
+	if string(head[:n]) != sqliteHeader {
+		return false, cliError("store_error", fmt.Sprintf("%s is not a SQLite database; move it aside and rerun", path))
+	}
+	return false, nil
+}
+
+// logDSN is an absolute file: URI, so SQLite opens exactly this path whatever the store is called. A
+// reader opens read-only; a writer opens the file it created and takes the write lock when a
+// transaction begins, so busy_timeout covers a concurrent writer.
+func logDSN(path string, write bool) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	abs = filepath.ToSlash(abs)
+	if !strings.HasPrefix(abs, "/") {
+		abs = "/" + abs // a Windows drive path: file:///C:/...
+	}
+	query := "mode=ro&_pragma=busy_timeout(5000)"
+	if write {
+		query = "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"
+	}
+	return (&url.URL{Scheme: "file", Path: abs}).String() + "?" + query, nil
+}
+
 // openLog opens the travel log. A reader (create false) never creates the store or the file: a
 // missing or never-initialized log is empty, returned as nil.
 func openLog(store string, create bool) (*travelLog, error) {
 	path := logPath(store)
-	// The driver reads everything after a '?' as connection options.
-	if strings.ContainsRune(path, '?') {
-		return nil, cliError("store_error", fmt.Sprintf("cannot open %s: the store path must not contain '?'; pass another --store", path))
-	}
 	if create {
 		if err := mkdirAll(store); err != nil {
 			return nil, err
@@ -114,12 +155,19 @@ func openLog(store string, create bool) (*travelLog, error) {
 			return nil, cliError("store_error", fmt.Sprintf("cannot write %s: %s", path, fsMessage(err, "open", path)))
 		}
 		f.Close()
-	} else if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
-		return nil, cliError("store_error", fmt.Sprintf("cannot read %s: %s", path, fsMessage(err, "stat", path)))
 	}
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	empty, err := checkHeader(path)
+	if errors.Is(err, fs.ErrNotExist) || (empty && !create) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	dsn, err := logDSN(path, create)
+	if err != nil {
+		return nil, cliError("store_error", fmt.Sprintf("cannot open %s: %s", path, err))
+	}
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, cliError("store_error", fmt.Sprintf("cannot open %s: %s", path, err))
 	}
@@ -127,7 +175,7 @@ func openLog(store string, create bool) (*travelLog, error) {
 	var version int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		db.Close()
-		return nil, cliError("store_error", fmt.Sprintf("%s is not a readable SQLite database (%s); move it aside and rerun", path, err))
+		return nil, l.failed(err)
 	}
 	switch {
 	case version > logSchemaVersion:

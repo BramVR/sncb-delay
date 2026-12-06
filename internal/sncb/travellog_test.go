@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The fixtures route: on 2026-12-04 scan gets a check result, on 2026-12-03 an error.
@@ -237,12 +238,18 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 	if err := os.MkdirAll(d.StoreDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(strings.Repeat("not a database\n", 100)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"log", "show"}, logArgs("confirm", "2026-12-04"), scanTwoDays, {"claim"}} {
-		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), path) || !strings.Contains(errorMessage(doc), "move it aside") {
-			t.Errorf("%v on a foreign file: %v", args, doc)
+	// A one-byte file too: shorter than a SQLite header, it must not read as an empty log and be overwritten.
+	for _, junk := range []string{"x", strings.Repeat("not a database\n", 100)} {
+		if err := os.WriteFile(path, []byte(junk), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"log", "show"}, logArgs("confirm", "2026-12-04"), scanTwoDays, {"claim"}} {
+			if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), path) || !strings.Contains(errorMessage(doc), "move it aside") {
+				t.Errorf("%v on a foreign file %q: %v", args, junk[:1], doc)
+			}
+		}
+		if got, _ := os.ReadFile(path); string(got) != junk {
+			t.Errorf("foreign file was overwritten")
 		}
 	}
 
@@ -261,5 +268,55 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), "newer sncb-delay (schema 2); upgrade sncb-delay") {
 			t.Errorf("%v on a newer log: %v", args, doc)
 		}
+	}
+}
+
+// SQLite reads a name starting with file: as a URI and anything after ? as options; the log must still
+// land in the store directory the traveller named.
+func TestLogOpensExactlyTheStorePath(t *testing.T) {
+	d := profileDeps(t, nil)
+	t.Chdir(t.TempDir())
+	for _, store := range []string{"file:store", "odd?mode=memory#store"} {
+		mustRun(t, append(logArgs("confirm", "2026-12-04"), "--store", store), d, 0)
+		if _, err := os.Stat(filepath.Join(store, "sncb-delay.db")); err != nil {
+			t.Errorf("--store %s: log not in the store: %v", store, err)
+		}
+		if doc := mustRun(t, []string{"log", "show", "--store", store}, d, 0); len(entriesOf(t, doc)) != 1 {
+			t.Errorf("--store %s: show %v", store, doc)
+		}
+	}
+	if _, err := os.Stat("store"); !os.IsNotExist(err) {
+		t.Errorf("file:store also wrote ./store: %v", err)
+	}
+}
+
+// A second writer waits for the lock (busy_timeout) instead of failing at once.
+func TestLogWriterWaitsForLock(t *testing.T) {
+	d := profileDeps(t, nil)
+	mustRun(t, logArgs("confirm", "2026-12-04"), d, 0)
+	l, err := openLog(d.StoreDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	tx, err := l.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("UPDATE trips SET logged_at = logged_at"); err != nil { // holds the write lock
+		t.Fatal(err)
+	}
+	type result struct {
+		code int
+		doc  map[string]any
+	}
+	done := make(chan result)
+	go func() { code, doc := runCLI(t, logArgs("skip", "2026-12-04"), d); done <- result{code, doc} }()
+	time.Sleep(300 * time.Millisecond)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.code != 0 || r.doc["previous"] != "confirmed" {
+		t.Errorf("skip after the lock: exit %d %v", r.code, r.doc)
 	}
 }
