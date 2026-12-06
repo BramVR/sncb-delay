@@ -166,6 +166,14 @@ describe("claim", () => {
     assert.deepEqual([out.form.trainsTaken, out.form.actualArrival, out.form.delayMinutes], [["S32 2367", "IC 4239"], "19:38", 60]);
   });
 
+  // The reviewer's case: free text is no time of the trip, even when it reads like one.
+  it("still claims a saved check whose provenance label holds an ISO time in the repeated autumn hour", async () => {
+    const doc = JSON.parse(readFileSync(new URL("./fixtures/check-917f250-puurs-2026-10-07.json", import.meta.url), "utf8"));
+    doc.actuals.source = "2026-10-25T03:15:00+01:00";
+    const out = (await claim([], JSON.stringify(doc))).output as any;
+    assert.deepEqual([out.warning, out.form.delayMinutes], [undefined, 60]);
+  });
+
   it("prints with a warning under --force", async () => {
     const out = (await claim(["--force"], await checkJson(["--delay", "S32 2567=15"]))).output as any;
     assert.match(out.warning, /forced/);

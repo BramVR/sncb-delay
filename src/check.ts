@@ -504,23 +504,36 @@ function savedCertainty(check: ClaimableCheck): Pick<Certainty, "definite" | "re
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
-// Every ISO-8601 instant anywhere in a parsed document, in epoch ms.
-function instants(value: unknown): number[] {
-  if (typeof value === "string") return INSTANT.test(value) && Number.isFinite(fromIso(value)) ? [fromIso(value)] : [];
-  if (typeof value !== "object" || value === null) return [];
-  return Object.values(value).flatMap(instants);
+// The trip's own times in a legacy document, in epoch ms, read field by field: free text such as a
+// provenance label may hold an ISO string too. Only the claimed subset is validated, so a field that is
+// missing or malformed is skipped.
+function tripInstants(doc: any): number[] {
+  const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  const legs = (v: unknown) => list(v).flatMap((leg) => [leg?.from?.planned, leg?.to?.planned]);
+  const route = (alt: any) => [alt?.arrival, ...legs(alt?.legs)];
+  return [
+    doc.planned.departure,
+    doc.planned.arrival,
+    ...legs(doc.planned.legs),
+    doc.actualArrival,
+    ...list(doc.missedConnections).flatMap((m) => [m?.plannedDeparture, m?.actualDeparture, m?.arrivedAt]),
+    ...route(doc.fastestAlternative),
+    ...route(doc.fasterIfOnTime),
+    ...list(doc.actuals?.evidence).flatMap((e) => [e?.boarding?.planned, e?.boarding?.actual, e?.alighting?.planned, e?.alighting?.actual]),
+  ]
+    .filter((t): t is string => typeof t === "string" && INSTANT.test(t) && Number.isFinite(fromIso(t)))
+    .map(fromIso);
 }
 
 // A current document is judged exactly as check computed it. A legacy one through the repeated autumn
 // hour may rest on a train the old store ruled out by misplacing its times (02:01+02:00 for 02:01+01:00),
-// which no field of the document shows; a rerun of check settles it. The window spans every saved
-// instant, not just the planned trip: the old store could put a boarding an hour before the planned
+// which no field of the document shows; a rerun of check settles it. The window spans every time of the
+// trip, not just the planned one: the old store could put a boarding an hour before the planned
 // departure (02:55+02:00 for a 03:00+01:00 departure).
 export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
   if (check.rulesVersion !== undefined && check.rulesVersion >= RULES_VERSION) return check.certainty;
   const saved = savedCertainty(check);
-  const times = [fromIso(check.planned.departure), fromIso(check.planned.arrival), ...instants(check)];
-  const [start, end] = times.reduce(([lo, hi], t) => [Math.min(lo, t), Math.max(hi, t)], [Infinity, -Infinity]);
+  const [start, end] = tripInstants(check).reduce(([lo, hi], t) => [Math.min(lo, t), Math.max(hi, t)], [Infinity, -Infinity]);
   if (!touchesRepeatedHour(start / 1000, end / 1000)) return saved;
   return { definite: false, reasons: [...saved.reasons, "the trip runs through the hour repeated by the autumn clock change and was computed before the clock-change fix; rerun check"] };
 }
