@@ -528,14 +528,16 @@ function tripInstants(doc: any): number[] {
 // A current document is judged exactly as check computed it. A legacy one through the repeated autumn
 // hour may rest on a train the old store ruled out by misplacing its times (02:01+02:00 for 02:01+01:00),
 // which no field of the document shows; a rerun of check settles it. The window spans every time of the
-// trip, not just the planned one: the old store could put a boarding an hour before the planned
-// departure (02:55+02:00 for a 03:00+01:00 departure).
+// trip and starts no later than the departure's day: the traveller's own train leaving seconds early at
+// 02:59:50+01:00, put an hour back, boarded them onto an earlier train, and a document can keep every time
+// outside the hour (S 9503 at 03:01+01:00 for a 03:02+01:00 departure) with only an origin delay of -62 min.
 export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
   if (check.rulesVersion !== undefined && check.rulesVersion >= RULES_VERSION) return check.certainty;
   const saved = savedCertainty(check);
-  const [start, end] = tripInstants(check).reduce(([lo, hi], t) => [Math.min(lo, t), Math.max(hi, t)], [Infinity, -Infinity]);
+  const dayStart = brusselsToEpoch(localDate(fromIso(check.planned.departure)), "00:00");
+  const [start, end] = tripInstants(check).reduce(([lo, hi], t) => [Math.min(lo, t), Math.max(hi, t)], [dayStart, -Infinity]);
   if (!touchesRepeatedHour(start / 1000, end / 1000)) return saved;
-  return { definite: false, reasons: [...saved.reasons, "the trip runs through the hour repeated by the autumn clock change and was computed before the clock-change fix; rerun check"] };
+  return { definite: false, reasons: [...saved.reasons, "the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check"] };
 }
 
 const hhmm = (iso: string) => iso.slice(11, 16);

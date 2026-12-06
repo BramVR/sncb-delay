@@ -96,7 +96,7 @@ describe("claim", () => {
     });
   });
 
-  const LEGACY = "the trip runs through the hour repeated by the autumn clock change and was computed before the clock-change fix; rerun check";
+  const LEGACY = "the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check";
   const refusedAsLegacy = (err: unknown) => refusal(err) && (err as Error).message.includes(`not definite: ${LEGACY}`);
 
   // Saved by 917f250's check from the real fixture rows, before the store read actual times in the
@@ -137,8 +137,9 @@ describe("claim", () => {
     const moved = JSON.parse(JSON.stringify(doc), (_, v) => (typeof v === "string" && /^2026-10-07T/.test(v) ? toIso(Date.parse(v) + shift) : v));
     moved.query.date = "2026-10-25";
     assert.deepEqual([moved.planned.departure, moved.actualArrival, moved.delayMinutes], ["2026-10-25T03:00:00+01:00", "2026-10-25T05:32:24+01:00", 60]);
-    // Without the early boarding the shifted document claims: no saved time touches the repeated hour.
-    assert.equal(((await claim([], JSON.stringify(moved))).output as any).form.delayMinutes, 60);
+    // Refused even with no saved time in the repeated hour: on the change day after it, a genuine 917f250
+    // check can keep every time outside the hour (history.test.ts, --dep 03:02).
+    await assert.rejects(claim([], JSON.stringify(moved)), refusedAsLegacy);
     moved.actuals.evidence[0].boarding.actual = "2026-10-25T02:55:00+02:00";
     await assert.rejects(claim([], JSON.stringify(moved)), refusedAsLegacy);
   });
