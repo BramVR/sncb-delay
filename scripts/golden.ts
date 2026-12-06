@@ -4,6 +4,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { main } from "../src/cli.ts";
@@ -11,7 +12,7 @@ import { D1_URL, monthlyUrl, POINTS_URL } from "../src/infrabel.ts";
 import { connectionsUrl } from "../src/irail.ts";
 import { chunked, monthlyRows, type SynthStop } from "../test/helpers.ts";
 
-const ROOT = new URL("../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FIX = join(ROOT, "test/fixtures");
 const OUT = join(ROOT, "internal/sncb/testdata/golden");
 const NOW = "2026-12-06T09:00:00+01:00";
@@ -273,6 +274,13 @@ const groups: Group[] = [
       { name: "check-season-price", args: check(...ACCEPTANCE, "--ticket", "season", "--price", "10", "--actuals", "-"), stdin: certificate },
       { name: "check-observed-min", args: check(...ACCEPTANCE, "--delay", "S32 2567=25", "--observed-arrival", "19:30") },
       { name: "check-observed-only", args: check(...ACCEPTANCE, "--observed-arrival", "19:45") },
+      { name: "price-negative-zero", args: check(...ACCEPTANCE, "--price=-0", "--min-transfer=-0") },
+      { name: "price-overflow", args: check(...ACCEPTANCE, ...LATE_25, "--ticket", "season", "--price=1e308") },
+      { name: "price-half-cent", args: check(...ACCEPTANCE, ...LATE_25, "--price=0.004999999999999999") },
+      { name: "price-huge-hex", args: check(...ACCEPTANCE, "--price=0x10000000000000000") },
+      { name: "actuals-infinite", args: check(...ACCEPTANCE, "--actuals", "-"), stdin: '{"trains":{"IC 4238":{"arrivalDelay":1e400}}}' },
+      { name: "actuals-line-separator", args: check(...ACCEPTANCE, "--actuals", "-"), stdin: JSON.stringify({ source: "cert\u2028line\u2029para", trains: { "IC 4238": { arrivalDelay: 5 } } }) },
+      { name: "claim-negative-zero", args: ["claim", "--force"], stdin: savedMain.replace('"delayMinutes": 60', '"delayMinutes": -0') },
       { name: "check-canceled-manual", args: check(...ACCEPTANCE, "--actuals", "-", "--delay", "XYZ 1=5"), stdin: JSON.stringify({ canceled: ["IC 4238", "Q 9"] }) },
       { name: "check-no-match", args: check("--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:10") },
       { name: "check-unmapped-irail", args: check("--date", "2026-12-03", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06") },
@@ -426,11 +434,14 @@ const groups: Group[] = [
             ...monthlyRows("01DEC2026", "9002", "L 23", "SNCB/NMBS", validityLeg(["10:30:00", "10:30:00"], ["10:45:00", "10:45:00"])),
             ...monthlyRows("02DEC2026", "9001", "IC 30", "SNCB/NMBS", validityLeg(["10:00:00", "10:50:00"], ["10:15:00", "11:20:00"])),
             ...monthlyRows("02DEC2026", "9600", "ICE", "SNCB/NMBS", validityLeg(["10:05:00", "10:05:00"], ["10:25:00", "10:25:00"])),
+            ...monthlyRows("03DEC2026", "9001", "IC 30", "SNCB/NMBS", validityLeg(["10:00:00", "10:50:00"], ["10:15:00", "11:20:00"])),
+            ...monthlyRows("03DEC2026", "9601", "ICE\u00a010", "SNCB/NMBS", validityLeg(["10:05:00", "10:05:00"], ["10:25:00", "10:25:00"])),
           ]),
         },
       }),
       { name: "store", dump: true },
       { name: "check-domestic-only", irail: false, args: check("--date", "2026-12-01", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00") },
+      { name: "check-no-ice-unicode-space", irail: false, args: check("--date", "2026-12-03", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00") },
       { name: "check-no-ice", irail: false, args: check("--date", "2026-12-02", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00") },
     ],
   },

@@ -506,6 +506,119 @@
     ]
    },
    {
+    "name": "price-negative-zero",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--price=-0",
+     "--min-transfer=-0"
+    ]
+   },
+   {
+    "name": "price-overflow",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--delay",
+     "S32 2567=25",
+     "--delay",
+     "IC 4239=0",
+     "--ticket",
+     "season",
+     "--price=1e308"
+    ]
+   },
+   {
+    "name": "price-half-cent",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--delay",
+     "S32 2567=25",
+     "--delay",
+     "IC 4239=0",
+     "--price=0.004999999999999999"
+    ]
+   },
+   {
+    "name": "price-huge-hex",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--price=0x10000000000000000"
+    ]
+   },
+   {
+    "name": "actuals-infinite",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--actuals",
+     "-"
+    ],
+    "stdin": "{\"trains\":{\"IC 4238\":{\"arrivalDelay\":1e400}}}"
+   },
+   {
+    "name": "actuals-line-separator",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--actuals",
+     "-"
+    ],
+    "stdin": "{\"source\":\"cert line para\",\"trains\":{\"IC 4238\":{\"arrivalDelay\":5}}}"
+   },
+   {
+    "name": "claim-negative-zero",
+    "args": [
+     "claim",
+     "--force"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": 25,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"manual\",\n        \"label\": \"--delay/--observed-arrival flags\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 16:36\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 17:06\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"manual\",\n        \"result\": \"applied to S32 2567\"\n      }\n    ]\n  },\n  \"actualArrival\": \"2026-12-04T19:38:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": -0,\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 4238\",\n      \"plannedDeparture\": \"2026-12-04T17:52:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-04T18:07:00+01:00\",\n      \"reason\": \"missed\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"IC 4239\",\n        \"vehicleId\": \"BE.NMBS.IC4239\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T18:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T19:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-04T19:38:00+01:00\",\n    \"assumedOnTime\": [\n      \"IC 4239\"\n    ]\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"S32 2567\",\n    \"IC 4239\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": true,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": {\n    \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n    \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n  },\n  \"notes\": []\n}\n"
+   },
+   {
     "name": "check-canceled-manual",
     "args": [
      "check",
@@ -2161,7 +2274,7 @@
      }
     },
     "files": {
-     "dec.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n01DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:50:00,,,10:00:00,01DEC2026,,3000,IC 30: X -> Y,\n01DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,732,LIER,,01DEC2026,11:20:00,,,01DEC2026,10:15:00,,,3900,,IC 30: X -> Y,\n01DEC2026,1,9435,EURST,THI-FACT,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:05:00,,,10:05:00,01DEC2026,,0,EURST: X -> Y,\n01DEC2026,1,9435,EURST,THI-FACT,=,=,732,LIER,,01DEC2026,10:20:00,,,01DEC2026,10:20:00,,,0,,EURST: X -> Y,\n01DEC2026,1,9500,TGV,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:06:00,,,10:06:00,01DEC2026,,0,TGV: X -> Y,\n01DEC2026,1,9500,TGV,SNCB/NMBS,=,=,732,LIER,,01DEC2026,10:21:00,,,01DEC2026,10:21:00,,,0,,TGV: X -> Y,\n01DEC2026,1,9002,L 23,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:30:00,,,10:30:00,01DEC2026,,0,L 23: X -> Y,\n01DEC2026,1,9002,L 23,SNCB/NMBS,=,=,732,LIER,,01DEC2026,10:45:00,,,01DEC2026,10:45:00,,,0,,L 23: X -> Y,\n02DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,02DEC2026,10:50:00,,,10:00:00,02DEC2026,,3000,IC 30: X -> Y,\n02DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,732,LIER,,02DEC2026,11:20:00,,,02DEC2026,10:15:00,,,3900,,IC 30: X -> Y,\n02DEC2026,1,9600,ICE,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,02DEC2026,10:05:00,,,10:05:00,02DEC2026,,0,ICE: X -> Y,\n02DEC2026,1,9600,ICE,SNCB/NMBS,=,=,732,LIER,,02DEC2026,10:25:00,,,02DEC2026,10:25:00,,,0,,ICE: X -> Y,\n"
+     "dec.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n01DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:50:00,,,10:00:00,01DEC2026,,3000,IC 30: X -> Y,\n01DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,732,LIER,,01DEC2026,11:20:00,,,01DEC2026,10:15:00,,,3900,,IC 30: X -> Y,\n01DEC2026,1,9435,EURST,THI-FACT,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:05:00,,,10:05:00,01DEC2026,,0,EURST: X -> Y,\n01DEC2026,1,9435,EURST,THI-FACT,=,=,732,LIER,,01DEC2026,10:20:00,,,01DEC2026,10:20:00,,,0,,EURST: X -> Y,\n01DEC2026,1,9500,TGV,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:06:00,,,10:06:00,01DEC2026,,0,TGV: X -> Y,\n01DEC2026,1,9500,TGV,SNCB/NMBS,=,=,732,LIER,,01DEC2026,10:21:00,,,01DEC2026,10:21:00,,,0,,TGV: X -> Y,\n01DEC2026,1,9002,L 23,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:30:00,,,10:30:00,01DEC2026,,0,L 23: X -> Y,\n01DEC2026,1,9002,L 23,SNCB/NMBS,=,=,732,LIER,,01DEC2026,10:45:00,,,01DEC2026,10:45:00,,,0,,L 23: X -> Y,\n02DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,02DEC2026,10:50:00,,,10:00:00,02DEC2026,,3000,IC 30: X -> Y,\n02DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,732,LIER,,02DEC2026,11:20:00,,,02DEC2026,10:15:00,,,3900,,IC 30: X -> Y,\n02DEC2026,1,9600,ICE,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,02DEC2026,10:05:00,,,10:05:00,02DEC2026,,0,ICE: X -> Y,\n02DEC2026,1,9600,ICE,SNCB/NMBS,=,=,732,LIER,,02DEC2026,10:25:00,,,02DEC2026,10:25:00,,,0,,ICE: X -> Y,\n03DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,03DEC2026,10:50:00,,,10:00:00,03DEC2026,,3000,IC 30: X -> Y,\n03DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,732,LIER,,03DEC2026,11:20:00,,,03DEC2026,10:15:00,,,3900,,IC 30: X -> Y,\n03DEC2026,1,9601,ICE 10,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,03DEC2026,10:05:00,,,10:05:00,03DEC2026,,0,ICE 10: X -> Y,\n03DEC2026,1,9601,ICE 10,SNCB/NMBS,=,=,732,LIER,,03DEC2026,10:25:00,,,03DEC2026,10:25:00,,,0,,ICE 10: X -> Y,\n"
     }
    },
    {
@@ -2175,6 +2288,21 @@
      "check",
      "--date",
      "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "10:00"
+    ]
+   },
+   {
+    "name": "check-no-ice-unicode-space",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-03",
      "--from",
      "Antwerpen-Berchem",
      "--to",
