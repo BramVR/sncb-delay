@@ -2,7 +2,7 @@
 // itinerary when iRail cannot, and find alternatives from the trains that actually ran.
 import type { Journey, Leg, StationRef, Stop } from "./evaluate.ts";
 import { type DayData, domesticTicketValid, LICENSE, type Stations, type StopRecord, trainLabel, trainNumber } from "./infrabel.ts";
-import { toIso } from "./time.ts";
+import { localDate, localTime, toIso } from "./time.ts";
 
 type Mode = "planned" | "actual";
 type Departure = { time: number; run: number; stop: number };
@@ -133,11 +133,12 @@ export function day(data: DayData, places: Stations) {
     ref,
 
     // Planned itinerary from Infrabel planned times: earliest planned arrival whose first train leaves
-    // `from` exactly at depMs.
-    planned(from: number, to: number, depMs: number, minTransfer: number): Journey | null {
-      const dep = depMs / 1000;
-      const starts = (departures("planned").get(from) ?? []).filter((d) => d.time === dep);
-      const label = search(starts, to, "planned", minTransfer, dep + HORIZON_S);
+    // `from` in the Brussels wall-clock minute `dep` (HH:MM) on `date`. Infrabel planned times carry
+    // seconds (20:22:54), and on the autumn change a wall minute occurs twice: both instances count.
+    planned(from: number, to: number, date: string, dep: string, minTransfer: number): Journey | null {
+      const starts = (departures("planned").get(from) ?? []).filter((d) => localTime(d.time * 1000) === dep && localDate(d.time * 1000) === date);
+      if (starts.length === 0) return null;
+      const label = search(starts, to, "planned", minTransfer, Math.max(...starts.map((d) => d.time)) + HORIZON_S);
       return label && { legs: label.rides.map((r) => leg(r, "planned")) };
     },
 

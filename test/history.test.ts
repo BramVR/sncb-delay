@@ -330,6 +330,40 @@ describe("an itinerary derived from Infrabel data", () => {
   });
 });
 
+describe("a planned itinerary derived from Infrabel times by wall-clock minute", () => {
+  // Synthetic. 2026-10-20: L 9301 leaves Antwerpen-Berchem at 20:22:54 (Infrabel planned times carry
+  // seconds). 2026-10-25, the autumn change: S 9401 leaves Antwerpen-Berchem at 02:03 in the first
+  // instance of the repeated hour and reaches Lier 02:15+02:00; S 9403 comes from Puurs 02:50, so its
+  // 02:03 at Antwerpen-Berchem is the second instance, reaching Lier 02:12+01:00, 57 minutes later.
+  const store = tempStore();
+  const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
+  const at = (ptcar: number, name: string, arr: string | null, dep: string | null) => ({ ptcar, name, planned: [arr, dep] as [string | null, string | null], real: [arr, dep] as [string | null, string | null] });
+  const rows = [
+    ...monthlyRows("20OCT2026", "9301", "L 23", "SNCB/NMBS", [at(139, "ANTWERPEN-BERCHEM", null, "20:22:54"), at(732, "LIER", "20:40:10", null)]),
+    ...monthlyRows("25OCT2026", "9401", "S 1", "SNCB/NMBS", [at(139, "ANTWERPEN-BERCHEM", null, "02:03:00"), at(732, "LIER", "02:15:00", null)]),
+    ...monthlyRows("25OCT2026", "9403", "S 1", "SNCB/NMBS", [at(977, "PUURS", null, "02:50:00"), at(139, "ANTWERPEN-BERCHEM", "02:03:00", "02:03:00"), at(732, "LIER", "02:12:00", null)]),
+  ];
+  const file = join(store, "oct.csv");
+  writeFileSync(file, `${[header, ...rows].join("\n")}\n`);
+  const route = (date: string, dep: string) => ["--date", date, "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", dep, "--store", store];
+
+  before(async () => {
+    await runIngest(["--month", "2026-10", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
+  });
+
+  it("finds a departure whose planned time has seconds (2026-10-20 20:22:54 for --dep 20:22)", async () => {
+    const out = await check(route("2026-10-20", "20:22"), cached({ irail: false }));
+    assert.equal(out.planned.basis, "infrabel-planned");
+    assert.deepEqual(legSummary(out.planned.legs), ["L 9301 Antwerpen-Berchem 20:22+0:00 -> Lier 20:40+0:00"]);
+    assert.equal(out.planned.departure, "2026-10-20T20:22:54+02:00");
+  });
+
+  it("counts both instances of a repeated wall minute and keeps the earliest planned arrival (2026-10-25 02:03)", async () => {
+    const out = await check(route("2026-10-25", "02:03"), cached({ irail: false }));
+    assert.deepEqual(out.planned.legs.map((l: any) => [l.train, l.from.planned, l.to.planned]), [["S 9401", "2026-10-25T02:03:00+02:00", "2026-10-25T02:15:00+02:00"]]);
+  });
+});
+
 describe("ticket validity on cached alternatives", () => {
   // Synthetic 2026-12-01 at Antwerpen-Berchem (139) -> Lier (732): the traveller's IC runs 65 min late;
   // a Eurostar would get them there at 10:20, the next domestic train at 10:45.

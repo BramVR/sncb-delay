@@ -171,7 +171,9 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     }
     observedArrival = toIso(ms);
   }
-  const matches = (c: Connections) => c.journeys.find((j) => fromIso(j.legs[0]!.from.planned) === depMs) ?? null;
+  // By wall-clock minute, like the Infrabel plan: on the autumn change --dep names two instants.
+  const leaves = (iso: string) => localTime(fromIso(iso)) === q.dep && localDate(fromIso(iso)) === q.date;
+  const matches = (c: Connections) => c.journeys.find((j) => leaves(j.legs[0]!.from.planned)) ?? null;
 
   const matched = new Map<string, string>();
   const notes: string[] = [];
@@ -204,7 +206,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     } else {
       const from = day.places.resolve(q.from, "--from");
       const to = day.places.resolve(q.to, "--to");
-      journey = day.planned(from.ptcar, to.ptcar, depMs, q.minTransfer);
+      journey = day.planned(from.ptcar, to.ptcar, q.date, q.dep, q.minTransfer);
       if (!journey && irailFailure) throw itineraryUnknown(q, irailFailure, day.nearest(from.ptcar, to.ptcar, depMs, q.minTransfer));
       if (!journey) throw noMatch(q, found?.journeys.length ? found.journeys : day.nearest(from.ptcar, to.ptcar, depMs, q.minTransfer));
       basis = "infrabel-planned";
