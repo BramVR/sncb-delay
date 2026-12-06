@@ -214,7 +214,7 @@ Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 
 
 ### Store
 
-Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check` and `scan`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. A day file from an older version is refused with the `ingest` command that rewrites it.
+Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check`, `scan` and `profile`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. Saved [commute profiles](#commute-profiles) live in `profiles/NAME.json`. A day file from an older version is refused with the `ingest` command that rewrites it.
 
 ### When data exists
 
@@ -255,6 +255,25 @@ Real results for the sample route in both directions, weekdays 2026-09-04 to 202
 
 - Puurs to Turnhout at 17:06: 3 dates of 60 or more minutes (2026-10-07, 10-30, 11-23: S32 2567 did not call at Puurs, so S32 2367 at 17:36 and IC 4239), 1 at 59 min 48 s (2026-10-06, not a claim), 58 under 30.
 - Turnhout to Puurs at 07:21: 3 dates of 60 or more minutes (2026-09-15, 10-19, 10-29), 2 at 30 to 59 minutes (2026-09-08 at 59 min 57 s), 55 under 30, 2 without a 07:21 train (2026-10-12 reduced service, 11-11 public holiday).
+
+### Commute profiles
+
+Save a route once and check every leg of it without retyping:
+
+```sh
+sncb-delay profile add --name work --ticket season --weekdays mon,tue,wed,thu,fri \
+  --leg out  --from STATION_A --to STATION_B --dep 08:00 \
+  --leg home --from STATION_B --to STATION_A --dep 17:30
+sncb-delay check --profile work --date today
+sncb-delay scan  --profile work --since 2026-10-01 --until 2026-10-31
+sncb-delay profile list | show [--name NAME] | remove --name NAME
+```
+
+- A profile is a local file, `profiles/NAME.json` in the [store](#store) (schema `sncb-delay/profile@1`): a name, `ticket`, optional `price` and `weekdays`, and one or more legs (`id`, `from`, `to`, `dep`). Names and leg ids are lowercase letters, digits, `-` and `_`. There is no built-in route: without a saved profile, `--profile` exits 1 with `profile_not_found` and a `nextStep` giving the `profile add` command.
+- `profile add` with an existing name replaces that profile (`replaced: true`). `profile show` without `--name` shows the only profile, and asks for `--name` when there are several.
+- `check --profile NAME` runs one `check` per leg, in profile order, on `--date` (default today in Europe/Brussels; `today` is accepted) and prints `sncb-delay/check-set@1`: `profile`, `date` and `legs[]`, each `{ "leg", "check" }` with the same `check@1` a direct `check` with that leg's flags prints, or `{ "leg", "error" }`. It takes `--min-transfer`, `--offline` and `--store`; route, ticket and price come from the profile, and per-trip observations (`--delay`, `--observed-arrival`, `--actuals`) need a direct `check`.
+- `scan --profile NAME` runs one `scan` per leg and prints `sncb-delay/scan-set@1` (`profile`, `since`, `until`, `legs[]` of `{ "leg", "scan" }` or `{ "leg", "error" }`). `--weekdays` overrides the profile's, which default to all seven days.
+- Exit code of a set: 1 if any leg failed with exit 1, else 2 if any leg has no matching or an ambiguous departure, else 0. The other legs are always in the document.
 
 ### Data sources
 
