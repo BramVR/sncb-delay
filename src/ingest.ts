@@ -23,7 +23,7 @@ import {
   type TrainRun,
 } from "./infrabel.ts";
 import { type FetchLike, USER_AGENT } from "./irail.ts";
-import { readDay, readPoints, writeDay, writePoints } from "./store.ts";
+import { readDay, readPoints, storedDataset, writeDay, writePoints } from "./store.ts";
 import { addDays, localDate, repeatedHour } from "./time.ts";
 
 export type IngestDeps = { fetch: FetchLike; now: () => number };
@@ -155,13 +155,13 @@ export async function ingest(source: IngestSource, dir: string, deps: IngestDeps
   async function flush(): Promise<void> {
     if (date === null) return;
     const trains = new Map<string, TrainRun>();
-    const existing = written.has(date) || source.kind === "yesterday" ? await readDay(dir, date) : null;
-    if (written.has(date)) merge(trains, existing!.trains);
+    if (written.has(date)) merge(trains, (await readDay(dir, date))!.trains);
     merge(trains, [...buffer.values()]);
     const list = normalize(trains.values());
     const summary: DaySummary = { date, trains: list.length, stops: list.reduce((n, t) => n + t.stops.length, 0), written: false };
-    if (source.kind === "yesterday" && existing && isMonthlyDataset(existing.dataset)) {
-      summary.skipped = `monthly data (${existing.dataset}) already stored; D-1 never overwrites it`;
+    const stored = source.kind === "yesterday" && !written.has(date) ? await storedDataset(dir, date) : null;
+    if (stored !== null && isMonthlyDataset(stored)) {
+      summary.skipped = `monthly data (${stored}) already stored; D-1 never overwrites it`;
     } else {
       const day: DayData = { date, dataset, url, license: LICENSE, ingestedAt, trains: list };
       await writeDay(dir, day);

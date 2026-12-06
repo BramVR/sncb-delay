@@ -70,19 +70,18 @@ const isStopTuple = (s: any): s is StopTuple => Array.isArray(s) && s.length ===
 const isTrainTuple = (t: any): t is TrainTuple =>
   Array.isArray(t) && typeof t[0] === "string" && typeof t[1] === "string" && typeof t[2] === "string" && Array.isArray(t[3]) && t[3].every(isStopTuple);
 
-export async function readDay(dir: string, date: string): Promise<DayData | null> {
-  const path = dayPath(dir, date);
-  const gz = await readOptional(path);
-  if (!gz) return null;
+type Decoded = { day: DayData } | { problem: string; dataset: string | null };
+
+function decode(gz: Buffer, date: string): Decoded {
   let doc: any;
   try {
     doc = JSON.parse(gunzipSync(gz).toString("utf8"));
   } catch (err) {
-    throw new CliError("store_error", `${path} is unreadable (${(err as Error).message}); rerun ingest for that month`);
+    return { problem: `is unreadable (${(err as Error).message})`, dataset: null };
   }
-  const rerun = `rerun \`sncb-delay ingest ${typeof doc?.dataset === "string" && isMonthlyDataset(doc.dataset) ? `--month ${date.slice(0, 7)}` : "--yesterday"}\``;
+  const dataset = typeof doc?.dataset === "string" ? doc.dataset : null;
   if (typeof doc?.schema === "string" && doc.schema !== DAY_SCHEMA && doc.schema.startsWith("sncb-delay/day@")) {
-    throw new CliError("store_error", `${path} was written by an older sncb-delay (${doc.schema}, need ${DAY_SCHEMA}); ${rerun}`);
+    return { problem: `was written by an older sncb-delay (${doc.schema}, need ${DAY_SCHEMA})`, dataset };
   }
   const valid =
     doc?.schema === DAY_SCHEMA &&
@@ -92,7 +91,7 @@ export async function readDay(dir: string, date: string): Promise<DayData | null
     typeof doc.ingestedAt === "string" &&
     Array.isArray(doc.trains) &&
     doc.trains.every(isTrainTuple);
-  if (!valid) throw new CliError("store_error", `${path} is not a valid ${DAY_SCHEMA} file; ${rerun}`);
+  if (!valid) return { problem: `is not a valid ${DAY_SCHEMA} file`, dataset };
   const trains = (doc.trains as TrainTuple[]).map(
     ([number, relation, operator, stops]): TrainRun => ({
       number,
@@ -101,7 +100,28 @@ export async function readDay(dir: string, date: string): Promise<DayData | null
       stops: stops.map(([ptcar, plannedArr, plannedDep, actualArr, actualDep]): StopRecord => ({ ptcar, plannedArr, plannedDep, actualArr, actualDep })),
     }),
   );
-  return { date, dataset: doc.dataset, url: doc.url, license: LICENSE, ingestedAt: doc.ingestedAt, trains };
+  return { day: { date, dataset: doc.dataset, url: doc.url, license: LICENSE, ingestedAt: doc.ingestedAt, trains } };
+}
+
+export async function readDay(dir: string, date: string): Promise<DayData | null> {
+  const path = dayPath(dir, date);
+  const gz = await readOptional(path);
+  if (!gz) return null;
+  const decoded = decode(gz, date);
+  if ("day" in decoded) return decoded.day;
+  // Any ingest replaces such a file (see storedDataset); D-1 only holds yesterday.
+  const month = `rerun \`sncb-delay ingest --month ${date.slice(0, 7)}\``;
+  const rerun = decoded.dataset !== null && isMonthlyDataset(decoded.dataset) ? month : `${month} once Infrabel publishes it, or \`sncb-delay ingest --yesterday\` if ${date} is yesterday`;
+  throw new CliError("store_error", `${path} ${decoded.problem}; ${rerun}`);
+}
+
+// The dataset of a usable stored day, or null. An unreadable or older-format file holds no usable
+// data, monthly or not, so any ingest may replace it.
+export async function storedDataset(dir: string, date: string): Promise<string | null> {
+  const gz = await readOptional(dayPath(dir, date));
+  if (!gz) return null;
+  const decoded = decode(gz, date);
+  return "day" in decoded ? decoded.day.dataset : null;
 }
 
 const pointsPath = (dir: string) => join(dir, "points.json");

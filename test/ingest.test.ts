@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { gzipSync } from "node:zlib";
 import { runIngest } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
 import { D1_URL, monthlyUrl, POINTS_URL } from "../src/infrabel.ts";
@@ -126,6 +127,35 @@ describe("ingest", () => {
     assert.equal(again.days[0].written, false);
     assert.match(again.days[0].skipped, /monthly data/);
     assert.deepEqual(await readDay(store, "2026-12-05"), monthly);
+  });
+
+  it("replaces an unreadable or older-format day file on any ingest, so its recovery hint never loops", async () => {
+    const d = ingestDeps({ [D1_URL]: { status: 200, body: d1 } });
+    const old = (dataset: string) => gzipSync(JSON.stringify({ schema: "sncb-delay/day@1", date: "2026-12-05", dataset, url: "u", license: "CC0 1.0", ingestedAt: "t", trains: [] }));
+    for (const [what, bytes] of [
+      ["day@1 D-1", old("ruwe-gegevens-van-stiptheid-d-1")],
+      ["day@1 monthly", old("Data_raw_punctuality_202612.csv")],
+      ["not gzip", Buffer.from("garbage")],
+    ] as const) {
+      const store = tempStore();
+      mkdirSync(join(store, "days"));
+      writeFileSync(join(store, "days", "2026-12-05.json.gz"), bytes);
+      await assert.rejects(readDay(store, "2026-12-05"), (err) => err instanceof CliError && err.code === "store_error");
+      const daily = await ingest(["--yesterday", "--store", store], d);
+      assert.deepEqual(daily.days.map((x: any) => [x.date, x.written]), [["2026-12-05", true]], what);
+      assert.equal((await readDay(store, "2026-12-05"))!.dataset, "ruwe-gegevens-van-stiptheid-d-1");
+    }
+
+    const store = tempStore();
+    mkdirSync(join(store, "days"));
+    writeFileSync(join(store, "days", "2026-12-05.json.gz"), old("ruwe-gegevens-van-stiptheid-d-1"));
+    await assert.rejects(readDay(store, "2026-12-05"), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.match(err.message, /rerun `sncb-delay ingest --month 2026-12` once Infrabel publishes it, or `sncb-delay ingest --yesterday` if 2026-12-05 is yesterday$/);
+      return true;
+    });
+    await ingest(["--month", "2026-12", "--file", csvFile(store, train4238("05DEC2026")), "--store", store], d);
+    assert.equal((await readDay(store, "2026-12-05"))!.dataset, "Data_raw_punctuality_202612.csv");
   });
 
   // Shaped on S1 1974, 2026-10-25 (real file): it runs through the repeated 02:00-02:59 and reaches
