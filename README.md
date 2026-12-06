@@ -44,14 +44,16 @@ Website: `site/` is published to GitHub Pages. Its examples, rule numbers, insta
 
 ## Output and exit codes
 
-`check`, `claim`, `ingest` and `scan` print one JSON object on stdout, indented with 2 spaces. Each result names its schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` or `sncb-delay/ingest@1`. Two outputs are text: `claim --format text`, and the usage that `sncb-delay --help` prints.
+`check`, `claim`, `ingest`, `scan` and `profile` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, and `sncb-delay/profile@1` for `profile show`. `profile list`, `add` and `remove` print a small object without a schema. Two outputs are text: `claim --format text`, and the usage that `sncb-delay --help` prints.
 
 An error prints `{"error": {"code", "message"}}` on stdout, sometimes with more fields such as `nearest`, `departures`, `candidates` or `nextSteps`. Only an unexpected internal failure writes to stderr.
 
 - `0`: success. A check whose actual arrival is unknown also exits 0, with `actualArrival: null`.
-- `1`: a usage or input error (`usage`, `input_error`, `invalid_actuals`, `invalid_check`), an iRail, download or store error (`irail_error`, `download_error`, `store_error`, `invalid_data`), a station or itinerary error (`unknown_station`, `ambiguous_station`, `itinerary_unknown`), or a month that Infrabel has not published yet (`not_published`). `sncb-delay` with no arguments prints the usage and exits 1.
+- `1`: a usage or input error (`usage`, `input_error`, `invalid_actuals`, `invalid_check`), an iRail, download or store error (`irail_error`, `download_error`, `store_error`, `invalid_data`), a station or itinerary error (`unknown_station`, `ambiguous_station`, `itinerary_unknown`), a profile error (`profile_not_found`, `invalid_profile`), or a month that Infrabel has not published yet (`not_published`). `sncb-delay` with no arguments prints the usage and exits 1.
 - `2`: no departure at `--dep` (`no_matching_departure`), or departures at both instants of the hour repeated by the autumn clock change (`ambiguous_departure`).
 - `3`: `claim` refused (`claim_not_eligible`).
+
+A `--profile` run exits with the worst leg: 2 if any leg has no matching or an ambiguous departure, else 1 if any leg failed, else 0. See [Commute profiles](#commute-profiles).
 
 ## `check`
 
