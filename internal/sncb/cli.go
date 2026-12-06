@@ -429,7 +429,11 @@ func parseCheck(text string) (claimable, error) {
 	} else if !hasActual || actual != nil {
 		return claimable{}, invalid
 	}
-	if _, isNumber := delay.(float64); !hasDelay || (delay != nil && !isNumber) {
+	_, isNumber := delay.(float64)
+	if _, inf := delay.(nonFinite); inf {
+		isNumber = true
+	}
+	if !hasDelay || (delay != nil && !isNumber) {
 		return claimable{}, invalid
 	}
 	c.delayMinutes = delay
@@ -551,6 +555,11 @@ func jsValueString(v any) string {
 		return t
 	case float64:
 		return numString(t)
+	case nonFinite:
+		if t < 0 {
+			return "-Infinity"
+		}
+		return "Infinity"
 	case bool:
 		if t {
 			return "true"

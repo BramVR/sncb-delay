@@ -174,7 +174,7 @@ func parseNumber(s string) float64 {
 	if len(s) > 2 && s[0] == '0' {
 		base := map[byte]int{'x': 16, 'X': 16, 'o': 8, 'O': 8, 'b': 2, 'B': 2}[s[1]]
 		if base != 0 {
-			if strings.Contains(s[2:], "_") {
+			if strings.ContainsAny(s[2:], "_+-") {
 				return math.NaN()
 			}
 			n, ok := new(big.Int).SetString(s[2:], base)
@@ -196,6 +196,11 @@ func parseNumber(s string) float64 {
 }
 
 func isInteger(f float64) bool { return !math.IsInf(f, 0) && !math.IsNaN(f) && f == math.Trunc(f) }
+
+// nonFinite is a parsed number JSON.parse reads as ±Infinity: still a number, written back as null.
+type nonFinite float64
+
+func (nonFinite) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
 
 // jsObject is an object from JSON.parse with JavaScript's key order: array-index keys ascending, then
 // the other keys in first-seen order; a repeated key keeps its place and takes the last value.
@@ -296,6 +301,9 @@ func decodeValue(dec *json.Decoder) (any, error) {
 		f, err := strconv.ParseFloat(string(t), 64)
 		if err != nil && !errors.Is(err, strconv.ErrRange) {
 			return nil, err
+		}
+		if math.IsInf(f, 0) {
+			return nonFinite(f), nil
 		}
 		return f + 0, nil
 	default:
