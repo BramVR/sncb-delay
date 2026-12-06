@@ -56,6 +56,7 @@ describe("ingest", () => {
       ["2026-10-07", true],
       ["2026-10-10", true],
       ["2026-10-15", true],
+      ["2026-10-25", true],
     ]);
     assert.match(first.attribution.license, /^CC0 1\.0/);
 
