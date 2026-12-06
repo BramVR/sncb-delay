@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_check",
+    "message": "check input is not a valid \"sncb-delay/check@1\" document"
+  }
+}

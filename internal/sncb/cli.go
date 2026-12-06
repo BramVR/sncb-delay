@@ -402,7 +402,8 @@ func (s savedCheck) certaintyOf() (any, bool, []string) {
 var esDateTime = regexp.MustCompile(`^(\d{4}|[+-]\d{6})(?:-(\d{2})(?:-(\d{2}))?)?(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$`)
 
 // parseInstant is Date.parse for the ECMAScript date time string format (YYYY[-MM[-DD]][THH:mm[:ss[.sss]]][Z|±HH:mm]):
-// a date alone is UTC, a date-time without offset local time. V8's legacy formats are not accepted.
+// a date alone is UTC, a date-time without offset local time. Not reproduced: V8's legacy formats, its
+// reading of long zero-led fractions, and its DST choice for local times in a gap or repeated hour.
 func parseInstant(s string) (int64, bool) {
 	m := esDateTime.FindStringSubmatch(s)
 	if m == nil || m[1] == "-000000" {
@@ -421,7 +422,8 @@ func parseInstant(s string) (int64, bool) {
 	if m[7] != "" {
 		ms = num((m[7] + "00")[:3], 0)
 	}
-	if month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 24 || minute > 59 || second > 59 || (hour == 24 && (minute > 0 || second > 0 || ms > 0)) {
+	// Like V8, any day 1-31 is accepted and normalized (2026-02-30 is 2 March), and hour 24 needs an all-zero rest.
+	if month < 1 || month > 12 || day < 1 || day > 31 || hour > 24 || minute > 59 || second > 59 || (hour == 24 && (minute > 0 || second > 0 || strings.Trim(m[7], "0") != "")) {
 		return 0, false
 	}
 	loc := time.UTC
@@ -439,11 +441,9 @@ func parseInstant(s string) (int64, bool) {
 	case zone == "" && m[4] != "":
 		loc = time.Local
 	}
-	return time.Date(year, time.Month(month), day, hour, minute, second, ms*1e6, loc).UnixMilli(), true
-}
-
-func daysIn(year, month int) int {
-	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	t := time.Date(year, time.Month(month), day, hour, minute, second, ms*1e6, loc).UnixMilli()
+	// TimeClip: Date.parse is NaN beyond ±8.64e15 ms.
+	return t, t >= -8_640_000_000_000_000 && t <= 8_640_000_000_000_000
 }
 
 // parseCheck validates exactly the fields claim reads; the document comes from a file or stdin.
