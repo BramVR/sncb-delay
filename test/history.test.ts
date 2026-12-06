@@ -396,6 +396,36 @@ describe("several trains in one wall-clock minute at one UTC offset", () => {
   });
 });
 
+describe("official times in the repeated autumn hour (real S1 1974, 2026-10-25)", () => {
+  // S1 1974 runs into the night of the change. Its 02:xx actuals cannot be placed: route order puts
+  // Hove 02:55:43 in the first instance and Antwerpen-Centraal 02:09:26 in the second (a 67:26 delay),
+  // while Infrabel's own DELAY_ARR there says 446 s. Neither is proof.
+  const end = (station: string, iso: string) => ({
+    station,
+    stationinfo: { id: `test:${station}`, name: station },
+    time: String(Date.parse(iso) / 1000),
+    delay: "0",
+    canceled: "0",
+    vehicle: "BE.NMBS.S11974",
+    vehicleinfo: { shortname: "S1 1974" },
+  });
+  const timetable = { connection: [{ departure: end("Hove", "2026-10-25T01:47:00+02:00"), arrival: end("Antwerpen-Centraal", "2026-10-25T02:02:00+02:00") }] };
+  const url = connectionsUrl("Hove", "Antwerpen-Centraal", Date.parse("2026-10-25T01:47:00+02:00"));
+  const replay = () => ({ ...cached(), fetch: fixtureFetch({ [url]: { status: 200, body: JSON.stringify(timetable) } }, { irail: false }) });
+  const route = ["--from", "Hove", "--to", "Antwerpen-Centraal", "--dep", "01:47"];
+
+  it("is never a definite delay: check, scan and claim", async () => {
+    const out = await check(["--date", "2026-10-25", ...route], replay());
+    assert.equal(out.planned.basis, "irail-timetable");
+    assert.deepEqual([out.actualArrival, out.delayMinutes], [null, null]);
+    assert.ok(out.notes.includes("Actual arrival delay unknown for: S1 1974."));
+    await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(out) }), (err) => err instanceof CliError && err.code === "claim_not_eligible");
+
+    const scanned = (await runScan([...route, "--since", "2026-10-25", "--until", "2026-10-25"], replay())).output as any;
+    assert.deepEqual([scanned.days[0].status, scanned.claims], ["unknown", []]);
+  });
+});
+
 describe("an iRail departure in the repeated autumn hour", () => {
   // Synthetic iRail responses for 2026-10-25 Brussel-Noord -> Brussel-Centraal 02:03 (no Infrabel day
   // cached): S1 1996 leaves 02:03+02:00, S1 1998 leaves 02:03+01:00, an hour later.

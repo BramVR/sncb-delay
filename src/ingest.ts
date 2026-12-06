@@ -90,11 +90,10 @@ async function open(source: IngestSource, url: string, deps: IngestDeps): Promis
 
 const stopTime = (s: TrainRun["stops"][number]) => s.plannedArr ?? s.plannedDep ?? s.actualArr ?? s.actualDep ?? 0;
 
-// Autumn change: 02:00-02:59 happens twice and parses to the first instance. A run's times, in
-// route order, never go back: move a suffix of its repeated-hour times to the second instance,
+// Autumn change: 02:00-02:59 happens twice and parses to the first instance. A run's planned times,
+// in route order, never go back: move a suffix of its repeated-hour times to the second instance,
 // choosing among the orders that never go back the one with the shortest span, ties to the first
-// hour. Infrabel's DELAY columns cannot settle it: on 2026-10-25 they count every real 02:xx as the
-// second instance, which puts S1 1974 at Mortsel 53 minutes before it left Hove.
+// hour.
 function resolveRepeatedHour(times: (number | null)[]): (number | null)[] {
   const ambiguous = times.flatMap((t, i) => (t !== null && repeatedHour(t) ? [i] : []));
   if (ambiguous.length === 0) return times;
@@ -110,11 +109,15 @@ function resolveRepeatedHour(times: (number | null)[]): (number | null)[] {
   return best?.times ?? times;
 }
 
+// An actual time in the repeated hour cannot be placed: route order and Infrabel's DELAY columns
+// disagree on 2026-10-25 (S1 1974: order says 67:26 late at Antwerpen-Centraal, DELAY_ARR 7:26), and
+// either reading turns into a claim. Stored as missing, which the search never uses and check reports.
+const placeable = (t: number | null) => (t !== null && repeatedHour(t) ? null : t);
+
 function resolveRun(stops: TrainRun["stops"]): TrainRun["stops"] {
   const planned = resolveRepeatedHour(stops.flatMap((s) => [s.plannedArr, s.plannedDep]));
-  const actual = resolveRepeatedHour(stops.flatMap((s) => [s.actualArr, s.actualDep]));
-  const at = (times: (number | null)[], i: number) => times[i] ?? null;
-  return stops.map((s, i) => ({ ...s, plannedArr: at(planned, 2 * i), plannedDep: at(planned, 2 * i + 1), actualArr: at(actual, 2 * i), actualDep: at(actual, 2 * i + 1) }));
+  const at = (i: number) => planned[i] ?? null;
+  return stops.map((s, i) => ({ ...s, plannedArr: at(2 * i), plannedDep: at(2 * i + 1), actualArr: placeable(s.actualArr), actualDep: placeable(s.actualDep) }));
 }
 
 // Same input, same file: trains by number, stops in time order (stable for equal times).

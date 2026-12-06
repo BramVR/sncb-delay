@@ -28,7 +28,8 @@ const official = (s: Stop, delay: number | null, canceled: boolean): Stop => ({ 
 
 // Actual mode boards and alights only on official times, never estimates. A stop with a planned time
 // and no official one is skipped, and the search names it so check can say the result is not definite
-// (Sep-Nov 2026: none in 3.7 million stored stops, besides one run's last stop; see missingDepartures).
+// (Sep-Nov 2026: one run's last stop, see missingDepartures, and the 20 actual times in the repeated
+// autumn hour that ingest drops).
 const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : s.actualDep);
 const arrives = (s: StopRecord, mode: Mode) => (s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : s.actualArr);
 
