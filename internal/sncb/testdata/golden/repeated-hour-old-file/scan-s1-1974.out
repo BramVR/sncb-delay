@@ -26,7 +26,12 @@ exit 0
     "delayed60": 0,
     "ok": 0,
     "unknown": 1,
-    "noDeparture": 0
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 1
+    }
   },
   "claims": [],
   "frequentDelays": {
@@ -55,6 +60,7 @@ exit 0
       "date": "2026-10-25",
       "weekday": "sun",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "Infrabel data for 2026-10-25 does not settle the arrival: Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv). Actual arrival delay unknown for: S1 1974.",
       "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     }

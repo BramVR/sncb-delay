@@ -21,7 +21,12 @@ exit 0
     "delayed60": 0,
     "ok": 0,
     "unknown": 2,
-    "noDeparture": 0
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 2
+    }
   },
   "claims": [],
   "frequentDelays": {
@@ -50,6 +55,7 @@ exit 0
       "date": "2026-12-03",
       "weekday": "thu",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=031226&time=1706&timesel=departure&results=6&format=json&lang=nl",
       "nextStep": "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date."
     },
@@ -57,6 +63,7 @@ exit 0
       "date": "2026-12-04",
       "weekday": "fri",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "no official actuals stored for 2026-12-04; iRail realtime is gone after about 2 days",
       "nextStep": "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date."
     }

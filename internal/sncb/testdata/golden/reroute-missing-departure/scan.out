@@ -26,7 +26,12 @@ exit 0
     "delayed60": 0,
     "ok": 0,
     "unknown": 1,
-    "noDeparture": 0
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 1
+    }
   },
   "claims": [],
   "frequentDelays": {
@@ -55,6 +60,7 @@ exit 0
       "date": "2026-09-16",
       "weekday": "wed",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: S32 2364 at Antwerpen-Zuid (planned departure 15:07:00, no official time)",
       "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     }

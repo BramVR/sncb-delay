@@ -3,12 +3,17 @@ package sncb
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
 )
 
-var fixtureTrip = []string{"--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}
+// The fixtures route: on 2026-12-04 scan gets a check result, on 2026-12-03 an error.
+var (
+	fixtureTrip = []string{"--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}
+	scanTwoDays = append([]string{"scan", "--since", "2026-12-03", "--until", "2026-12-04"}, fixtureTrip...)
+)
 
 func logArgs(sub, date string, extra ...string) []string {
 	return append(append([]string{"log", sub, "--date", date}, fixtureTrip...), extra...)
@@ -126,6 +131,38 @@ func TestLogRouteForms(t *testing.T) {
 	}
 }
 
+func TestScanMarksLoggedDays(t *testing.T) {
+	d := profileDeps(t, nil)
+	// The route key ignores case and spacing, so these name the scanned trip.
+	mustRun(t, []string{"log", "confirm", "--date", "2026-12-04", "--from", " PUURS", "--to", "turnhout", "--dep", "17:06"}, d, 0)
+	mustRun(t, logArgs("skip", "2026-12-03"), d, 0)
+	scan := mustRun(t, scanTwoDays, d, 0)
+	days := scan["days"].([]any)
+	if days[0].(map[string]any)["log"] != "skipped" || days[1].(map[string]any)["log"] != "confirmed" {
+		t.Errorf("days: %v", days)
+	}
+	counts := scan["summary"].(map[string]any)["log"]
+	if !reflect.DeepEqual(counts, map[string]any{"confirmed": 1.0, "skipped": 1.0, "unlogged": 0.0}) {
+		t.Errorf("summary.log: %v", counts)
+	}
+	entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
+	want := map[string]any{"delayMinutes": nil, "certainty": map[string]any{"definite": true}, "reached": false, "scannedAt": "2026-12-06T08:00:00.000Z"}
+	if entries[0]["check"] != nil || !reflect.DeepEqual(entries[1]["check"], any(want)) {
+		t.Errorf("linked checks: %v", entries)
+	}
+}
+
+func TestScanWithoutResultsCreatesNoStore(t *testing.T) {
+	d := profileDeps(t, nil)
+	doc := mustRun(t, append([]string{"scan", "--since", "2026-12-03", "--until", "2026-12-03"}, fixtureTrip...), d, 0)
+	if doc["days"].([]any)[0].(map[string]any)["log"] != "unlogged" {
+		t.Errorf("scan: %v", doc)
+	}
+	if _, err := os.Stat(d.StoreDir); !os.IsNotExist(err) {
+		t.Errorf("scan without a check result created the store: %v", err)
+	}
+}
+
 func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 	d := profileDeps(t, nil)
 	path := filepath.Join(d.StoreDir, "sncb-delay.db")
@@ -135,7 +172,7 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("not a database\n", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"log", "show"}, logArgs("confirm", "2026-12-04")} {
+	for _, args := range [][]string{{"log", "show"}, logArgs("confirm", "2026-12-04"), scanTwoDays} {
 		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), path) || !strings.Contains(errorMessage(doc), "move it aside") {
 			t.Errorf("%v on a foreign file: %v", args, doc)
 		}
