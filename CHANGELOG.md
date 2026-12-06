@@ -23,6 +23,7 @@
 - `check`: several trains leaving in the same `--dep` minute at one UTC offset are no longer `ambiguous_departure` (2026-09-09 Gent-Sint-Pieters 11:41, IC 2810 at 11:41:00 and IC 2309 at 11:41:24, exited 2); only the two offsets of the repeated autumn hour are.
 - `claim`: accepts a `check@1` saved before `planned.basis` and `certainty` existed, read as definite as before.
 - `claim`: a saved `check@1` without `certainty` whose itinerary was derived from Infrabel data (`infrabel-planned`) is not definite and is refused without `--force`; only a timetable itinerary (or no `basis`, as main saved) reads as definite.
+- `claim`: a saved `check@1` whose `actualArrival` or `actuals.evidence` official times fall in the repeated autumn hour, either instance, is not definite ("official times in the repeated autumn hour cannot be placed; rerun check") and is refused without `--force`; a check saved before the store read those times as missing printed a 67-min claim for 2026-10-25 S1 1974 Hove -> Antwerpen-Centraal, where Infrabel's own delay was 446 s.
 - `check`: when an observed arrival is later than the computed one, the note names the computed arrival as the one used.
 - `ingest`: any ingest replaces an unreadable or older-format day file, so `ingest --yesterday` no longer fails on a `day@1` file.
 - CI: type check and tests on Node 22.18 and 24 for pushes to `main` and pull requests.

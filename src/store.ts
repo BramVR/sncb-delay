@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { CliError } from "./errors.ts";
 import { type DayData, isMonthlyDataset, LICENSE, type Point, type StopRecord, type TrainRun } from "./infrabel.ts";
-import { repeatedHour } from "./time.ts";
+import { inRepeatedHour } from "./time.ts";
 
 // day@2 added each train's operator (TRAIN_SERV); day@1 files cannot tell a Eurostar from an IC.
 const DAY_SCHEMA = "sncb-delay/day@2";
@@ -75,7 +75,7 @@ const isTrainTuple = (t: any): t is TrainTuple =>
 // order and Infrabel's DELAY columns disagree on 2026-10-25 (S1 1974: order says 67:26 late at
 // Antwerpen-Centraal, DELAY_ARR 7:26), and either reading turns into a claim. Read as missing, which
 // the search never uses and check reports, so a store ingested before this rule reads the same.
-const placeable = (t: number | null) => (t !== null && (repeatedHour(t) || repeatedHour(t - 3600)) ? null : t);
+const placeable = (t: number | null) => (t !== null && inRepeatedHour(t) ? null : t);
 
 type Decoded = { day: DayData } | { problem: string; dataset: string | null };
 

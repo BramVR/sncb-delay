@@ -67,6 +67,10 @@ export function repeatedHour(epochSeconds: number): boolean {
   return hit;
 }
 
+// Either instance of that repeated hour: a wall time in it names two instants, so an actual time
+// there cannot be placed (see placeable in store.ts and certaintyOfSaved in check.ts).
+export const inRepeatedHour = (epochSeconds: number) => repeatedHour(epochSeconds) || repeatedHour(epochSeconds - 3600);
+
 export function toIso(epochMs: number): string {
   const p = localParts(epochMs);
   const off = offsetMinutes(epochMs);
