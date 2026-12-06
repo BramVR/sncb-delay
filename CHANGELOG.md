@@ -29,3 +29,4 @@
 - CI: type check and tests on Node 22.18 and 24 for pushes to `main` and pull requests.
 - `--store DIR` / `SNCB_DELAY_STORE` choose the local store (default: the platform data directory).
 - `check` output: `attribution` is now a list (iRail CC BY 4.0, Infrabel CC0 1.0).
+- MIT license. README: what the tool does in English, Dutch and French, a disclaimer (not affiliated with SNCB/NMBS, iRail or Infrabel; not legal advice; you file claims yourself) linking the official NMBS compensation page, and `CONTRIBUTING.md`.
