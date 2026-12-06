@@ -2,8 +2,9 @@
 
 ## Unreleased
 
+- `log confirm|skip|show`: a local travel log of the trips the traveller took or skipped, in `sncb-delay.db` (SQLite via `modernc.org/sqlite`, pure Go; owner-only, never ticket photos, MoBIB numbers or credentials). `scan` marks each date `confirmed`, `skipped` or `unlogged` (`days[].log`, `claims[].log`, `summary.log`), and `claim` (new `--store`) refuses a scanned trip that is not confirmed unless `--force`.
 - Docs: README, `SKILL.md` and the site re-checked against the NMBS compensation page (NL and EN, read 2026-12-07): exclusions the tool does not check (another operator, free pass, delay known before purchase, outward and return delayed less than 2 hours apart), `--ticket` per ticket (Flex and Half-Time are `flex`, 60-minute track only; `season` alone gets the 10x30 track), one section for JSON output and exit codes, data sources with iRail rate limit and `User-Agent`, and the `--delay` claim example fixed (it needs `--delay "IC 4239=0"` too, or the check is not definite).
-- Rewritten in Go: one `sncb-delay` binary (`go install github.com/BramVR/sncb-delay@latest`), standard library only. JSON output and exit codes are byte-identical to the TypeScript version on every test scenario and on real Sep-Nov 2026 data; ingest peaks at about 70 MB instead of about 300 MB.
+- Rewritten in Go: one `sncb-delay` binary (`go install github.com/BramVR/sncb-delay@latest`), pure Go with no cgo. JSON output and exit codes are byte-identical to the TypeScript version on every test scenario and on real Sep-Nov 2026 data; ingest peaks at about 70 MB instead of about 300 MB.
 - CI: `go vet` and `go test` (Go 1.24 and stable) for pushes to `main` and pull requests.
 - `check`: find the planned SNCB/NMBS connection via iRail, merge iRail realtime with manual actuals, reroute missed transfers to the fastest catchable alternative, and evaluate compensation tracks per ticket type (JSON output).
 - `claim`: turn a check result into My NMBS compensation form values (JSON or text); refuses below 60 minutes unless `--force`; never submits.

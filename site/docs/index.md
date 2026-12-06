@@ -6,7 +6,7 @@
 
 This is the one place that says how to install and start `sncb-delay`. Everywhere else, commands are written as `sncb-delay ...`.
 
-A single Go binary with no third-party dependencies. Build it with Go 1.24 or newer:
+A single Go binary, pure Go with no cgo. Its one dependency is `modernc.org/sqlite`, for the travel log. Build it with Go 1.24 or newer:
 
 ```sh
 go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
@@ -723,11 +723,12 @@ Excerpt: the summary and days fields
 
 To check or scan a saved commute without retyping the route, use `profile add`, then `check --profile NAME` or `scan --profile NAME`. The [commute profiles section of the README](https://github.com/BramVR/sncb-delay#commute-profiles) documents them.
 
+A late train is not a trip taken. After a scan, record each delayed date in the local travel log with `log confirm` (you took that trip) or `log skip` (you did not). `scan` then marks each date `confirmed`, `skipped` or `unlogged`, and `claim` refuses a scanned trip the log does not confirm. Confirming only records the trip; nothing is filed. The [travel log section of the README](https://github.com/BramVR/sncb-delay#travel-log) documents it.
+
 ## Planned features
 
 None of these exist yet. Each is an open issue on GitHub.
 
-- Planned [#7 A local travel log to confirm which delayed trains were actually taken](https://github.com/BramVR/sncb-delay/issues/7)
 - Planned [#8 A deadlines command and optional calendar export for claim windows](https://github.com/BramVR/sncb-delay/issues/8)
 - Planned [#9 Coaching season-ticket holders through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9)
 - Planned [#10 Scan and check across a departure window, not only one planned time](https://github.com/BramVR/sncb-delay/issues/10)

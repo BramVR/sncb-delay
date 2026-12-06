@@ -78,7 +78,7 @@
       <ul>
         <li>Never log in to My NMBS. Never file or submit a claim. The traveller does that with the values you hand over.</li>
         <li>Never guess actual times. When <code>actualArrival</code> is <code>null</code>, run the <code>ingest</code> command from <code>notes</code> or ask the traveller for the delay certificate values.</li>
-        <li>Confirm every <code>scan</code> date with the traveller before preparing a claim. A late train in the data is not proof they rode it.</li>
+        <li>Confirm every <code>scan</code> date with the traveller before preparing a claim. A late train in the data is not proof they rode it. Record their answer with <code>log confirm</code> or <code>log skip</code>; never log a trip for them without asking.</li>
         <li>Use <code>claim --force</code> only when the traveller asks for it.</li>
         <li>Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.</li>
       </ul>
@@ -118,7 +118,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
         <li>If <code>actualArrival</code> is known, <code>certainty.definite</code> is <code>true</code> and the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code> and hand the traveller the values. Otherwise <code>claim</code> exits 3 with <code>claim_not_eligible</code>.</li>
       </ol>
       <h3>A commute</h3>
-      <p><code>sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T</code> checks the same departure on every date. Skip <code>claims</code> entries with <code>deadlinePassed: true</code> and dates the traveller has not confirmed. An <code>unknown</code> day is never on time: follow its <code>nextStep</code>.</p>
+      <p><code>sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T</code> checks the same departure on every date. Skip <code>claims</code> entries with <code>deadlinePassed: true</code> and those whose <code>log</code> is not <code>confirmed</code>; <code>claim</code> refuses a scanned trip the log does not confirm. An <code>unknown</code> day is never on time: follow its <code>nextStep</code>.</p>
     </section>
 
     <section id="schemas" aria-labelledby="schemas-h">
@@ -202,10 +202,10 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
             <tr><td><code data-field="scan@1">schema</code></td><td><code>"sncb-delay/scan@1"</code></td></tr>
             <tr><td><code data-field="scan@1">query</code></td><td>Route, departure, date range, weekdays, ticket, minimum transfer.</td></tr>
             <tr><td><code data-field="scan@1">caveat</code></td><td>A late train in the data is not proof the traveller rode it.</td></tr>
-            <tr><td><code data-field="scan@1">summary</code></td><td>Counts of dates, delayed, <span data-fact="long-threshold">60</span>+, ok, unknown and no-departure dates.</td></tr>
+            <tr><td><code data-field="scan@1">summary</code></td><td>Counts of dates, delayed, <span data-fact="long-threshold">60</span>+, ok, unknown and no-departure dates, and in <code>log</code> the confirmed, skipped and unlogged dates.</td></tr>
             <tr><td><code data-field="scan@1">claims</code></td><td>Claim form values for every <span data-fact="long-threshold">60</span>+ minute date, with <code>deadlinePassed</code>, evidence and notes.</td></tr>
             <tr><td><code data-field="scan@1">frequentDelays</code></td><td>The <span data-fact="freq-threshold">30</span>+ minute dates for the season-ticket track, with <code>reached</code> true, false or null.</td></tr>
-            <tr><td><code data-field="scan@1">days</code></td><td>One entry per date with <code>status</code> <code>delayed</code>, <code>ok</code>, <code>unknown</code> or <code>no-departure</code>.</td></tr>
+            <tr><td><code data-field="scan@1">days</code></td><td>One entry per date with <code>status</code> <code>delayed</code>, <code>ok</code>, <code>unknown</code> or <code>no-departure</code>, and <code>log</code> <code>confirmed</code>, <code>skipped</code> or <code>unlogged</code> from the travel log.</td></tr>
             <tr><td><code data-field="scan@1">attribution</code></td><td>Data sources and licenses.</td></tr>
           </tbody>
         </table>
