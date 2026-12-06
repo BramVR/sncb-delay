@@ -503,6 +503,52 @@ describe("official times in the repeated autumn hour (real S1 1974, 2026-10-25)"
   });
 });
 
+describe("a check saved by 917f250 on the autumn change, outside the repeated hour", () => {
+  // Synthetic 2026-10-25 Antwerpen-Berchem -> Lier. S1 9501 comes from Puurs (01:52+02:00, before the
+  // hour), leaves Berchem seconds early in the second instance (02:59:50+01:00) and reaches Lier 90 min
+  // late. 917f250's store placed 02:59:50 by route order in the first instance, an hour early, so its
+  // check had the traveller on the platform from 01:59:50+02:00 and onto S 9503, 60 min late, and said
+  // definite. A fresh check reads 02:59:50 as missing: 90 min, not definite. Each fixture is that
+  // check's output on these rows; in the second no saved time falls in the repeated hour at all.
+  const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
+  type Times = [string | null, string | null];
+  const at = (ptcar: number, name: string, planned: Times, real: Times) => ({ ptcar, name, planned, real });
+  const s9503 = (dep: string, realDep: string, realArr: string) => [at(139, "ANTWERPEN-BERCHEM", [null, dep], [null, realDep]), at(732, "LIER", ["03:40:00", null], [realArr, null])];
+  const scenarios = [
+    { fixture: "check-917f250-autumn-boarded-early.json", dep: "03:00", arr: "03:30", real: "05:00", s9503: s9503("02:25:00", "02:30:00", "04:30:00") },
+    { fixture: "check-917f250-autumn-left-early.json", dep: "03:02", arr: "03:32", real: "05:02", s9503: s9503("03:01:00", "03:01:00", "04:32:00") },
+  ];
+
+  for (const { fixture, dep, arr, real, s9503 } of scenarios) {
+    it(`refuses the saved 60-min claim, where a fresh check reads 90 min, not definite (--dep ${dep})`, async () => {
+      const saved = readFileSync(new URL(`./fixtures/${fixture}`, import.meta.url), "utf8");
+      const doc = JSON.parse(saved);
+      assert.deepEqual([doc.rulesVersion, doc.planned.departure, doc.trainsTaken, doc.delayMinutes, doc.certainty.definite], [undefined, `2026-10-25T${dep}:00+01:00`, ["S 9503"], 60, true]);
+      await assert.rejects(runClaim([], { readInput: async () => saved }), (err) => {
+        assert.ok(err instanceof CliError);
+        assert.deepEqual([err.code, err.exitCode], ["claim_not_eligible", 3]);
+        assert.match(err.message, /not definite: .*computed before the clock-change fix; rerun check/);
+        return true;
+      });
+
+      const store = tempStore();
+      const s9501 = [
+        at(977, "PUURS", [null, "01:50:00"], [null, "01:52:00"]),
+        at(139, "ANTWERPEN-BERCHEM", [`${dep}:00`, `${dep}:00`], ["02:59:50", "02:59:50"]),
+        at(732, "LIER", [`${arr}:00`, null], [`${real}:00`, null]),
+      ];
+      const file = join(store, "oct.csv");
+      writeFileSync(file, `${[header, ...monthlyRows("25OCT2026", "9501", "S 1", "SNCB/NMBS", s9501), ...monthlyRows("25OCT2026", "9503", "S 1", "SNCB/NMBS", s9503)].join("\n")}\n`);
+      await runIngest(["--month", "2026-10", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
+      const end = (station: string, iso: string) => ({ station, stationinfo: { id: `test:${station}`, name: station }, time: String(Date.parse(iso) / 1000), delay: "0", canceled: "0", vehicle: "BE.NMBS.S19501", vehicleinfo: { shortname: "S1 9501" } });
+      const timetable = { connection: [{ departure: end("Antwerpen-Berchem", `2026-10-25T${dep}:00+01:00`), arrival: end("Lier", `2026-10-25T${arr}:00+01:00`) }] };
+      const url = connectionsUrl("Antwerpen-Berchem", "Lier", Date.parse(`2026-10-25T${dep}:00+01:00`));
+      const fresh = await check(["--date", "2026-10-25", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", dep, "--ticket", "flex", "--store", store], { ...cached(), fetch: fixtureFetch({ [url]: { status: 200, body: JSON.stringify(timetable) } }, { irail: false }) });
+      assert.deepEqual([fresh.trainsTaken, fresh.delayMinutes, fresh.certainty.definite], [["S1 9501"], 90, false]);
+    });
+  }
+});
+
 describe("an iRail departure in the repeated autumn hour", () => {
   // Synthetic iRail responses for 2026-10-25 Brussel-Noord -> Brussel-Centraal 02:03 (no Infrabel day
   // cached): S1 1996 leaves 02:03+02:00, S1 1998 leaves 02:03+01:00, an hour later.
