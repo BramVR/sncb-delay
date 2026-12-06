@@ -122,10 +122,11 @@ func checkHeader(path string) (bool, error) {
 	return false, nil
 }
 
-// logDSN is an absolute file: URI, so SQLite opens exactly this path whatever the store is called. A
-// reader opens read-only; a writer opens the file it created and takes the write lock when a
-// transaction begins, so busy_timeout covers a concurrent writer.
-func logDSN(path string, write bool) (string, error) {
+// logDSN is an absolute file: URI, so SQLite opens exactly this path whatever the store is called.
+// mode=rw never creates the file (openLog does, owner-only) yet lets a reader roll back the journal of
+// a writer that crashed; mode=ro would fail there. Writers take the lock when a transaction begins, so
+// busy_timeout covers a concurrent writer.
+func logDSN(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
@@ -134,11 +135,7 @@ func logDSN(path string, write bool) (string, error) {
 	if !strings.HasPrefix(abs, "/") {
 		abs = "/" + abs // a Windows drive path: file:///C:/...
 	}
-	query := "mode=ro&_pragma=busy_timeout(5000)"
-	if write {
-		query = "mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate"
-	}
-	return (&url.URL{Scheme: "file", Path: abs}).String() + "?" + query, nil
+	return (&url.URL{Scheme: "file", Path: abs}).String() + "?mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate", nil
 }
 
 // openLog opens the travel log. A reader (create false) never creates the store or the file: a
@@ -163,7 +160,7 @@ func openLog(store string, create bool) (*travelLog, error) {
 	if err != nil {
 		return nil, err
 	}
-	dsn, err := logDSN(path, create)
+	dsn, err := logDSN(path)
 	if err != nil {
 		return nil, cliError("store_error", fmt.Sprintf("cannot open %s: %s", path, err))
 	}

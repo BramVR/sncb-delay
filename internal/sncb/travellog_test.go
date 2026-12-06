@@ -276,7 +276,11 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 func TestLogOpensExactlyTheStorePath(t *testing.T) {
 	d := profileDeps(t, nil)
 	t.Chdir(t.TempDir())
-	for _, store := range []string{"file:store", "odd?mode=memory#store"} {
+	stores := []string{"with space #1 %41"}
+	if runtime.GOOS != "windows" { // ':' and '?' are not allowed in Windows file names
+		stores = append(stores, "file:store", "odd?mode=memory#store")
+	}
+	for _, store := range stores {
 		mustRun(t, append(logArgs("confirm", "2026-12-04"), "--store", store), d, 0)
 		if _, err := os.Stat(filepath.Join(store, "sncb-delay.db")); err != nil {
 			t.Errorf("--store %s: log not in the store: %v", store, err)
@@ -318,5 +322,46 @@ func TestLogWriterWaitsForLock(t *testing.T) {
 	}
 	if r := <-done; r.code != 0 || r.doc["previous"] != "confirmed" {
 		t.Errorf("skip after the lock: exit %d %v", r.code, r.doc)
+	}
+}
+
+// A writer that crashed mid-transaction leaves a hot journal; a reader must roll it back, not fail.
+func TestLogReadsAfterCrashedWriter(t *testing.T) {
+	d := profileDeps(t, nil)
+	mustRun(t, logArgs("confirm", "2026-12-04"), d, 0)
+	l, err := openLog(d.StoreDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := l.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A one-page cache spills the change into the database file, as a large transaction would.
+	for _, stmt := range []string{"PRAGMA cache_size = 1", "UPDATE trips SET status = 'skipped'",
+		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '' FROM trips, n"} {
+		if _, err := tx.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Copy the files mid-transaction: the copy is what a crash leaves, a journal with no lock held.
+	crashed := filepath.Join(t.TempDir(), "store")
+	if err := os.MkdirAll(crashed, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"sncb-delay.db", "sncb-delay.db-journal"} {
+		b, err := os.ReadFile(filepath.Join(d.StoreDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(crashed, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx.Rollback()
+	l.close()
+	doc := mustRun(t, []string{"log", "show", "--store", crashed}, d, 0)
+	if entries := entriesOf(t, doc); len(entries) != 1 || entries[0]["status"] != "confirmed" {
+		t.Errorf("after a crashed writer: %v", doc)
 	}
 }
