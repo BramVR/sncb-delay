@@ -179,18 +179,24 @@ sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 - Rerunning an ingest converges: the same input gives the same day files (only `ingestedAt` changes). Every write is a temp file plus rename.
 - Output `sncb-delay/ingest@1`: dataset, URL, store, per-day train and stop counts, attribution.
 
-Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 million stop rows) ingests in 4.9 to 5.1 seconds with a peak RSS of 263 to 313 MB, most of it Node runtime overhead: the same ingest completes with the V8 heap capped at 64 MB. Three months take about 42 MB on disk.
+Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 million stop rows) ingests in 4.9 to 5.1 seconds (6.3 s for the first, which also fetches the operational points) with a peak RSS of 263 to 313 MB, most of it Node runtime overhead: the same ingest completes with the V8 heap capped at 64 MB. The store grows by about 14 MB per month (three months: 42 MB).
 
 ### Store
 
-Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (every command that touches it) or `SNCB_DELAY_STORE`. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. A day file from an older version is refused with the `ingest` command that rewrites it.
+Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check` and `scan`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. A day file from an older version is refused with the `ingest` command that rewrites it.
+
+### When data exists
+
+- Monthly files appear around the 5th of the next month: December 2026 around 5 January 2027. Before that, `ingest --month` exits with `not_published` and the expected date.
+- The D-1 dataset covers yesterday only. `ingest --yesterday` loads it; the monthly file replaces it later.
+- A date in between (older than yesterday, month not published yet) has no official data: `check` reports the arrival as unknown and `scan` marks the date `unknown`. Until the month is published, use the [delay certificate](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) (about 7 days back) or manual flags (`--delay`, `--observed-arrival`, `--actuals`).
 
 ### `check` on a cached date
 
 - Actual times come from Infrabel only; official data beats iRail realtime. `actuals.sources` cites the dataset, date, URL and license.
 - The planned itinerary comes from iRail with realtime off (`planned.basis: "irail-timetable"`). If iRail fails or has no connection leaving exactly at `--dep`, it is derived from Infrabel's planned times: earliest planned arrival, first train leaving `--from` at `--dep`, up to 2 transfers, `--min-transfer` honoured (`"infrabel-planned"`). Station names then resolve by exact, case-insensitive match on Infrabel's Dutch, French and commercial names, passenger stations first, never by substring; ambiguous or unknown names exit 1 with candidates.
 - Each leg gets its exact official departure and arrival delays (fractional minutes: seconds / 60), so transfers and arrivals are computed to the second. `delayMinutes` counts whole minutes down, as Infrabel does: 59 min 48 s late is 59, not 60. `delaySeconds` gives the exact delay; when it is within 2 minutes of a track threshold, a note quotes the official times and warns that NMBS's own rounding may differ. A train absent from that day's data, or one that did not stop at the boarding or alighting station, is treated as canceled, with a note.
-- Alternatives come from the cache too: every train that ran, with its actual times. From the station where a connection was missed (or a boarding point, when the trip ran late) the fastest catchable alternative is found among the trains leaving within 3 hours, up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins (then fewer transfers): a traveller takes the first train that gets them there. The evaluation rules are unchanged.
+- Alternatives come from the cache too: every train that ran, with its actual times. From the station where a connection was missed (or a boarding point, when the trip ran late) the fastest catchable alternative is found among the trains leaving within 3 hours, up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins (then fewer transfers): a traveller takes the first train that gets them there. From a station where the traveller boards their own train, staying on it beats any route that arrives no earlier. The evaluation rules are unchanged.
 - Alternatives and derived itineraries only use trains an ordinary domestic ticket covers; see [Ticket validity](#ticket-validity). A Eurostar or TGV that would have arrived sooner never cuts the delay.
 - `actuals.evidence` lists, per train taken, the official record for boarding and alighting: station, PTCAR, planned and actual time with seconds, delay in seconds.
 - Manual `--actuals`, `--delay` and `--observed-arrival` still apply on top. Each official record a manual value replaced is marked `overriddenBy: "manual"` in `actuals.evidence`, and a note names the train, the manual value and the official time it replaced.
@@ -203,22 +209,27 @@ sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --unt
                 [--min-transfer MIN] [--store DIR]
 ```
 
-Runs `check` for the same departure on every matching date (at most 366 days) and prints `sncb-delay/scan@1`:
+Runs `check` for the same departure on every matching date (at most 366 days) and prints `sncb-delay/scan@1`.
+
+**A late train in the data is not proof you rode it.** A claim needs that you made that trip with a valid ticket. `scan` lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in `caveat`.
+
 
 - `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`. So is a date whose computed arrival assumed a train ran on time for want of an actual: a reroute train without an actual arrival (`fastestAlternative.assumedOnTime`), or a faster route in `fasterIfOnTime` that would put the delay in another band (under 30, 30-59, 60+). `reason` names the trains, `nextStep` points to the delay certificate or `--delay`. `check` on that date still computes the arrival and lists the assumption. Cached alternatives only board trains with official times, so this comes up on the iRail realtime path (the last two days).
 - `claims`: the claim form values for every 60+ minute date, with `deadlinePassed`, the exact `actualArrival` and `delaySeconds`, the official evidence and the check's notes. Each measured day carries `delaySeconds` too.
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source.
-- `summary` counts and attribution for both data sources.
+- `summary` counts, `caveat` (the warning above) and attribution for both data sources.
 
-Real results on weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 35 seconds including one iRail timetable request per date):
+Real results on weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 30 to 33 seconds including one iRail timetable request per date):
 
 - Puurs to Turnhout at 17:06: 3 dates of 60 or more minutes (2026-10-07, 10-30, 11-23: S32 2567 did not call at Puurs, so S32 2367 at 17:36 and IC 4239), 1 at 59 min 48 s (2026-10-06, not a claim), 58 under 30.
 - Turnhout to Puurs at 07:21: 3 dates of 60 or more minutes (2026-09-15, 10-19, 10-29), 2 at 30 to 59 minutes (2026-09-08 at 59 min 57 s), 55 under 30, 2 without a 07:21 train (2026-10-12 reduced service, 11-11 public holiday).
 
 ### Data sources
 
+All Infrabel data is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); attribution ("data: Infrabel open data") is appreciated.
+
 - Monthly punctuality history: `https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_YYYYMM.csv`. A row is a stop unless its real or planned operation code is `P` or `D` (pass-through). A planned stop the train skipped has real code `P` and is dropped: "did not stop here".
-- D-1 punctuality (yesterday): the `ruwe-gegevens-van-stiptheid-d-1` dataset on [opendata.infrabel.be](https://opendata.infrabel.be). It has no operation codes, so stops are inferred: a middle row is a pass-through if its planned arrival equals its planned departure and its real arrival equals its real departure. On September 2026 monthly data that rule agrees with the codes on 99.7% of rows (2807 stops look like pass-throughs and 651 pass-throughs look like stops, of 1.87 million).
+- D-1 punctuality (yesterday): the [`ruwe-gegevens-van-stiptheid-d-1`](https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/) dataset, downloaded from `https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C`. It has no operation codes, so stops are inferred: a middle row is a pass-through if its planned arrival equals its planned departure and its real arrival equals its real departure. On September 2026 monthly data that rule agrees with the codes on 99.7% of rows (2807 stops look like pass-throughs and 651 pass-throughs look like stops, of 1.87 million).
 - Autumn clock change: Infrabel writes local wall times, so 02:00-02:59 on the last Sunday of October happens twice. Ingest places each train's times in route order: a time in that hour stays in the first instance unless the train's order needs the second, and among orders that never go back the shortest one wins (a train that starts after the clocks went back runs in the second hour). The `DELAY_*` columns cannot settle it: on 2026-10-25 they count every real 02:xx as the second instance, which would put S1 1974 at Mortsel 53 minutes before it left Hove. A train that only runs inside that hour, with nothing before or after it, is read as the first instance.
 - Operational points (station name to PTCAR): the `operationele-punten-van-het-netwerk` dataset on opendata.infrabel.be.
 
