@@ -9,12 +9,13 @@
 - `claim-refused`: below 60, unknown arrival, or not definite (its message lists `certainty.reasons`): exit 3.
 - `claim-force`: `--force` prints the values anyway with a warning.
 - `claim-legacy`: documents saved by older versions (no `rulesVersion`, no `certainty`, `infrabel-planned` basis, a window touching the autumn repeated hour, an arrival more than 12 h from the plan) are judged by the rules in `CHANGELOG.md`.
+- `claim-log`: a skipped trip, or an unlogged trip that a scan covered, exits 3 with `error.log` and the `log` command to run; a check no scan covered claims as before. See [log](log.md).
 - `claim-input-errors`: not JSON, not a check, missing file, bad `--format`: exit 1.
 
 ## How to get to it (user POV)
 
 - `sncb-delay check ... | sncb-delay claim [--format text]`.
-- `sncb-delay claim --check FILE [--force]`.
+- `sncb-delay claim --check FILE [--force] [--store DIR]`.
 
 ## Driving it with sncb.sh
 

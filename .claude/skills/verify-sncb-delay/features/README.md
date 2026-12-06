@@ -29,6 +29,7 @@ Each feature file has an H1, one paragraph on the user-visible behaviour, then `
 ## Features
 
 - [check](check.md): one trip, planned connection, actual arrival, missed transfers, compensation tracks, certainty.
-- [claim](claim.md): My NMBS form values from a saved check; refusal below 60 min, unknown or not definite.
+- [claim](claim.md): My NMBS form values from a saved check; refusal below 60 min, unknown, not definite, or a scanned trip the travel log does not confirm.
 - [ingest](ingest.md): official Infrabel actuals into the local store, monthly or D-1.
-- [scan](scan.md): one departure across a date range; per-date status, ready claims, frequent delays.
+- [log](log.md): the travel log; confirm or skip a trip, show what is logged.
+- [scan](scan.md): one departure across a date range; per-date status and travel-log mark, ready claims, frequent delays.
