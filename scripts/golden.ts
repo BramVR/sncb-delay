@@ -10,6 +10,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { main } from "../src/cli.ts";
 import { D1_URL, monthlyUrl, POINTS_URL } from "../src/infrabel.ts";
 import { connectionsUrl } from "../src/irail.ts";
+import { readDay, writeDay } from "../src/store.ts";
+import { brusselsToEpochSeconds, repeatedHour } from "../src/time.ts";
 import { chunked, monthlyRows, type SynthStop } from "../test/helpers.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -67,6 +69,11 @@ const night: SynthStop[] = [
   { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: ["1:46:00", "1:47:00"], real: ["2:54:17", "2:55:43"] },
   { ptcar: 863, name: "MORTSEL", planned: ["1:53:10", "1:54:00"], real: ["2:02:17", "2:03:03"] },
   { ptcar: 37, name: "ANTWERPEN-CENTRAAL", planned: ["2:02:00", null], real: ["2:09:26", null] },
+];
+// A train entirely outside 02:00-02:59 that night keeps every time.
+const earlyNight: SynthStop[] = [
+  { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "1:30:00"], real: [null, "1:31:10"] },
+  { ptcar: 732, name: "LIER", planned: ["1:58:00", null], real: ["1:59:50", null] },
 ];
 const lateNight: SynthStop[] = [
   { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "2:30:00"], real: [null, "2:31:00"] },
@@ -165,6 +172,7 @@ const noordTrip = (dep: string, arr: string, train: string) => ttConn(train, [..
 const s1996 = noordTrip("2026-10-25T02:03:00+02:00", "2026-10-25T02:07:00+02:00", "S1 1996");
 const s1998 = noordTrip("2026-10-25T02:03:00+01:00", "2026-10-25T02:07:00+01:00", "S1 1998");
 const s1990 = noordTrip("2026-10-25T02:03:00+02:00", "2026-10-25T02:09:00+02:00", "S1 1990");
+const s1990early = noordTrip("2026-10-25T02:03:30+02:00", "2026-10-25T02:06:00+02:00", "S1 1990");
 const noordUrl = connectionsUrl("Brussel-Noord", "Brussel-Centraal", Date.parse("2026-10-25T02:03:00+01:00"));
 const noordRoute = ["--from", "Brussel-Noord", "--to", "Brussel-Centraal", "--dep", "02:03"];
 
@@ -227,6 +235,68 @@ const replaceGroup = (name: string, file: string): Group => ({
 });
 const savedMain = fixture("@check-main-349f23c.json");
 
+// Real 2026-09-09: IC 2810 (11:41:00, Brussel-Noord 12:22) and IC 2309 (11:41:24, 12:32) leave Gent-Sint-Pieters in one minute.
+const gent = check("--date", "2026-09-09", "--from", "Gent-Sint-Pieters", "--to", "Brussel-Noord", "--dep", "11:41");
+const gentUrl = connectionsUrl("Gent-Sint-Pieters", "Brussel-Noord", Date.parse("2026-09-09T11:41:00+02:00"));
+const gentRun = (train: string, arrives: string) =>
+  ttConn(train, ["Gent-Sint-Pieters", "test:Gent-Sint-Pieters", "2026-09-09T11:41:00+02:00"], ["Brussel-Noord", "test:Brussel-Noord", arrives]);
+const ic2810 = gentRun("IC 2810", "2026-09-09T12:22:00+02:00");
+const ic2309 = gentRun("IC 2309", "2026-09-09T12:32:00+02:00");
+
+// Real S1 1974 on 2026-10-25, Hove 01:47 -> Antwerpen-Centraal 02:02: its actuals fall in the repeated hour.
+const hoveRoute = ["--from", "Hove", "--to", "Antwerpen-Centraal", "--dep", "01:47"];
+const hoveServed = servedConns(
+  connectionsUrl("Hove", "Antwerpen-Centraal", Date.parse("2026-10-25T01:47:00+02:00")),
+  ttConn("S1 1974", ["Hove", "test:Hove", "2026-10-25T01:47:00+02:00"], ["Antwerpen-Centraal", "test:Antwerpen-Centraal", "2026-10-25T02:02:00+02:00"]),
+);
+
+// Saved by 917f250's check: the boarding time at Hove alone sits in the repeated hour.
+const s1Doc = JSON.parse(fixture("@check-917f250-s1-1974.json"));
+const s1BoardingOnly = (() => {
+  const [record] = s1Doc.actuals.evidence;
+  const later = "2026-10-25T03:09:26+01:00";
+  return JSON.stringify({ ...s1Doc, actualArrival: later, actuals: { ...s1Doc.actuals, evidence: [{ ...record, alighting: { ...record.alighting, actual: later } }] } });
+})();
+
+// A store ingested before actual times in the repeated hour were read as missing: S1 1974's actuals placed
+// by route order, plus a train entirely outside the hour. Built with main's own store code.
+const oldNightStore = await (async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "sncb-golden-old-"));
+  await run(["ingest", "--month", "2026-10", "--file", join(FIX, "infrabel/monthly-202610.csv"), "--store", scratch], { name: "x", served: pointsServed }, scratch, scratch);
+  const real = new Map(
+    readFileSync(join(FIX, "infrabel/monthly-202610.csv"), "utf8")
+      .split("\n")
+      .filter((l) => l.startsWith("25OCT2026,1,1974,"))
+      .map((l) => l.split(","))
+      .map((c) => [Number(c[7]), [c[11], c[13]].map((t) => (t ? brusselsToEpochSeconds("2026-10-25", t) : null))] as const),
+  );
+  let last = -Infinity;
+  const routeOrder = (t: number | null) => {
+    if (t === null) return null;
+    if (repeatedHour(t) && t < last) t += 3600;
+    return (last = t);
+  };
+  const day = (await readDay(scratch, "2026-10-25"))!;
+  const s1 = day.trains.find((t) => t.number === "1974")!;
+  const stops = s1.stops.map((s) => ({ ...s, actualArr: routeOrder(real.get(s.ptcar)![0]!), actualDep: routeOrder(real.get(s.ptcar)![1]!) }));
+  const outside = {
+    number: "9998",
+    relation: "L 23",
+    operator: "SNCB/NMBS",
+    stops: [
+      { ptcar: 139, plannedArr: null, plannedDep: Date.parse("2026-10-25T01:30:00+02:00") / 1000, actualArr: null, actualDep: Date.parse("2026-10-25T01:31:10+02:00") / 1000 },
+      { ptcar: 732, plannedArr: Date.parse("2026-10-25T03:58:00+01:00") / 1000, plannedDep: null, actualArr: Date.parse("2026-10-25T03:59:50+01:00") / 1000, actualDep: null },
+    ],
+  };
+  await writeDay(scratch, { ...day, trains: [...day.trains.filter((t) => t !== s1), { ...s1, stops }, outside] });
+  const files = {
+    "store/points.json": readFileSync(join(scratch, "points.json"), "utf8"),
+    "store/days/2026-10-25.json.gz": "@gzip:" + gunzipSync(readFileSync(join(scratch, "days", "2026-10-25.json.gz"))).toString("utf8"),
+  };
+  rmSync(scratch, { recursive: true, force: true });
+  return files;
+})();
+
 const groups: Group[] = [
   {
     name: "nostore",
@@ -283,6 +353,13 @@ const groups: Group[] = [
       { name: "price-signed-hex", args: check(...ACCEPTANCE, "--price=0x+10") },
       { name: "claim-infinite-delay", args: ["claim"], stdin: savedMain.replace('"delayMinutes": 60', '"delayMinutes": 1e400') },
       { name: "claim-infinite-delay-below", args: ["claim"], stdin: savedMain.replace('"delayMinutes": 60', '"delayMinutes": -1e400').replace('"reached": true', '"reached": false') },
+      { name: "claim-branch-infrabel-planned", args: ["claim", "--check", "$FIX/check-branch-infrabel-planned.json"] },
+      { name: "claim-917f250-s1-1974", args: ["claim", "--check", "$FIX/check-917f250-s1-1974.json"] },
+      { name: "claim-917f250-s1-1974-forced", args: ["claim", "--force", "--check", "$FIX/check-917f250-s1-1974.json"] },
+      { name: "claim-s1-1974-boarding-only", args: ["claim"], stdin: s1BoardingOnly },
+      { name: "claim-917f250-puurs-2026-10-07", args: ["claim", "--check", "$FIX/check-917f250-puurs-2026-10-07.json"] },
+      { name: "claim-actual-arrival-not-instant", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), actualArrival: "19:38" }) },
+      { name: "claim-evidence-not-instant", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), actuals: { evidence: [{ boarding: { actual: 5 }, alighting: null }] } }) },
       { name: "claim-negative-zero", args: ["claim", "--force"], stdin: savedMain.replace('"delayMinutes": 60', '"delayMinutes": -0') },
       { name: "check-canceled-manual", args: check(...ACCEPTANCE, "--actuals", "-", "--delay", "XYZ 1=5"), stdin: JSON.stringify({ canceled: ["IC 4238", "Q 9"] }) },
       { name: "check-no-match", args: check("--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:10") },
@@ -341,6 +418,12 @@ const groups: Group[] = [
       { name: "check-cached-no-departure", args: check(...trip("2026-10-10")) },
       { name: "check-station-exact", irail: false, args: check("--date", "2026-10-15", "--from", "antwerpen-berchem", "--to", "LIER", "--dep", "18:04") },
       { name: "check-station-french", irail: false, args: check("--date", "2026-10-15", "--from", "Anvers-Berchem", "--to", "Turnhout", "--dep", "17:52") },
+      { name: "check-gent-infrabel-plan", irail: false, args: gent },
+      { name: "check-gent-irail-ic2810-first", irail: false, served: servedConns(gentUrl, ic2810, ic2309), args: gent },
+      { name: "check-gent-irail-ic2309-first", irail: false, served: servedConns(gentUrl, ic2309, ic2810), args: gent },
+      { name: "check-s1-1974", irail: false, served: hoveServed, args: check("--date", "2026-10-25", ...hoveRoute) },
+      { name: "claim-s1-1974", args: ["claim"], stdinFrom: "check-s1-1974" },
+      { name: "scan-s1-1974", irail: false, served: hoveServed, args: ["scan", ...hoveRoute, "--since", "2026-10-25", "--until", "2026-10-25"] },
       { name: "check-station-unknown", irail: false, args: check("--date", "2026-10-15", "--from", "Berchem", "--to", "Lier", "--dep", "18:04") },
       { name: "check-no-day-advice", args: check(...ACCEPTANCE) },
       {
@@ -392,6 +475,8 @@ const groups: Group[] = [
       { name: "check-second-then-first", irail: false, served: servedConns(noordUrl, s1998, s1996), args: check("--date", "2026-10-25", ...noordRoute) },
       { name: "scan-second-then-first", irail: false, served: servedConns(noordUrl, s1998, s1996), args: ["scan", ...noordRoute, "--since", "2026-10-25", "--until", "2026-10-25"] },
       { name: "check-same-instant", irail: false, served: servedConns(noordUrl, s1996, s1990), args: check("--date", "2026-10-25", ...noordRoute) },
+      { name: "check-same-minute-earlier-second", irail: false, served: servedConns(noordUrl, s1996, s1990early), args: check("--date", "2026-10-25", ...noordRoute) },
+      { name: "check-same-minute-earlier-first", irail: false, served: servedConns(noordUrl, s1990early, s1996), args: check("--date", "2026-10-25", ...noordRoute) },
     ],
   },
   {
@@ -476,12 +561,31 @@ const groups: Group[] = [
     ],
   },
   {
+    name: "repeated-hour-old-file",
+    steps: [
+      { name: "store", dump: true, files: oldNightStore },
+      { name: "check-s1-1974", irail: false, served: hoveServed, args: check("--date", "2026-10-25", ...hoveRoute) },
+      { name: "claim-s1-1974", args: ["claim"], stdinFrom: "check-s1-1974" },
+      { name: "scan-s1-1974", irail: false, served: hoveServed, args: ["scan", ...hoveRoute, "--since", "2026-10-25", "--until", "2026-10-25"] },
+      { name: "check-outside-hour", irail: false, args: check("--date", "2026-10-25", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "01:30") },
+    ],
+  },
+  {
     name: "autumn-night-monthly",
     steps: [
       ingestMonth("ingest", "2026-10", "$TMP/input.csv", {
-        files: { "input.csv": csv([...monthlyRows("25OCT2026", "1974", "S1", "SNCB/NMBS", night), ...monthlyRows("25OCT2026", "9999", "L 23", "SNCB/NMBS", lateNight)]) },
+        files: {
+          "input.csv": csv([
+            ...monthlyRows("25OCT2026", "1974", "S1", "SNCB/NMBS", night),
+            ...monthlyRows("25OCT2026", "9999", "L 23", "SNCB/NMBS", lateNight),
+            ...monthlyRows("25OCT2026", "9998", "L 23", "SNCB/NMBS", earlyNight),
+          ]),
+        },
       }),
       { name: "store", dump: true },
+      { name: "check-early-train", irail: false, args: check("--date", "2026-10-25", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "01:30") },
+      { name: "check-night-train", irail: false, args: check("--date", "2026-10-25", "--from", "Puurs", "--to", "Antwerpen-Centraal", "--dep", "00:49") },
+      { name: "check-late-train", irail: false, args: check("--date", "2026-10-25", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "02:30") },
     ],
   },
   {
@@ -492,7 +596,7 @@ const groups: Group[] = [
         now: "2026-10-26T09:00:00+01:00",
         args: ["ingest", "--yesterday", "--file", "$TMP/d1.csv", "--store", "$STORE", "--refresh-points"],
         served: pointsServed,
-        files: { "d1.csv": csv([...d1Rows("1974", "S1", night), ...d1Rows("9999", "L 23", lateNight), "2026-10-25,77,X,SNCB/NMBS,,,,,,,,X: A -> B,NOWHERE STATION,,,,,"], D1_HEADER) },
+        files: { "d1.csv": csv([...d1Rows("1974", "S1", night), ...d1Rows("9999", "L 23", lateNight), ...d1Rows("9998", "L 23", earlyNight), "2026-10-25,77,X,SNCB/NMBS,,,,,,,,X: A -> B,NOWHERE STATION,,,,,"], D1_HEADER) },
       },
       { name: "store", dump: true },
     ],

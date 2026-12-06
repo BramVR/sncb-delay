@@ -6,7 +6,7 @@ exit 0
   "file": "$TMP/input.csv",
   "store": "$STORE",
   "points": {
-    "count": 151,
+    "count": 217,
     "fetched": false
   },
   "days": [

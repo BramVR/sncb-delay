@@ -6,10 +6,16 @@ exit 0
   "file": "$FIX/infrabel/monthly-202609.csv",
   "store": "$STORE",
   "points": {
-    "count": 151,
+    "count": 217,
     "fetched": true
   },
   "days": [
+    {
+      "date": "2026-09-09",
+      "trains": 2,
+      "stops": 31,
+      "written": true
+    },
     {
       "date": "2026-09-15",
       "trains": 53,

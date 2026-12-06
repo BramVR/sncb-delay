@@ -1,0 +1,114 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "query": {
+    "date": "2026-10-25",
+    "from": "Puurs",
+    "to": "Antwerpen-Centraal",
+    "dep": "00:49",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "infrabel-planned",
+    "departure": "2026-10-25T00:49:00+02:00",
+    "arrival": "2026-10-25T02:02:00+02:00",
+    "legs": [
+      {
+        "train": "S1 1974",
+        "vehicleId": "infrabel:1974",
+        "from": {
+          "station": {
+            "id": "ptcar:977",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-25T00:49:00+02:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:37",
+            "name": "Antwerpen-Centraal"
+          },
+          "planned": "2026-10-25T02:02:00+02:00",
+          "delay": null,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": false,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202610.csv",
+        "date": "2026-10-25",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202610.csv: 3 trains on 2026-10-25"
+      },
+      {
+        "source": "irail timetable",
+        "result": "iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Puurs&to=Antwerpen-Centraal&date=251026&time=0049&timesel=departure&results=6&format=json&lang=nl"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": null,
+  "arrivalBasis": null,
+  "delayMinutes": null,
+  "delaySeconds": null,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on"
+    ],
+    "nextSteps": [
+      "Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+    ]
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": null,
+  "trainsTaken": [],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": null,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-01-25",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary derived from Infrabel planned times because iRail failed (iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Puurs&to=Antwerpen-Centraal&date=251026&time=0049&timesel=departure&results=6&format=json&lang=nl); actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+    "Actual arrival delay unknown for: S1 1974.",
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed.",
+    "The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+  ]
+}

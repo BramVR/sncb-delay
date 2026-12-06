@@ -1,0 +1,97 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "query": {
+    "date": "2026-10-25",
+    "from": "Brussel-Noord",
+    "to": "Brussel-Centraal",
+    "dep": "02:03",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail",
+    "departure": "2026-10-25T02:03:30+02:00",
+    "arrival": "2026-10-25T02:06:00+02:00",
+    "legs": [
+      {
+        "train": "S1 1990",
+        "vehicleId": "BE.NMBS.S11990",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008812005",
+            "name": "Brussel-Noord"
+          },
+          "planned": "2026-10-25T02:03:30+02:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008813003",
+            "name": "Brussel-Centraal"
+          },
+          "planned": "2026-10-25T02:06:00+02:00",
+          "delay": null,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": false,
+    "sources": [],
+    "tried": [
+      {
+        "source": "irail",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": null,
+  "arrivalBasis": null,
+  "delayMinutes": null,
+  "delaySeconds": null,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": null,
+  "trainsTaken": [],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": null,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-01-25",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    }
+  ],
+  "notes": [
+    "Actual arrival delay unknown for: S1 1990.",
+    "Run `sncb-delay ingest --month 2026-10` to load official Infrabel actuals for this date, then rerun.",
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
+  ]
+}

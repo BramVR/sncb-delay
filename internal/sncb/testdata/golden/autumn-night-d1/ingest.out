@@ -6,14 +6,14 @@ exit 0
   "file": "$TMP/d1.csv",
   "store": "$STORE",
   "points": {
-    "count": 151,
+    "count": 217,
     "fetched": true
   },
   "days": [
     {
       "date": "2026-10-25",
-      "trains": 2,
-      "stops": 6,
+      "trains": 3,
+      "stops": 8,
       "written": true
     }
   ],

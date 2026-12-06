@@ -1,0 +1,131 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "query": {
+    "date": "2026-09-09",
+    "from": "Gent-Sint-Pieters",
+    "to": "Brussel-Noord",
+    "dep": "11:41",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-09-09T11:41:00+02:00",
+    "arrival": "2026-09-09T12:22:00+02:00",
+    "legs": [
+      {
+        "train": "IC 2810",
+        "vehicleId": "BE.NMBS.IC2810",
+        "from": {
+          "station": {
+            "id": "test:Gent-Sint-Pieters",
+            "name": "Gent-Sint-Pieters"
+          },
+          "planned": "2026-09-09T11:41:00+02:00",
+          "delay": 4.566666666666666,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "test:Brussel-Noord",
+            "name": "Brussel-Noord"
+          },
+          "planned": "2026-09-09T12:22:00+02:00",
+          "delay": 2.4833333333333334,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202609.csv",
+        "date": "2026-09-09",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202609.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202609.csv: 2 trains on 2026-09-09"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "IC 2810",
+        "boarding": {
+          "station": "Gent-Sint-Pieters",
+          "ptcar": 455,
+          "planned": "2026-09-09T11:41:00+02:00",
+          "actual": "2026-09-09T11:45:34+02:00",
+          "delaySeconds": 274
+        },
+        "alighting": {
+          "station": "Brussel-Noord",
+          "ptcar": 221,
+          "planned": "2026-09-09T12:22:00+02:00",
+          "actual": "2026-09-09T12:24:29+02:00",
+          "delaySeconds": 149
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-09-09T12:24:29+02:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 2,
+  "delaySeconds": 149,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "IC 2810"
+  ],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": false,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2026-12-09",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv)."
+  ]
+}

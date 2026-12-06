@@ -5,7 +5,7 @@ exit 0
   "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv",
   "store": "$STORE",
   "points": {
-    "count": 151,
+    "count": 217,
     "fetched": true
   },
   "days": [
@@ -37,6 +37,12 @@ exit 0
       "date": "2026-10-15",
       "trains": 55,
       "stops": 666,
+      "written": true
+    },
+    {
+      "date": "2026-10-25",
+      "trains": 1,
+      "stops": 28,
       "written": true
     }
   ],

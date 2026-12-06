@@ -1,0 +1,26 @@
+exit 0
+{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "warning": "forced: the result is not definite: official times in the repeated autumn hour cannot be placed (02:55:43+02:00, 02:09:26+01:00); rerun check",
+  "form": {
+    "travelDate": "2026-10-25",
+    "from": "Hove",
+    "to": "Antwerpen-Centraal",
+    "plannedDeparture": "01:47",
+    "plannedArrival": "02:02",
+    "trains": [
+      "S1 1974"
+    ],
+    "trainsTaken": [
+      "S1 1974"
+    ],
+    "actualArrival": "02:09",
+    "delayMinutes": 67,
+    "ticketType": "flex",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2027-01-25",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}
