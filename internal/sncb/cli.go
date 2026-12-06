@@ -66,6 +66,14 @@ Usage:
   sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
                   [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
+  sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
+                         --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
+  sncb-delay profile list [--store DIR]
+  sncb-delay profile show [--name NAME] [--store DIR]
+  sncb-delay profile remove --name NAME [--store DIR]
+  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
+  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
+                  [--min-transfer MIN] [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `
@@ -82,6 +90,7 @@ type flags struct {
 	values map[string]*string
 	lists  map[string][]string
 	bools  map[string]bool
+	seq    []KV // multiple options in command-line order
 }
 
 func (f flags) str(name string) *string { return f.values[name] }
@@ -136,6 +145,7 @@ func parseFlags(args []string, options []option) (flags, error) {
 				f.bools[name] = true
 			case opt.multiple:
 				f.lists[name] = append(f.lists[name], *v)
+				f.seq = append(f.seq, KV{name, *v})
 			default:
 				f.values[name] = v
 			}
@@ -183,19 +193,37 @@ type commonFlags struct {
 }
 
 func checkFlags(f flags) (commonFlags, error) {
-	ticket := *f.str("ticket")
-	if !slices.Contains(ticketTypes, ticket) {
-		return commonFlags{}, usageError("--ticket: expected one of %s", strings.Join(ticketTypes, ", "))
-	}
-	price, err := number(f.str("price"), "--price", func(n float64) bool { return !math.IsInf(n, 0) && !math.IsNaN(n) && n >= 0 })
+	ticket, price, err := ticketFlags(f)
 	if err != nil {
 		return commonFlags{}, err
 	}
+	minTransfer, err := minTransferFlag(f)
+	if err != nil {
+		return commonFlags{}, err
+	}
+	return commonFlags{ticket, price, minTransfer}, nil
+}
+
+func validPrice(n float64) bool { return !math.IsInf(n, 0) && !math.IsNaN(n) && n >= 0 }
+
+func ticketFlags(f flags) (string, *float64, error) {
+	ticket := "single"
+	if v := f.str("ticket"); v != nil {
+		ticket = *v
+	}
+	if !slices.Contains(ticketTypes, ticket) {
+		return "", nil, usageError("--ticket: expected one of %s", strings.Join(ticketTypes, ", "))
+	}
+	price, err := number(f.str("price"), "--price", validPrice)
+	return ticket, price, err
+}
+
+func minTransferFlag(f flags) (float64, error) {
 	minTransfer, err := number(f.str("min-transfer"), "--min-transfer", func(n float64) bool { return isInteger(n) && n >= 0 })
 	if err != nil {
-		return commonFlags{}, err
+		return 0, err
 	}
-	return commonFlags{ticket, price, *minTransfer}, nil
+	return *minTransfer, nil
 }
 
 func calendarDate(value *string, flag string) (string, error) {
@@ -228,20 +256,21 @@ func readOrFail(d Deps, pathOrDash, flag string) (string, error) {
 	return text, nil
 }
 
-var (
-	defaultTicket      = ptr("single")
-	defaultMinTransfer = ptr("2")
-)
+var defaultMinTransfer = ptr("2")
 
 func runCheck(args []string, d Deps) (any, error) {
 	f, err := parseFlags(args, []option{
 		{name: "date"}, {name: "from"}, {name: "to"}, {name: "dep"},
-		{name: "ticket", def: defaultTicket}, {name: "price"}, {name: "actuals"},
+		{name: "ticket"}, {name: "price"}, {name: "actuals"},
 		{name: "delay", multiple: true}, {name: "observed-arrival"},
 		{name: "min-transfer", def: defaultMinTransfer}, {name: "offline", boolean: true}, {name: "store"},
+		{name: "profile"},
 	})
 	if err != nil {
 		return nil, err
+	}
+	if f.str("profile") != nil {
+		return checkProfile(f, d)
 	}
 	date, err := calendarDate(f.str("date"), "--date")
 	if err != nil {
@@ -306,12 +335,15 @@ const maxScanDays = 366
 
 func runScan(args []string, d Deps) (any, error) {
 	f, err := parseFlags(args, []option{
-		{name: "from"}, {name: "to"}, {name: "dep"}, {name: "since"}, {name: "until"},
-		{name: "weekdays", def: ptr(strings.Join(weekdays, ","))},
-		{name: "ticket", def: defaultTicket}, {name: "price"}, {name: "min-transfer", def: defaultMinTransfer}, {name: "store"},
+		{name: "from"}, {name: "to"}, {name: "dep"}, {name: "since"}, {name: "until"}, {name: "weekdays"},
+		{name: "ticket"}, {name: "price"}, {name: "min-transfer", def: defaultMinTransfer}, {name: "store"},
+		{name: "profile"},
 	})
 	if err != nil {
 		return nil, err
+	}
+	if f.str("profile") != nil {
+		return scanProfile(f, d)
 	}
 	from, err := required(f.str("from"), "--from", nil)
 	if err != nil {
@@ -325,25 +357,14 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	since, err := calendarDate(f.str("since"), "--since")
+	since, until, err := scanRange(f)
 	if err != nil {
 		return nil, err
 	}
-	until, err := calendarDate(f.str("until"), "--until")
-	if err != nil {
-		return nil, err
-	}
-	if since > until {
-		return nil, usageError("--since must not be after --until")
-	}
-	if addDays(since, maxScanDays-1) < until {
-		return nil, usageError("scan spans at most %d days", maxScanDays)
-	}
-	days := strings.Split(*f.str("weekdays"), ",")
-	for i, day := range days {
-		days[i] = strings.ToLower(jsTrim(day))
-		if !slices.Contains(weekdays, days[i]) {
-			return nil, usageError("--weekdays: expected a comma list of %s", strings.Join(weekdays, ","))
+	days := weekdays
+	if v := f.str("weekdays"); v != nil {
+		if days, err = parseWeekdays(*v); err != nil {
+			return nil, err
 		}
 	}
 	common, err := checkFlags(f)
@@ -351,6 +372,33 @@ func runScan(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	return scan(scanQuery{from, to, dep, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
+}
+
+func scanRange(f flags) (since, until string, err error) {
+	if since, err = calendarDate(f.str("since"), "--since"); err != nil {
+		return "", "", err
+	}
+	if until, err = calendarDate(f.str("until"), "--until"); err != nil {
+		return "", "", err
+	}
+	if since > until {
+		return "", "", usageError("--since must not be after --until")
+	}
+	if addDays(since, maxScanDays-1) < until {
+		return "", "", usageError("scan spans at most %d days", maxScanDays)
+	}
+	return since, until, nil
+}
+
+func parseWeekdays(list string) ([]string, error) {
+	days := strings.Split(list, ",")
+	for i, day := range days {
+		days[i] = strings.ToLower(jsTrim(day))
+		if !slices.Contains(weekdays, days[i]) {
+			return nil, usageError("--weekdays: expected a comma list of %s", strings.Join(weekdays, ","))
+		}
+	}
+	return days, nil
 }
 
 // savedCheck holds what claim needs to judge a saved check's certainty.
@@ -774,6 +822,8 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 		output, err = runIngest(rest, d)
 	case command == "scan":
 		output, err = runScan(rest, d)
+	case command == "profile":
+		output, err = runProfile(rest, d)
 	case len(argv) == 0 || command == "--help" || command == "-h" || command == "help":
 		io.WriteString(stdout, usage)
 		if len(argv) == 0 {
@@ -790,6 +840,9 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 			return 1
 		}
 		output, code = ce.output(), ce.Exit
+	}
+	if r, ok := output.(legSet); ok {
+		output, code = r.doc, r.exit
 	}
 	if text, isText := output.(string); isText {
 		io.WriteString(stdout, text)

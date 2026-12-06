@@ -17,6 +17,12 @@ ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
 ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
      [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR] [--min-transfer MIN] [--store DIR]
+profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...] --leg ID --from STATION --to STATION --dep HH:MM [--leg ...]... [--store DIR]
+profile list [--store DIR]
+profile show [--name NAME] [--store DIR]
+profile remove --name NAME [--store DIR]
+check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
+scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--min-transfer MIN] [--store DIR]
 ```
 
 Store: `--store DIR`, else `$SNCB_DELAY_STORE`, else the platform data dir (macOS `~/Library/Application Support/sncb-delay`, Windows `%LOCALAPPDATA%\sncb-delay`, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`). About 14 MB per month; the ~340 MB monthly download is streamed, not kept.
@@ -45,6 +51,15 @@ iRail realtime is gone after about 2 days. For older trips, load official Infrab
    - `false`: the actual arrival is unknown (`actualArrival: null`). Do not guess. Run the `ingest` command from `notes` if there is one; otherwise ask the traveller for values from the delay certificate (link in `notes`, about 7 days back) or what they observed, then rerun with `--delay "TRAIN=MIN"` (arrival delay of that train where they got off), `--observed-arrival HH:MM`, or `--actuals FILE` (format in README). On the autumn clock-change night an observed arrival between 02:00 and 02:59 is ambiguous, and a result it sets is never definite: prefer `--delay` from the certificate.
 4. Report `delayMinutes`, missed connections, the alternative taken and each track's `reached` and `claimDeadline`. Mention `assumedOnTime` trains: their times are timetable, not realtime. If `fasterIfOnTime` is set, tell the traveller that train may have been a faster catchable option; NMBS can refuse the claim if it ran on time. A leg marked `canceled` on a cached date means the train is not in Infrabel's data at that station: it did not run or did not stop.
 5. If `occasional-long-delay` is reached, pipe the check into `claim --format text` and hand the traveller the values. Exit 3 `claim_not_eligible` means below 60 minutes, unknown arrival, or a check that is not definite (its message lists `certainty.reasons`); only use `--force` if the traveller asks. A reason ending "rerun check" means a check saved by an older version: run the same `check` again and claim from the new result.
+
+## A commute: save it once
+
+Never hardcode a route, in commands you keep, files you write or this skill. Ask the traveller once for their legs (from, to, planned departure each, usually out and home), ticket type, optional price and travel weekdays, then save them locally with `profile add --name NAME ...`. Later sessions run `profile list` to find it and reuse it:
+
+- Today: `check --profile NAME --date today` prints `check-set@1`, one entry per leg with the same `check` a direct `check` gives (follow "One trip" for each), or that leg's `error`. Exit 2 if any leg has no matching or an ambiguous departure; the other legs are still there.
+- A date range: `scan --profile NAME --since ... --until ...` prints `scan-set@1`, one `scan` per leg (read each as below).
+- Exit 1 `profile_not_found`: no such profile in the store. Ask the traveller for the route and run `profile add` (the error's `nextStep`); never guess one.
+- Per-trip observations (`--delay`, `--observed-arrival`, `--actuals`) are not profile flags: run a direct `check` for that leg.
 
 ## A commute: scan
 
