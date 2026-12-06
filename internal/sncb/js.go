@@ -113,10 +113,11 @@ func floorDiv(a, b int64) int64 {
 	return q
 }
 
-// jsTrim is String.prototype.trim: Unicode white space plus BOM, but not U+0085.
-func jsTrim(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool { return r == '\uFEFF' || (r != 0x85 && unicode.IsSpace(r)) })
-}
+// isJSSpace is JavaScript's \s: Unicode white space plus BOM, but not U+0085.
+func isJSSpace(r rune) bool { return r == '\uFEFF' || (r != 0x85 && unicode.IsSpace(r)) }
+
+// jsTrim is String.prototype.trim.
+func jsTrim(s string) string { return strings.TrimFunc(s, isJSSpace) }
 
 var decimalNumber = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
 

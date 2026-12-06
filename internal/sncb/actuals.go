@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 type TrainActuals struct {
@@ -60,7 +59,7 @@ func (m *matchedTrains) values() []string {
 var hhmmPattern = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 
 func trainKey(train string) string {
-	return strings.ToUpper(strings.Join(strings.FieldsFunc(train, func(r rune) bool { return r == '\uFEFF' || (r != 0x85 && unicode.IsSpace(r)) }), ""))
+	return strings.ToUpper(strings.Join(strings.FieldsFunc(train, isJSSpace), ""))
 }
 
 func invalidActuals(format string, a ...any) *CliError {

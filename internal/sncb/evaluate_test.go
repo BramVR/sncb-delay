@@ -15,8 +15,8 @@ type delays struct {
 	canceled       bool
 }
 
-func dep(m float64) delays    { return delays{dep: &m, depSet: true} }
-func arr(m float64) delays    { return delays{arr: &m, arrSet: true} }
+func dep(m float64) delays { return delays{dep: &m, depSet: true} }
+func arr(m float64) delays { return delays{arr: &m, arrSet: true} }
 func depArr(d, a float64) delays {
 	return delays{dep: &d, arr: &a, depSet: true, arrSet: true}
 }
