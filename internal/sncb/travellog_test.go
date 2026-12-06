@@ -1,6 +1,7 @@
 package sncb
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -163,8 +164,75 @@ func TestScanWithoutResultsCreatesNoStore(t *testing.T) {
 	}
 }
 
+// eligibleCheck is a definite 70-minute check of the fixtures route on 2026-12-04.
+func eligibleCheck(t *testing.T) string {
+	text, err := os.ReadFile("testdata/golden/scenarios.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var groups []goldenGroup
+	if err := json.Unmarshal(text, &groups); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range groups {
+		for _, s := range g.Steps {
+			if s.Name == "claim-eligible" {
+				return *s.Stdin
+			}
+		}
+	}
+	t.Fatal("no claim-eligible scenario")
+	return ""
+}
+
+func TestClaimConsultsTheLog(t *testing.T) {
+	d := profileDeps(t, nil)
+	doc := eligibleCheck(t)
+	d.ReadInput = func(string) (string, error) { return doc, nil }
+	claim := []string{"claim"}
+
+	// Never scanned: a one-off check claims as before.
+	eligible := mustRun(t, claim, d, 0)
+	if _, err := os.Stat(d.StoreDir); !os.IsNotExist(err) {
+		t.Fatalf("claim created the store: %v", err)
+	}
+
+	mustRun(t, scanTwoDays, d, 0)
+	unlogged := mustRun(t, claim, d, 3)
+	if e := unlogged["error"].(map[string]any); e["code"] != "claim_not_eligible" || e["log"] != "unlogged" ||
+		!strings.Contains(errorMessage(unlogged), "not in your travel log") || !strings.Contains(errorMessage(unlogged), "sncb-delay log skip --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06") {
+		t.Errorf("unlogged after scan: %v", unlogged)
+	}
+
+	mustRun(t, logArgs("skip", "2026-12-04", "--reason", "worked from home"), d, 0)
+	skipped := mustRun(t, claim, d, 3)
+	if e := skipped["error"].(map[string]any); e["log"] != "skipped" || !strings.Contains(errorMessage(skipped), "logged this trip as skipped (worked from home)") ||
+		!strings.Contains(errorMessage(skipped), "sncb-delay log confirm --date 2026-12-04") {
+		t.Errorf("skipped: %v", skipped)
+	}
+	forced := mustRun(t, []string{"claim", "--force"}, d, 0)
+	if w, _ := forced["warning"].(string); !strings.Contains(w, "skipped") || !reflect.DeepEqual(forced["form"], eligible["form"]) {
+		t.Errorf("forced: %v", forced)
+	}
+
+	mustRun(t, logArgs("confirm", "2026-12-04"), d, 0)
+	if confirmed := mustRun(t, claim, d, 0); !reflect.DeepEqual(confirmed, eligible) {
+		t.Errorf("confirmed claim differs from the one-off claim:\n%v\n%v", confirmed, eligible)
+	}
+
+	// --store points claim at another log, and the hint keeps it.
+	other := filepath.Join(t.TempDir(), "other store")
+	mustRun(t, append(scanTwoDays, "--store", other), d, 0)
+	hinted := mustRun(t, []string{"claim", "--store", other}, d, 3)
+	if !strings.Contains(errorMessage(hinted), "--dep 17:06 --store '"+other+"'`") {
+		t.Errorf("--store hint: %v", hinted)
+	}
+}
+
 func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 	d := profileDeps(t, nil)
+	doc := eligibleCheck(t)
+	d.ReadInput = func(string) (string, error) { return doc, nil }
 	path := filepath.Join(d.StoreDir, "sncb-delay.db")
 	if err := os.MkdirAll(d.StoreDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -172,7 +240,7 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("not a database\n", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"log", "show"}, logArgs("confirm", "2026-12-04"), scanTwoDays} {
+	for _, args := range [][]string{{"log", "show"}, logArgs("confirm", "2026-12-04"), scanTwoDays, {"claim"}} {
 		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), path) || !strings.Contains(errorMessage(doc), "move it aside") {
 			t.Errorf("%v on a foreign file: %v", args, doc)
 		}
@@ -189,7 +257,7 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.close()
-	for _, args := range [][]string{{"log", "show"}, logArgs("skip", "2026-12-04")} {
+	for _, args := range [][]string{{"log", "show"}, logArgs("skip", "2026-12-04"), {"claim"}} {
 		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), "newer sncb-delay (schema 2); upgrade sncb-delay") {
 			t.Errorf("%v on a newer log: %v", args, doc)
 		}
