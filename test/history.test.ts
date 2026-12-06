@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { before, describe, it } from "node:test";
 import { type Deps, runCheck, runClaim, runIngest, runScan } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
 import { day as dayModel } from "../src/history.ts";
 import { parsePoints, POINTS_URL, stations } from "../src/infrabel.ts";
 import { connectionsUrl } from "../src/irail.ts";
-import { defaultStoreDir, readDay } from "../src/store.ts";
+import { defaultStoreDir, readDay, writeDay } from "../src/store.ts";
+import { brusselsToEpochSeconds, repeatedHour } from "../src/time.ts";
 import { deps, fixtureFetch, infrabelFixture, monthlyRows, tempStore } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-06T09:00:00+01:00");
@@ -411,7 +412,7 @@ describe("official times in the repeated autumn hour (real S1 1974, 2026-10-25)"
   });
   const timetable = { connection: [{ departure: end("Hove", "2026-10-25T01:47:00+02:00"), arrival: end("Antwerpen-Centraal", "2026-10-25T02:02:00+02:00") }] };
   const url = connectionsUrl("Hove", "Antwerpen-Centraal", Date.parse("2026-10-25T01:47:00+02:00"));
-  const replay = () => ({ ...cached(), fetch: fixtureFetch({ [url]: { status: 200, body: JSON.stringify(timetable) } }, { irail: false }) });
+  const replay = (storeDir = store) => ({ ...cached(), storeDir, fetch: fixtureFetch({ [url]: { status: 200, body: JSON.stringify(timetable) } }, { irail: false }) });
   const route = ["--from", "Hove", "--to", "Antwerpen-Centraal", "--dep", "01:47"];
 
   it("is never a definite delay: check, scan and claim", async () => {
@@ -422,6 +423,57 @@ describe("official times in the repeated autumn hour (real S1 1974, 2026-10-25)"
     await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(out) }), (err) => err instanceof CliError && err.code === "claim_not_eligible");
 
     const scanned = (await runScan([...route, "--since", "2026-10-25", "--until", "2026-10-25"], replay())).output as any;
+    assert.deepEqual([scanned.days[0].status, scanned.claims], ["unknown", []]);
+  });
+
+  // A store ingested before the store read actual times in that hour as missing kept them, placed by
+  // route order: Hove 02:55:43 in the first instance, Mortsel 02:02:17 onwards in the second. It must
+  // read the same as a fresh one, without a re-ingest.
+  it("reads the same from a day file that kept those actual times", async () => {
+    const old = tempStore();
+    cpSync(store, old, { recursive: true });
+    const real = new Map(
+      readFileSync(infrabelFixture("monthly-202610.csv"), "utf8")
+        .split("\n")
+        .filter((l) => l.startsWith("25OCT2026,1,1974,"))
+        .map((l) => l.split(","))
+        .map((c) => [Number(c[7]), [c[11], c[13]].map((t) => (t ? brusselsToEpochSeconds("2026-10-25", t!) : null))] as const),
+    );
+    let last = -Infinity;
+    const routeOrder = (t: number | null) => {
+      if (t === null) return null;
+      if (repeatedHour(t) && t < last) t += 3600;
+      return (last = t);
+    };
+    const day = (await readDay(store, "2026-10-25"))!;
+    const s1 = day.trains.find((t) => t.number === "1974")!;
+    const stops = s1.stops.map((s) => ({ ...s, actualArr: routeOrder(real.get(s.ptcar)![0]!), actualDep: routeOrder(real.get(s.ptcar)![1]!) }));
+    // Entirely outside 02:00-02:59: 01:31 summer time and 03:59 winter time.
+    const outside = { number: "9998", relation: "L 23", operator: "SNCB/NMBS", stops: [
+      { ptcar: 139, plannedArr: null, plannedDep: Date.parse("2026-10-25T01:30:00+02:00") / 1000, actualArr: null, actualDep: Date.parse("2026-10-25T01:31:10+02:00") / 1000 },
+      { ptcar: 732, plannedArr: Date.parse("2026-10-25T03:58:00+01:00") / 1000, plannedDep: null, actualArr: Date.parse("2026-10-25T03:59:50+01:00") / 1000, actualDep: null },
+    ] };
+    await writeDay(old, { ...day, trains: [...day.trains.filter((t) => t !== s1), { ...s1, stops }, outside] });
+    const raw = JSON.parse(gunzipSync(readFileSync(join(old, "days", "2026-10-25.json.gz"))).toString("utf8"));
+    const rawStops = raw.trains.find((t: any) => t[0] === "1974")[3];
+    assert.equal(rawStops.at(-1)[3], Date.parse("2026-10-25T02:09:26+01:00") / 1000, "the old file keeps Antwerpen-Centraal 02:09:26 in the second instance");
+
+    const read = (await readDay(old, "2026-10-25"))!;
+    const iso = (t: number | null) => t && new Date(t * 1000).toISOString();
+    const readS1 = read.trains.find((t) => t.number === "1974")!.stops;
+    const twoOClock = Date.parse("2026-10-25T02:00:00+02:00") / 1000;
+    for (const [i, s] of readS1.entries()) {
+      const kept = (t: number | null) => (t !== null && t < twoOClock ? t : null);
+      assert.deepEqual([s.actualArr, s.actualDep], [kept(stops[i]!.actualArr), kept(stops[i]!.actualDep)], `S1 1974 at ${s.ptcar}`);
+    }
+    assert.deepEqual(readS1.map((s) => iso(s.actualDep))[0], "2026-10-24T23:13:07.000Z", "Nivelles 01:13:07, before the hour, is kept");
+    assert.deepEqual(read.trains.find((t) => t.number === "9998"), outside);
+
+    const out = await check(["--date", "2026-10-25", ...route], replay(old));
+    assert.deepEqual([out.actualArrival, out.delayMinutes], [null, null]);
+    assert.ok(out.notes.includes("Actual arrival delay unknown for: S1 1974."));
+    await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(out) }), (err) => err instanceof CliError && err.code === "claim_not_eligible");
+    const scanned = (await runScan([...route, "--since", "2026-10-25", "--until", "2026-10-25"], replay(old))).output as any;
     assert.deepEqual([scanned.days[0].status, scanned.claims], ["unknown", []]);
   });
 });
