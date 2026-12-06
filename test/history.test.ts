@@ -100,6 +100,24 @@ describe("check on a date with cached Infrabel data", () => {
     assert.deepEqual(out.actuals.sources.map((s: any) => s.kind), ["infrabel", "manual"]);
   });
 
+  it("marks the official records a manual value replaced (2026-10-15)", async () => {
+    const out = await check([...trip("2026-10-15"), "--delay", "S32 2567=15"]);
+    const alighting = out.actuals.evidence[0].alighting;
+    assert.equal(alighting.actual, "2026-10-15T17:49:21+02:00");
+    assert.equal(alighting.overriddenBy, "manual");
+    assert.equal(out.actuals.evidence[0].boarding.overriddenBy, undefined);
+    assert.equal(out.actuals.evidence[2].alighting.overriddenBy, undefined);
+    assert.ok(out.notes.includes("S32 2567 arrival at Antwerpen-Berchem: manual 15 min late (17:57:00) replaces the official 17:49:21 (--delay/--observed-arrival flags)."));
+
+    const observed = await check([...trip("2026-10-15"), "--observed-arrival", "18:30"]);
+    assert.equal(observed.actualArrival, "2026-10-15T18:30:00+02:00");
+    assert.equal(observed.actuals.evidence[1].alighting.overriddenBy, "manual");
+    assert.ok(observed.notes.includes("Observed arrival 18:30:00 (--delay/--observed-arrival flags) replaces the official 18:38:29 of IC 4238 at Turnhout."));
+
+    const plain = await check(trip("2026-10-15"));
+    assert.ok(plain.actuals.evidence.every((e: any) => e.boarding?.overriddenBy === undefined && e.alighting?.overriddenBy === undefined));
+  });
+
   it("treats a train that did not stop at the boarding station as canceled (2026-10-06)", async () => {
     const out = await check([...trip("2026-10-06"), "--ticket", "flex"]);
 

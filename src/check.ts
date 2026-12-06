@@ -1,7 +1,7 @@
-import { type ActualsSource, type ActualsStatus, applyActuals, type ManualActuals, unmatchedTrains } from "./actuals.ts";
+import { type ActualsSource, type ActualsStatus, applyActuals, type ManualActuals, trainKey, unmatchedTrains } from "./actuals.ts";
 import { CliError } from "./errors.ts";
 import { type Alternative, type ArrivalBasis, evaluate, type FindAlternatives, type Journey, type Leg, type MissedConnection } from "./evaluate.ts";
-import { type Day, day as dayModel } from "./history.ts";
+import { type Day, day as dayModel, type Evidence } from "./history.ts";
 import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } from "./infrabel.ts";
 import type { Connections, IrailClient } from "./irail.ts";
 import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType } from "./rules.ts";
@@ -132,6 +132,27 @@ function legsTaken(planned: Journey, trainsTaken: string[], alternative: Alterna
   return [...planned.legs.slice(0, trainsTaken.length - alt.length), ...alt];
 }
 
+// Manual values beat official records for the trains they name: mark each replaced record and say
+// which official time gave way to which manual value.
+function markOverrides(evidence: Evidence[], legs: Leg[], manual: ManualActuals): string[] {
+  const notes: string[] = [];
+  evidence.forEach((e, i) => {
+    const leg = legs[i]!;
+    const values = manual.trains.get(trainKey(leg.train));
+    const sides = [
+      ["departure", values?.departureDelay, leg.from.planned, e.boarding],
+      ["arrival", values?.arrivalDelay, leg.to.planned, e.alighting],
+    ] as const;
+    for (const [side, delay, planned, record] of sides) {
+      if (delay === undefined || !record) continue;
+      record.overriddenBy = "manual";
+      const time = toIso(fromIso(planned) + delay * 60_000).slice(11, 19);
+      notes.push(`${leg.train} ${side} at ${record.station}: manual ${delay} min late (${time}) replaces the official ${record.actual.slice(11, 19)} (${manual.label}).`);
+    }
+  });
+  return notes;
+}
+
 export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<CheckOutput> {
   const depMs = brusselsToEpoch(q.date, q.dep);
   if (localTime(depMs) !== q.dep) throw new CliError("usage", `--dep: ${q.dep} does not exist on ${q.date} in Belgium (DST change)`);
@@ -221,9 +242,18 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   }
   // A computed arrival still in the future rests on forecasts or timetable times, not actuals.
   const finished = ev.actualArrival !== null && fromIso(ev.actualArrival) <= ctx.now();
-  const evidence = day ? day.evidence(legsTaken(planned, ev.trainsTaken, ev.fastestAlternative)) : [];
+  const taken = legsTaken(planned, ev.trainsTaken, ev.fastestAlternative);
+  const evidence = day ? day.evidence(taken) : [];
+  if (day && q.manual) {
+    notes.push(...markOverrides(evidence, taken, q.manual));
+  }
   const actuals: ActualsStatus = { available: finished, sources, tried, evidence };
 
+  const lastRecord = evidence.at(-1)?.alighting;
+  if (observedArrival && ev.actualArrival && ev.arrivalBasis !== "computed" && lastRecord && fromIso(ev.actualArrival) !== fromIso(lastRecord.actual)) {
+    lastRecord.overriddenBy = "manual";
+    notes.push(`Observed arrival ${ev.actualArrival.slice(11, 19)} (${q.manual!.label}) replaces the official ${lastRecord.actual.slice(11, 19)} of ${evidence.at(-1)!.train} at ${lastRecord.station}.`);
+  }
   if (ev.actualArrival !== null && !finished) {
     notes.push(`The journey has not finished yet (forecast arrival ${localTime(fromIso(ev.actualArrival))}); rerun after arrival.`);
   }

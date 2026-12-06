@@ -14,7 +14,8 @@ const HORIZON_S = 6 * 3600;
 const ALTERNATIVE_WINDOW_S = 3 * 3600;
 const MAX_ALTERNATIVES = 20;
 
-export type OfficialRecord = { station: string; ptcar: number; planned: string; actual: string; delaySeconds: number };
+// overriddenBy: a manual value replaced this official time in the computation.
+export type OfficialRecord = { station: string; ptcar: number; planned: string; actual: string; delaySeconds: number; overriddenBy?: "manual" };
 export type Evidence = { train: string; boarding: OfficialRecord | null; alighting: OfficialRecord | null };
 export type InfrabelSource = { kind: "infrabel"; dataset: string; date: string; url: string; license: typeof LICENSE };
 

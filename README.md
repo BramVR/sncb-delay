@@ -193,7 +193,7 @@ Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sn
 - Alternatives come from the cache too: every train that ran, with its actual times. From the station where a connection was missed (or a boarding point, when the trip ran late) the fastest catchable alternative is found among the trains leaving within 3 hours, up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins (then fewer transfers): a traveller takes the first train that gets them there. The evaluation rules are unchanged.
 - Alternatives and derived itineraries only use trains an ordinary domestic ticket covers; see [Ticket validity](#ticket-validity). A Eurostar or TGV that would have arrived sooner never cuts the delay.
 - `actuals.evidence` lists, per train taken, the official record for boarding and alighting: station, PTCAR, planned and actual time with seconds, delay in seconds.
-- Manual `--actuals`, `--delay` and `--observed-arrival` still apply on top.
+- Manual `--actuals`, `--delay` and `--observed-arrival` still apply on top. Each official record a manual value replaced is marked `overriddenBy: "manual"` in `actuals.evidence`, and a note names the train, the manual value and the official time it replaced.
 
 ### `scan`
 
