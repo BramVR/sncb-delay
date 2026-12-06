@@ -532,13 +532,21 @@ function tripInstants(doc: any): number[] {
 // trip and starts no later than the departure's day: the traveller's own train leaving seconds early at
 // 02:59:50+01:00, put an hour back, boarded them onto an earlier train, and a document can keep every time
 // outside the hour (S 9503 at 03:01+01:00 for a 03:02+01:00 departure) with only an origin delay of -62 min.
+// main (349f23c) read an observed HH:MM as the first instant after --dep, so 17:00 for a 17:10 departure
+// was saved as the next day, 1,410 min late; a fresh check rejects anything over 12 h from the plan.
 export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
   if (check.rulesVersion !== undefined && check.rulesVersion >= RULES_VERSION) return check.certainty;
   const saved = savedCertainty(check);
+  const reasons = [...saved.reasons];
+  if (check.actualArrival !== null && Math.abs(fromIso(check.actualArrival) - fromIso(check.planned.arrival)) > MAX_OBSERVED_OFF_PLAN_MS) {
+    reasons.push("observed arrival more than 12 h from the plan; rerun check");
+  }
   const dayStart = brusselsToEpoch(localDate(fromIso(check.planned.departure)), "00:00");
   const [start, end] = tripInstants(check).reduce(([lo, hi], t) => [Math.min(lo, t), Math.max(hi, t)], [dayStart, -Infinity]);
-  if (!touchesRepeatedHour(start / 1000, end / 1000)) return saved;
-  return { definite: false, reasons: [...saved.reasons, "the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check"] };
+  if (touchesRepeatedHour(start / 1000, end / 1000)) {
+    reasons.push("the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check");
+  }
+  return reasons.length === saved.reasons.length ? saved : { definite: false, reasons };
 }
 
 const hhmm = (iso: string) => iso.slice(11, 16);

@@ -86,6 +86,34 @@ describe("claim", () => {
     assert.deepEqual([out.form.trainsTaken, out.form.actualArrival, out.form.delayMinutes], [["S32 2567", "IC 4239"], "19:38", 60]);
   });
 
+  // main read an observed 17:00 for a 17:10 departure as 17:00 the next day: a saved 1,410-min delay.
+  it("refuses a legacy check whose arrival is more than 12 h from the plan, but not a version-2 one", async () => {
+    const doc = JSON.parse(readFileSync(new URL("./fixtures/check-main-349f23c.json", import.meta.url), "utf8"));
+    const [leg] = doc.planned.legs;
+    const legs = [{ ...leg, from: { ...leg.from, planned: "2026-12-04T17:10:00+01:00" }, to: { ...leg.to, planned: "2026-12-04T17:30:00+01:00" } }];
+    const rolled = {
+      ...doc,
+      planned: { ...doc.planned, departure: "2026-12-04T17:10:00+01:00", arrival: "2026-12-04T17:30:00+01:00", legs },
+      actualArrival: "2026-12-05T17:00:00+01:00",
+      arrivalBasis: "observed",
+      delayMinutes: 1410,
+      missedConnections: [],
+      fastestAlternative: null,
+      fasterIfOnTime: null,
+    };
+    await assert.rejects(claim([], JSON.stringify(rolled)), (err) => {
+      refusal(err);
+      assert.match((err as Error).message, /not definite: observed arrival more than 12 h from the plan; rerun check/);
+      return true;
+    });
+    // 12 h late exactly is still within the bound.
+    const atBound = { ...rolled, actualArrival: "2026-12-05T05:30:00+01:00", delayMinutes: 720 };
+    assert.equal(((await claim([], JSON.stringify(atBound))).output as any).form.delayMinutes, 720);
+    // A version-2 document is judged by its own certainty.
+    const current = { ...rolled, rulesVersion: 2, certainty: { definite: true, reasons: [], nextSteps: [] } };
+    assert.equal(((await claim([], JSON.stringify(current))).output as any).form.delayMinutes, 1410);
+  });
+
   it("refuses a branch-era check with an Infrabel-derived itinerary and no certainty (real 2026-09-21 Brussel-Zuid -> Luik-Guillemins)", async () => {
     const saved = readFileSync(new URL("./fixtures/check-branch-infrabel-planned.json", import.meta.url), "utf8");
     assert.deepEqual([JSON.parse(saved).planned.basis, JSON.parse(saved).certainty, JSON.parse(saved).delayMinutes], ["infrabel-planned", undefined, 60]);
