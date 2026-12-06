@@ -98,10 +98,12 @@ describe("check on a date with cached Infrabel data", () => {
       out.missedConnections.map((m: any) => [m.atStation.name, m.train, m.reason]),
       [["Puurs", "S32 2567", "canceled"]],
     );
+    // S32 2367 (17:36) and S32 2568 (18:06) both make IC 4239: a traveller at Puurs takes the first.
     assert.deepEqual(legSummary(out.fastestAlternative.legs), [
-      "S32 2568 Puurs 18:06+0 -> Antwerpen-Berchem 18:41+2",
+      "S32 2367 Puurs 17:36+0 -> Antwerpen-Berchem 18:12+1",
       "IC 4239 Antwerpen-Berchem 18:52+0 -> Turnhout 19:38+0",
     ]);
+    assert.deepEqual(out.trainsTaken, ["S32 2367", "IC 4239"]);
     assert.equal(out.delayMinutes, 60);
     assert.equal(out.compensation.tracks[0].reached, true);
     assert.equal(out.actuals.evidence[1].alighting.actual, "2026-10-06T19:37:48+02:00");
@@ -191,7 +193,7 @@ describe("scan", () => {
     assert.match(unknown.nextStep, /sncb-delay ingest --month 2026-10/);
 
     assert.equal(out.claims.length, 1);
-    assert.deepEqual(out.claims[0].form.trainsTaken, ["S32 2568", "IC 4239"]);
+    assert.deepEqual(out.claims[0].form.trainsTaken, ["S32 2367", "IC 4239"]);
     assert.equal(out.claims[0].form.actualArrival, "19:38");
     assert.equal(out.claims[0].form.claimDeadline, "2027-01-06");
     assert.equal(out.claims[0].deadlinePassed, false);

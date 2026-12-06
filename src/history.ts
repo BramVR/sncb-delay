@@ -158,8 +158,9 @@ export function day(data: DayData, places: Stations) {
     },
 
     // One candidate per distinct first train leaving the station within 3 h of `atMs` (actual time),
-    // each the earliest actual arrival at `to` when boarding that train first. Per arrival time only the
-    // candidate with the fewest legs is kept, so a direct train beats a detour that arrives together.
+    // each the earliest actual arrival at `to` when boarding that train first. Ordered by arrival, then
+    // earliest departure (a traveller takes the first train that gets them there), then fewest legs;
+    // evaluate keeps the first catchable candidate among equal arrivals.
     alternatives(stationId: string, atMs: number, to: number, minTransfer: number): Journey[] {
       const from = ptcarOfId(stationId);
       if (from === null) return [];
@@ -174,10 +175,8 @@ export function day(data: DayData, places: Stations) {
         const label = search([d], to, "actual", minTransfer, at + HORIZON_S);
         if (label) found.push({ label, departs: d.time });
       }
-      found.sort((x, y) => x.label.time - y.label.time || x.label.rides.length - y.label.rides.length || y.departs - x.departs);
-      const arrivals = new Set<number>();
+      found.sort((x, y) => x.label.time - y.label.time || x.departs - y.departs || x.label.rides.length - y.label.rides.length);
       return found
-        .filter((f) => !arrivals.has(f.label.time) && arrivals.add(f.label.time))
         .slice(0, MAX_ALTERNATIVES)
         .map((f) => ({ legs: f.label.rides.map((r) => leg(r, "actual")) }));
     },
