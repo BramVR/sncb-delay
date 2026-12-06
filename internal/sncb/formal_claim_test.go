@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,13 +46,72 @@ var claimTrips = []claimTrip{
 // Seconds from the planned arrival to the actual arrival; nil is an unknown arrival.
 var claimOffsets = []*int64{nil, ptr(int64(0)), ptr(int64(3599)), ptr(int64(3600)), ptr(int64(3660)), ptr(int64(12 * 3600)), ptr(int64(12*3600 + 1)), ptr(int64(13 * 3600))}
 
+// A time in the repeated hour placed in one field of a legacy document beyond the trip's planned
+// departure and arrival: one per source README "claim" lists for the window (planned legs, missed
+// connections, fastestAlternative and fasterIfOnTime, the official times in actuals.evidence), each field
+// alone, plus a free-text label, which is not read.
+type claimExtra struct {
+	name   string
+	counts bool // README reads it into the window
+	put    func(doc map[string]any, e string)
+}
+
+func synLeg(from, to any) map[string]any {
+	return map[string]any{"train": "IC 2", "from": map[string]any{"station": map[string]any{"name": "Synthetic C"}, "planned": from}, "to": map[string]any{"station": map[string]any{"name": "Synthetic D"}, "planned": to}}
+}
+
+var claimExtras = func() []*claimExtra {
+	planned := func(doc map[string]any) map[string]any { return doc["planned"].(map[string]any) }
+	evidence := func(side, field string) func(map[string]any, string) {
+		return func(doc map[string]any, e string) {
+			doc["actuals"].(map[string]any)["evidence"] = []any{map[string]any{"train": "IC 1", side: map[string]any{field: e}}}
+		}
+	}
+	out := []*claimExtra{
+		{"label in the hour", false, func(doc map[string]any, e string) {
+			doc["actuals"].(map[string]any)["sources"] = []any{map[string]any{"kind": "manual", "label": e}}
+		}},
+		{"planned leg departure", true, func(doc map[string]any, e string) {
+			planned(doc)["legs"] = append(planned(doc)["legs"].([]any), synLeg(e, nil))
+		}},
+		{"planned leg arrival", true, func(doc map[string]any, e string) {
+			planned(doc)["legs"] = append(planned(doc)["legs"].([]any), synLeg(nil, e))
+		}},
+		{"evidence boarding planned", true, evidence("boarding", "planned")},
+		{"evidence boarding actual", true, evidence("boarding", "actual")},
+		{"evidence alighting planned", true, evidence("alighting", "planned")},
+		{"evidence alighting actual", true, evidence("alighting", "actual")},
+	}
+	for _, f := range []string{"plannedDeparture", "actualDeparture", "arrivedAt"} {
+		out = append(out, &claimExtra{"missed connection " + f, true, func(doc map[string]any, e string) {
+			doc["missedConnections"] = []any{map[string]any{"train": "IC 1", f: e}}
+		}})
+	}
+	for _, key := range []string{"fastestAlternative", "fasterIfOnTime"} {
+		out = append(out,
+			&claimExtra{key + " arrival", true, func(doc map[string]any, e string) { doc[key] = map[string]any{"arrival": e} }},
+			&claimExtra{key + " leg departure", true, func(doc map[string]any, e string) { doc[key] = map[string]any{"legs": []any{synLeg(e, nil)}} }},
+			&claimExtra{key + " leg arrival", true, func(doc map[string]any, e string) { doc[key] = map[string]any{"legs": []any{synLeg(nil, e)}} }})
+	}
+	return out
+}()
+
+func extraNamed(name string) *claimExtra {
+	for _, e := range claimExtras {
+		if e.name == name {
+			return e
+		}
+	}
+	panic(name)
+}
+
 type claimDoc struct {
 	trip         claimTrip
 	rulesVersion *int
 	certainty    *bool // nil: no certainty field
 	basis        *string
 	offset       *int64
-	extra        string // "", "evidence in the hour", "label in the hour"
+	extra        *claimExtra // nil: none
 }
 
 func (c claimDoc) json() string {
@@ -67,19 +127,11 @@ func (c claimDoc) json() string {
 		delay = floorMinutes(*c.offset)
 		reached = floorMinutes(*c.offset) >= 60
 	}
-	sources := []any{}
-	evidence := []any{}
-	switch c.extra {
-	case "evidence in the hour":
-		evidence = append(evidence, map[string]any{"train": "IC 1", "boarding": nil, "alighting": map[string]any{"planned": at(repeatedFrom.Add(30 * time.Minute)), "actual": at(repeatedFrom.Add(30 * time.Minute))}})
-	case "label in the hour":
-		sources = append(sources, map[string]any{"kind": "manual", "label": at(repeatedFrom.Add(30 * time.Minute))})
-	}
 	doc := map[string]any{
 		"schema":        "sncb-delay/check@1",
 		"query":         map[string]any{"date": c.trip.date},
 		"planned":       planned,
-		"actuals":       map[string]any{"sources": sources, "evidence": evidence},
+		"actuals":       map[string]any{"sources": []any{}, "evidence": []any{}},
 		"actualArrival": actual,
 		"delayMinutes":  delay,
 		"trainsTaken":   []any{"IC 1"},
@@ -95,6 +147,9 @@ func (c claimDoc) json() string {
 		}
 		doc["certainty"] = map[string]any{"definite": *c.certainty, "reasons": reasons, "nextSteps": []any{}}
 	}
+	if c.extra != nil {
+		c.extra.put(doc, at(repeatedFrom.Add(30*time.Minute)))
+	}
 	b, err := json.Marshal(doc)
 	if err != nil {
 		panic(err)
@@ -102,45 +157,59 @@ func (c claimDoc) json() string {
 	return string(b)
 }
 
+// A reason claim must name (README "claim": the warning names every reason; the refusal lists
+// certainty.reasons), by a phrase README quotes or a word the reason cannot do without. want: 1 must
+// appear, -1 must not, 0 either.
+type claimReason struct {
+	text string
+	want int
+}
+
 // Oracle for claim, from README "claim": exit 1 invalid_check for a rulesVersion without certainty;
 // else eligible iff the arrival is known, the 60-minute track is reached and the check is definite, where
 // a rulesVersion 2+ document is definite as its certainty says and an older one by the legacy rules.
-func (c claimDoc) oracle() (eligible bool, invalid bool) {
+// reasons are what the refusal and the forced warning must and must not name.
+func (c claimDoc) oracle() (eligible, invalid bool, reasons []claimReason) {
 	if c.rulesVersion != nil && c.certainty == nil {
-		return false, true
+		return false, true, nil
 	}
-	var definite bool
-	switch {
-	case c.rulesVersion != nil && *c.rulesVersion >= 2:
-		definite = *c.certainty
-	default:
-		if c.certainty != nil {
-			definite = *c.certainty
-		} else {
-			definite = c.basis == nil || *c.basis == "irail" || *c.basis == "irail-timetable"
-		}
+	must := func(applies bool) int { return map[bool]int{true: 1, false: -1}[applies] }
+	reached := c.offset != nil && floorMinutes(*c.offset) >= 60
+	track := claimReason{"60", must(!reached)}
+	if c.offset == nil {
+		track.want = 0 // an unknown arrival is the reason; naming the track too is fine
+	}
+	legacy := c.rulesVersion == nil || *c.rulesVersion < 2
+	far, touches := false, false
+	if legacy {
 		start, end := c.trip.localMidnight, c.trip.arr
 		if c.trip.dep.Before(start) {
 			start = c.trip.dep
 		}
 		if c.offset != nil {
-			if *c.offset > 12*3600 || *c.offset < -12*3600 {
-				definite = false
-			}
+			far = *c.offset > 12*3600 || *c.offset < -12*3600
 			if a := c.trip.arr.Add(time.Duration(*c.offset) * time.Second); a.After(end) {
 				end = a
 			}
 		}
 		// README: the window runs from the start of the departure's day, or the trip's earliest time if
-		// earlier, to its latest time; official evidence counts, a free-text label does not.
-		if e := repeatedFrom.Add(30 * time.Minute); c.extra == "evidence in the hour" {
+		// earlier, to its latest time; the listed fields count, free text such as a label does not.
+		if e := repeatedFrom.Add(30 * time.Minute); c.extra != nil && c.extra.counts {
 			start, end = minTime(start, e), maxTime(end, e)
 		}
-		if !end.Before(repeatedFrom) && start.Before(repeatedTo) {
-			definite = false
-		}
+		touches = !end.Before(repeatedFrom) && start.Before(repeatedTo)
 	}
-	return c.offset != nil && floorMinutes(*c.offset) >= 60 && definite, false
+	uncertain := []claimReason{
+		{"synthetic reason", must(c.certainty != nil && !*c.certainty)},
+		{"infrabel-planned", must(legacy && c.certainty == nil && c.basis != nil && *c.basis == "infrabel-planned")},
+		{"observed arrival more than 12 h from the plan; rerun check", must(far)},
+		{"computed before the clock-change fix; rerun check", must(touches)},
+	}
+	definite := true
+	for _, r := range uncertain {
+		definite = definite && r.want != 1
+	}
+	return reached && definite, false, append([]claimReason{{"unknown", must(c.offset == nil)}, track}, uncertain...)
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -164,9 +233,21 @@ func claimDocs() []claimDoc {
 			for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
 				for _, basis := range []*string{nil, ptr("irail"), ptr("irail-timetable"), ptr("infrabel-planned")} {
 					for _, off := range claimOffsets {
-						for _, extra := range []string{"", "evidence in the hour", "label in the hour"} {
+						for _, extra := range []*claimExtra{nil, extraNamed("label in the hour"), extraNamed("evidence alighting actual")} {
 							docs = append(docs, claimDoc{trip, rv, cert, basis, off, extra})
 						}
+					}
+				}
+			}
+		}
+	}
+	// Each legacy timestamp source alone, on every trip, with the fields that decide whether it is read.
+	for _, extra := range claimExtras {
+		for _, trip := range claimTrips {
+			for _, rv := range []*int{nil, ptr(1), ptr(2)} {
+				for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
+					for _, off := range []*int64{nil, ptr(int64(3600)), ptr(int64(12*3600 + 1))} {
+						docs = append(docs, claimDoc{trip, rv, cert, nil, off, extra})
 					}
 				}
 			}
@@ -196,7 +277,7 @@ func TestFormalClaimGate(t *testing.T) {
 	for _, c := range docs {
 		text := c.json()
 		deps.ReadInput = func(string) (string, error) { return text, nil }
-		eligible, invalid := c.oracle()
+		eligible, invalid, reasons := c.oracle()
 		for _, force := range []bool{false, true} {
 			args := []string{"claim", "--check", "-"}
 			if force {
@@ -208,11 +289,12 @@ func TestFormalClaimGate(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 				t.Fatalf("%+v: output is not JSON: %s", c, out.String())
 			}
-			errCode := ""
+			errCode, message := "", ""
 			if e, ok := got["error"].(map[string]any); ok {
 				errCode, _ = e["code"].(string)
+				message, _ = e["message"].(string)
 			}
-			_, warned := got["warning"]
+			warning, warned := got["warning"].(string)
 			switch {
 			case invalid:
 				if code != 1 || errCode != "invalid_check" {
@@ -225,6 +307,15 @@ func TestFormalClaimGate(t *testing.T) {
 			default:
 				if code != 0 || warned == eligible {
 					t.Fatalf("%s, force %v: exit %d warning %v, want 0 with warning %v\n%s", c.describe(), force, code, warned, !eligible, text)
+				}
+				message = warning
+			}
+			if invalid || eligible {
+				continue
+			}
+			for _, r := range reasons {
+				if has := strings.Contains(message, r.text); (r.want == 1 && !has) || (r.want == -1 && has) {
+					t.Fatalf("%s, force %v: %q must %sname %q\n%s", c.describe(), force, message, map[bool]string{true: "", false: "not "}[r.want == 1], r.text, text)
 				}
 			}
 		}
@@ -254,5 +345,9 @@ func (c claimDoc) describe() string {
 		}
 		return "absent"
 	}
-	return fmt.Sprintf("trip %q, rulesVersion %s, certainty.definite %s, basis %s, arrival offset %s, extra %q", c.trip.name, f(c.rulesVersion), f(c.certainty), f(c.basis), f(c.offset), c.extra)
+	extra := "none"
+	if c.extra != nil {
+		extra = c.extra.name + " in the repeated hour"
+	}
+	return fmt.Sprintf("trip %q, rulesVersion %s, certainty.definite %s, basis %s, arrival offset %s, extra %s", c.trip.name, f(c.rulesVersion), f(c.certainty), f(c.basis), f(c.offset), extra)
 }

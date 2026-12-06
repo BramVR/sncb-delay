@@ -80,30 +80,46 @@ func officialTime(planned, actual int64) (int64, bool) {
 	return actual, true
 }
 
-// estimated fills every missing official time with its planned time plus the train's last known delay,
-// never before its previous time: the estimate the code must never make, used only to ask whether a
-// gap could have mattered.
-func (n synNet) estimated() synNet {
-	out := make(synNet, len(n))
-	for i, tr := range n {
-		tr.stops = slices.Clone(tr.stops)
-		delay, last := int64(0), int64(-1)<<62
-		fill := func(planned int64, actual *int64) {
-			if planned == noTime {
-				return
-			}
-			if *actual == noTime {
-				*actual = max(planned+delay, last)
-			}
-			delay, last = *actual-planned, *actual
-		}
-		for j := range tr.stops {
-			fill(tr.stops[j].parr, &tr.stops[j].aarr)
-			fill(tr.stops[j].pdep, &tr.stops[j].adep)
-		}
-		out[i] = tr
+// fill says which times the oracle may use. fillNone: official times only, what the code may board and
+// leave on. fillFeasible and fillAll also complete each missing official time with any value between the
+// train's neighbouring official times (README: missing times are never estimated, so a route through any
+// such completion cannot be ruled out). These are the only bounds the data gives: a train may be early.
+// fillFeasible leaves out one class, a first departure planned past the 3-hour window, which is the open
+// finding TestFormalGapAtWindowEdge; the seeded sample would otherwise stop at it before checking anything
+// else. The finding test sets gapMode to fillAll.
+type fill int
+
+const (
+	fillNone fill = iota
+	fillFeasible
+	fillAll
+)
+
+// gapMode is the completion checkSearch and checkOwnTrip use to ask whether a gap could have mattered.
+var gapMode = fillFeasible
+
+// neighbours bounds a missing time at stop j (its departure when dep): the train's latest official time
+// before it and its earliest official time after it, in route order, arrival before departure.
+func (tr synTrain) neighbours(j int, dep bool) (lo, hi int64) {
+	lo, hi = int64(-1)<<62, int64(1)<<62
+	at := 2 * j
+	if dep {
+		at++
 	}
-	return out
+	for k, s := range tr.stops {
+		for side, v := range [2][2]int64{{s.parr, s.aarr}, {s.pdep, s.adep}} {
+			if v[0] == noTime || v[1] == noTime {
+				continue
+			}
+			switch pos := 2*k + side; {
+			case pos < at:
+				lo = max(lo, v[1])
+			case pos > at:
+				hi = min(hi, v[1])
+			}
+		}
+	}
+	return lo, hi
 }
 
 type synRide struct{ train, board, alight int }
@@ -134,13 +150,18 @@ const (
 	windowS    = 3 * 3600 // README: trains leaving within 3 hours
 	horizonX   = 6 * 3600 // arrivals considered: up to 6 hours after the earliest boarding
 	maxTrainsX = 3        // README: up to 2 transfers
+	// The docs state no cap on candidates. This is the code's cap (maxAlternatives), checked here as a
+	// stated bound and written out so a change to it fails: evaluate sees at most this many.
+	maxCandidatesX = 20
 )
 
 // itins is the brute-force oracle: every itinerary from `from` to `to` of at most 3 trains (2 transfers,
 // README), each a train a domestic ticket covers, ridden once, boarded and left only at stops with an
 // official time, the first leaving `from` at or after eb (epoch s) and within 3 hours, each transfer at
 // the same station with at least mt minutes, arriving within the 6-hour horizon.
-func (n synNet) itins(from, to int, eb, mt int64) []synItin {
+// With f other than fillNone, a stop missing its official time is boarded or left at the earliest
+// completion that fits (see fill): never before the train's previous official time, never after its next.
+func (n synNet) itins(from, to int, eb, mt int64, f fill) []synItin {
 	var out []synItin
 	used := make([]bool, len(n))
 	var walk func(rides []synRide, at int, ready, dep0 int64)
@@ -156,22 +177,37 @@ func (n synNet) itins(from, to int, eb, mt int64) []synItin {
 				if b.st != at {
 					continue
 				}
+				earliest, latest := ready+mt*60, int64(1)<<62
+				if len(rides) == 0 {
+					earliest, latest = eb, eb+windowS
+				}
 				d, ok := officialTime(b.pdep, b.adep)
 				if !ok {
+					if f == fillNone || b.pdep == noTime || (f == fillFeasible && len(rides) == 0 && b.pdep > eb+windowS) {
+						continue
+					}
+					lo, hi := tr.neighbours(bi, true)
+					d, latest = max(lo, earliest), min(latest, hi)
+				}
+				if d < earliest || d > latest {
 					continue
 				}
 				if len(rides) == 0 {
-					if d < eb || d > eb+windowS {
-						continue
-					}
 					dep0 = d
-				} else if d < ready+mt*60 {
-					continue
 				}
 				for ai := bi + 1; ai < len(tr.stops); ai++ {
 					a := tr.stops[ai]
 					arr, ok := officialTime(a.parr, a.aarr)
-					if !ok || arr > eb+horizonX {
+					if !ok {
+						if f == fillNone || a.parr == noTime {
+							continue
+						}
+						lo, hi := tr.neighbours(ai, false)
+						if arr = max(lo, d); arr > hi {
+							continue
+						}
+					}
+					if arr > eb+horizonX {
 						continue
 					}
 					next := append(slices.Clip(rides), synRide{ti, bi, ai})
@@ -210,13 +246,14 @@ func (x searchResult) String() string {
 
 // checkSearch compares Day.alternatives with the oracle: one candidate per first train that can reach
 // `to`, each with that train's earliest arrival over every valid itinerary (fewest trains among those),
-// ordered by arrival, then departure, then trains; and a gap that could have given an earlier arrival
-// must be reported (README: the result is then not definite).
+// ordered by arrival, then departure, then trains, at most maxCandidatesX, each first train once; a gap
+// that could have given an earlier arrival under some feasible completion (gapMode) must be reported
+// (README: the result is then not definite), and every reported stop must be a real gap.
 func checkSearch(t *testing.T, n synNet, from, to int, eb, mt int64) {
 	t.Helper()
 	day := n.day()
 	journeys, unusable := day.alternatives("ptcar:"+strconv.Itoa(from), eb*1000, to, mt)
-	all := n.itins(from, to, eb, mt)
+	all := n.itins(from, to, eb, mt, fillNone)
 	type group struct {
 		dep, arr int64
 		legs     int
@@ -246,7 +283,11 @@ func checkSearch(t *testing.T, n synNet, from, to int, eb, mt int64) {
 		}
 		return a.legs - b.legs
 	})
+	if len(want) > maxCandidatesX {
+		want = want[:maxCandidatesX]
+	}
 	var got []searchResult
+	firsts := map[string]bool{}
 	for _, j := range journeys {
 		for _, l := range j.Legs {
 			if l.From.Delay == nil || l.To.Delay == nil {
@@ -255,6 +296,10 @@ func checkSearch(t *testing.T, n synNet, from, to int, eb, mt int64) {
 		}
 		got = append(got, searchResult{officialAt(j.last().To), officialAt(j.Legs[0].From), len(j.Legs)})
 		first := strings.TrimPrefix(j.Legs[0].VehicleID, "infrabel:")
+		if firsts[first] {
+			t.Fatalf("search from %d at %s returned two candidates whose first train is %s: one per first train\n%s", from, iso(eb), first, n.describe())
+		}
+		firsts[first] = true
 		var g *group
 		for ti, gg := range groups {
 			if n[ti].number == first {
@@ -268,13 +313,46 @@ func checkSearch(t *testing.T, n synNet, from, to int, eb, mt int64) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("search from %d to %d at %s (min transfer %d): got (arrival, departure, trains) %v, want %v\n%s", from, to, iso(eb), mt, got, want, n.describe())
 	}
-	if bestArr(n.estimated().itins(from, to, eb, mt)) < bestArr(all) && len(unusable) == 0 {
-		t.Fatalf("search from %d at %s: a missing official time could give an earlier arrival, but nothing was reported\n%s", from, iso(eb), n.describe())
+	if filled := bestArr(n.itins(from, to, eb, mt, gapMode)); filled < bestArr(all) && len(unusable) == 0 {
+		t.Fatalf("search from %d to %d at %s (min transfer %d): completing a missing official time within its train's official neighbours gives arrival %s, earlier than %s, but nothing was reported\n%s", from, to, iso(eb), mt, iso(filled)[11:19], arrText(bestArr(all)), n.describe())
 	}
+	n.checkReported(t, unusable)
 }
 
 // officialAt: a real stop's official time in epoch seconds.
 func officialAt(s Stop) int64 { return (fromIso(s.Planned) + int64(jsRound(*s.Delay*minuteMs))) / 1000 }
+
+func arrText(t int64) string {
+	if t == int64(1)<<62 {
+		return "none"
+	}
+	return iso(t)[11:19]
+}
+
+// checkReported: every stop the search names as skipped is one with a planned time and no official
+// time (README: the reason "names the train and stop"). A skipped stop that is not a gap would make a
+// complete check read as not definite.
+func (n synNet) checkReported(t *testing.T, reported []string) {
+	t.Helper()
+	gaps := map[string]bool{}
+	for _, tr := range n {
+		for _, s := range tr.stops {
+			for _, side := range []struct {
+				name            string
+				planned, actual int64
+			}{{"arrival", s.parr, s.aarr}, {"departure", s.pdep, s.adep}} {
+				if side.planned != noTime && side.actual == noTime {
+					gaps[fmt.Sprintf("%s at Synthetic %d (planned %s %s, no official time)", synLabel(tr), s.st, side.name, iso(side.planned)[11:19])] = true
+				}
+			}
+		}
+	}
+	for _, r := range reported {
+		if !gaps[r] {
+			t.Fatalf("the search reported %q as skipped, but no stop in the network lacks that official time\n%s", r, n.describe())
+		}
+	}
+}
 
 func bestArr(its []synItin) int64 {
 	best := int64(1) << 62
@@ -336,10 +414,7 @@ func (o ownLeg) leg() Leg {
 // order: an alternative replaces the arrival only if strictly earlier, and among equal arrivals staying
 // on the train boarded there wins. An alternative made of the same trains as the rest of the plan is
 // the plan itself and is skipped. accept holds every trainsTaken the rules allow.
-func oracleTrip(n synNet, own []ownLeg, mt int64, estimate bool) (arrival *int64, accept map[string]bool) {
-	if estimate {
-		n = n.estimated()
-	}
+func oracleTrip(n synNet, own []ownLeg, mt int64, f fill) (arrival *int64, accept map[string]bool) {
 	dest := own[len(own)-1].alightSt
 	ownLabels := make([]string, len(own))
 	for i, o := range own {
@@ -402,7 +477,7 @@ func oracleTrip(n synNet, own []ownLeg, mt int64, estimate bool) (arrival *int64
 			dep = o.adep
 		}
 		if o.canceled || ready+transfer*60 > dep {
-			best := pick(n.itins(o.boardSt, dest, ready+transfer*60, mt), "")
+			best := pick(n.itins(o.boardSt, dest, ready+transfer*60, mt, f), "")
 			if len(best) == 0 {
 				return nil, map[string]bool{}
 			}
@@ -422,7 +497,7 @@ func oracleTrip(n synNet, own []ownLeg, mt int64, estimate bool) (arrival *int64
 		for _, b := range points {
 			rest := strings.Join(ownLabels[b.index:], "|")
 			var its []synItin
-			for _, it := range n.itins(b.st, dest, b.eb, mt) {
+			for _, it := range n.itins(b.st, dest, b.eb, mt, f) {
 				if strings.Join(n.labels(it.rides), "|") != rest {
 					its = append(its, it)
 				}
@@ -437,7 +512,8 @@ func oracleTrip(n synNet, own []ownLeg, mt int64, estimate bool) (arrival *int64
 
 // checkTrip runs the real evaluate on a synthetic own trip, its alternatives from Day.alternatives as
 // check wires them, and compares arrival, delayMinutes and trainsTaken with oracleTrip; a gap that could
-// have given an earlier arrival must make the result not definite (be reported as unusable).
+// have given an earlier arrival under some feasible completion (gapMode) must make the result not
+// definite (be reported as unusable), and every reported stop must be a real gap.
 func checkOwnTrip(t *testing.T, n synNet, own []ownLeg, mt int64) {
 	t.Helper()
 	day := n.day()
@@ -458,7 +534,8 @@ func checkOwnTrip(t *testing.T, n synNet, own []ownLeg, mt int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, accept := oracleTrip(n, own, mt, false)
+	want, accept := oracleTrip(n, own, mt, fillNone)
+	n.checkReported(t, unusable.values())
 	fail := func(format string, a ...any) {
 		t.Helper()
 		var plan []string
@@ -483,8 +560,8 @@ func checkOwnTrip(t *testing.T, n synNet, own []ownLeg, mt int64) {
 		if !accept[strings.Join(ev.TrainsTaken, "|")] {
 			fail("trainsTaken %v, want one of %v", ev.TrainsTaken, keys(accept))
 		}
-		if filled, _ := oracleTrip(n, own, mt, true); filled != nil && *filled < *want && unusable.size() == 0 {
-			fail("a missing official time could give arrival %s instead of %s, but the search reported no skipped stop, so the result would read as definite", iso(*filled)[11:19], iso(*want)[11:19])
+		if filled, _ := oracleTrip(n, own, mt, gapMode); filled != nil && *filled < *want && unusable.size() == 0 {
+			fail("completing a missing official time within its train's official neighbours gives arrival %s instead of %s, but the search reported no skipped stop, so the result would read as definite", iso(*filled)[11:19], iso(*want)[11:19])
 		}
 	}
 }
@@ -777,4 +854,121 @@ func TestFormalTripExhaustive(t *testing.T) {
 		}
 	}
 	t.Logf("%d synthetic trips", checked)
+}
+
+// --- explicit boundary cases ----------------------------------------------------------------------
+
+// Boundary cases for the gap oracle, each a small synthetic network: what the oracle itself must say
+// (official times only, feasible completions with and without the open window-edge class), then the
+// real search against it. The oracle values pin what "a gap could have mattered" means, so a return to
+// a single guess per missing time (such as carrying the train's last known delay) fails here.
+func TestFormalGapBounds(t *testing.T) {
+	at := func(hhmmss string) int64 { return brusselsToEpochSeconds(synDate, hhmmss) }
+	none := int64(1) << 62
+	cases := []struct {
+		name                       string
+		n                          synNet
+		from, to                   int
+		eb, mt                     int64
+		official, feasible, filled int64 // best arrival with fillNone, fillFeasible, fillAll
+	}{
+		{
+			// 80 min late into 1, departure missing: carrying the delay puts it at 08:42, before the
+			// traveller is ready at 08:45, but it may have left any time up to its 09:00 arrival at 2.
+			name: "completion later than the carried delay",
+			n: synNet{
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{3, noTime, at("07:00:00"), noTime, at("08:20:00")}, {1, at("07:20:00"), at("07:22:00"), at("08:40:00"), noTime}, {2, at("07:50:00"), noTime, at("09:00:00"), noTime}}},
+				{"1002", "L-2", "SNCB/NMBS", []synStop{{1, noTime, at("09:30:00"), noTime, at("09:30:00")}, {2, at("10:00:00"), noTime, at("10:00:00"), noTime}}},
+			},
+			from: 1, to: 2, eb: at("08:45:00"), mt: 2,
+			official: at("10:00:00"), feasible: at("09:00:00"), filled: at("09:00:00"),
+		},
+		{
+			// Planned to leave 1 at 08:30 with no official time, but officially at 2 by 08:10: it cannot
+			// be boarded at 08:20.
+			name: "completion bounded by the next official time",
+			n: synNet{
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{1, noTime, at("08:30:00"), noTime, noTime}, {2, at("08:50:00"), noTime, at("08:10:00"), noTime}}},
+			},
+			from: 1, to: 2, eb: at("08:20:00"), mt: 2,
+			official: none, feasible: none, filled: none,
+		},
+		{
+			// Arrival at 2 missing: the earliest completion is the train's departure from 1.
+			name: "missing arrival completed at its previous official time",
+			n: synNet{
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{1, noTime, at("08:10:00"), noTime, at("08:12:00")}, {2, at("08:40:00"), at("08:41:00"), noTime, noTime}, {3, at("09:00:00"), noTime, at("09:30:00"), noTime}}},
+			},
+			from: 1, to: 2, eb: at("08:00:00"), mt: 2,
+			official: none, feasible: at("08:12:00"), filled: at("08:12:00"),
+		},
+		{
+			// A transfer at 2 onto a departure with no official time, planned 08:55 before the traveller
+			// is ready at 09:02: completed at 09:02, between its 08:50 arrival and 09:20 at 3.
+			name: "transfer completion clamped to the minimum transfer",
+			n: synNet{
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{1, noTime, at("08:30:00"), noTime, at("08:30:00")}, {2, at("09:00:00"), noTime, at("09:00:00"), noTime}}},
+				{"1002", "L-2", "SNCB/NMBS", []synStop{{4, noTime, at("08:20:00"), noTime, at("08:20:00")}, {2, at("08:50:00"), at("08:55:00"), at("08:50:00"), noTime}, {3, at("09:20:00"), noTime, at("09:20:00"), noTime}}},
+			},
+			from: 1, to: 3, eb: at("08:00:00"), mt: 2,
+			official: none, feasible: at("09:20:00"), filled: at("09:20:00"),
+		},
+		{
+			// The open finding (TestFormalGapAtWindowEdge): planned past the 3 h window, yet it may have
+			// left inside it. fillFeasible leaves it out; fillAll does not.
+			name: "first departure planned past the window",
+			n: synNet{
+				{"1101", "L-1", "SNCB/NMBS", []synStop{{3, noTime, at("10:50:00"), noTime, at("10:50:00")}, {1, at("12:40:00"), noTime, at("12:40:00"), noTime}}},
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{5, noTime, at("10:25:00"), noTime, at("10:24:00")}, {3, at("10:59:00"), at("11:01:00"), at("10:58:00"), noTime}, {1, at("11:06:00"), noTime, noTime, noTime}}},
+			},
+			from: 3, to: 1, eb: at("08:00:00"), mt: 2,
+			official: at("12:40:00"), feasible: at("12:40:00"), filled: at("10:58:00"),
+		},
+		{
+			// Official first departures exactly at the window's end board; one second later does not.
+			name: "window end on official times",
+			n: synNet{
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{1, noTime, at("11:00:00"), noTime, at("11:00:00")}, {2, at("11:30:00"), noTime, at("11:30:00"), noTime}}},
+				{"1002", "L-2", "SNCB/NMBS", []synStop{{1, noTime, at("11:00:00"), noTime, at("11:00:01")}, {2, at("11:20:00"), noTime, at("11:20:01"), noTime}}},
+			},
+			from: 1, to: 2, eb: at("08:00:00"), mt: 2,
+			official: at("11:30:00"), feasible: at("11:30:00"), filled: at("11:30:00"),
+		},
+	}
+	for _, c := range cases {
+		for _, f := range []struct {
+			mode fill
+			want int64
+		}{{fillNone, c.official}, {fillFeasible, c.feasible}, {fillAll, c.filled}} {
+			if got := bestArr(c.n.itins(c.from, c.to, c.eb, c.mt, f.mode)); got != f.want {
+				t.Fatalf("%s: oracle best arrival with fill %d is %s, want %s\n%s", c.name, f.mode, arrText(got), arrText(f.want), c.n.describe())
+			}
+		}
+		checkSearch(t, c.n, c.from, c.to, c.eb, c.mt)
+	}
+}
+
+// Candidate identity and the cap: two first trains with identical times are two candidates, and a
+// station with more first trains than the cap returns exactly the cap, earliest arrivals first.
+func TestFormalSearchCandidates(t *testing.T) {
+	at := func(hhmmss string) int64 { return brusselsToEpochSeconds(synDate, hhmmss) }
+	twins := synNet{
+		{"1001", "IC 30", "SNCB/NMBS", []synStop{{1, noTime, at("08:10:00"), noTime, at("08:10:00")}, {2, at("08:40:00"), noTime, at("08:40:00"), noTime}}},
+		{"1002", "L-2", "SNCB/NMBS", []synStop{{1, noTime, at("08:10:00"), noTime, at("08:10:00")}, {2, at("08:40:00"), noTime, at("08:40:00"), noTime}}},
+	}
+	checkSearch(t, twins, 1, 2, at("08:00:00"), 2)
+	for _, count := range []int{maxCandidatesX, maxCandidatesX + 1, maxCandidatesX + 5} {
+		var n synNet
+		for i := 0; i < count; i++ {
+			// Later departures arrive earlier, so the cap must keep the fastest, not the first to leave.
+			dep := at("08:05:00") + int64(i)*5*60
+			arr := at("12:00:00") - int64(i)*60
+			n = append(n, synTrain{strconv.Itoa(1000 + i), "IC 30", "SNCB/NMBS", []synStop{{1, noTime, dep, noTime, dep}, {2, arr - 60, noTime, arr, noTime}}})
+		}
+		checkSearch(t, n, 1, 2, at("08:00:00"), 2)
+		journeys, _ := n.day().alternatives("ptcar:1", at("08:00:00")*1000, 2, 2)
+		if want := min(count, maxCandidatesX); len(journeys) != want {
+			t.Fatalf("%d first trains: %d candidates, want %d", count, len(journeys), want)
+		}
+	}
 }

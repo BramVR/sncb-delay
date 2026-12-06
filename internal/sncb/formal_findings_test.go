@@ -14,10 +14,12 @@ import (
 	"testing"
 )
 
-// README "claim": it refuses when "the 60-minute track is not reached". Every combination of a known
-// arrival with delayMinutes (null, 59, 60) and the track's reached (null, false, true) on a current,
-// definite document: a form must never print a delay below 60 minutes without --force. check never
-// writes reached that disagrees with delayMinutes, so only a hand-made or edited document reaches this.
+// Hardening probe, not a documented promise broken. README "claim" refuses when "the 60-minute track is
+// not reached", and claim judges exactly that flag. This asks whether claim also cross-checks
+// delayMinutes: every combination of delayMinutes (null, 59, 60) and the track's reached (null, false,
+// true) on a current, definite document with a known arrival. check never writes a reached that
+// disagrees with delayMinutes, so only a hand-made or edited document fails here; no unedited check
+// below 60 minutes can claim.
 func TestFormalClaimNeverBelowSixty(t *testing.T) {
 	trip := claimTrips[0]
 	deps := claimDeps(t, "")
@@ -59,5 +61,7 @@ func TestFormalGapAtWindowEdge(t *testing.T) {
 		{"1001", "IC 30", "SNCB/NMBS", []synStop{{5, noTime, at("10:25:00"), noTime, at("10:24:00")}, {3, at("10:59:00"), at("11:01:00"), at("10:58:00"), noTime}, {1, at("11:06:00"), noTime, noTime, noTime}}},
 	}
 	own := []ownLeg{{"IC 1100", "1100", 3, 1, at("08:00:00"), at("08:30:00"), noTime, noTime, true}}
+	gapMode = fillAll // the class fillFeasible leaves out of the seeded sample
+	defer func() { gapMode = fillFeasible }()
 	checkOwnTrip(t, n, own, 2)
 }
