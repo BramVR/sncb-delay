@@ -4,6 +4,7 @@ export type ErrorCode =
   | "invalid_actuals"
   | "invalid_check"
   | "no_matching_departure"
+  | "ambiguous_departure"
   | "itinerary_unknown"
   | "irail_error"
   | "claim_not_eligible"

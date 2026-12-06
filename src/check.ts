@@ -89,6 +89,27 @@ function noMatch(q: CheckQuery, nearest: Journey[]): CliError {
   });
 }
 
+// On the autumn change a wall-clock --dep names two instants. Two departures at different instants are
+// two trips; response order must never pick one.
+function ambiguousDeparture(q: CheckQuery, journeys: Journey[]): CliError {
+  const departures = journeys
+    .map((j) => ({ departure: j.legs[0]!.from.planned, utcOffset: j.legs[0]!.from.planned.slice(19), trains: trains(j.legs) }))
+    .sort((a, b) => fromIso(a.departure) - fromIso(b.departure));
+  const list = departures.map((d) => `${d.departure.slice(11, 19)}${d.utcOffset} (${d.trains.join(" + ")})`).join(" and ");
+  return new CliError(
+    "ambiguous_departure",
+    `--dep ${q.dep} on ${q.date} falls in the hour repeated by the autumn clock change, and departures at both instants match: ${list}; sncb-delay cannot tell which one the traveller took`,
+    2,
+    { departures, nextSteps: [`Get the delay certificate for the train you took (${DELAY_CERTIFICATE_URL}, about 7 days back).`] },
+  );
+}
+
+// One journey per departure instant, or none; two instants are ambiguous.
+function single(q: CheckQuery, journeys: Journey[]): Journey | null {
+  if (journeys.length > 1) throw ambiguousDeparture(q, journeys);
+  return journeys[0] ?? null;
+}
+
 // The store holds only trains that ran, so without the iRail timetable a missing departure may be a
 // canceled train rather than one that was never scheduled.
 function itineraryUnknown(q: CheckQuery, irailFailure: string, nearest: Journey[]): CliError {
@@ -222,9 +243,16 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     }
     observedArrival = toIso(ms);
   }
-  // By wall-clock minute, like the Infrabel plan: on the autumn change --dep names two instants.
+  // By wall-clock minute, like the Infrabel plan; the first journey per departure instant.
   const leaves = (iso: string) => localTime(fromIso(iso)) === q.dep && localDate(fromIso(iso)) === q.date;
-  const matches = (c: Connections) => c.journeys.find((j) => leaves(j.legs[0]!.from.planned)) ?? null;
+  const matches = (c: Connections) => {
+    const byInstant = new Map<number, Journey>();
+    for (const j of c.journeys) {
+      const at = j.legs[0]!.from.planned;
+      if (leaves(at) && !byInstant.has(fromIso(at))) byInstant.set(fromIso(at), j);
+    }
+    return single(q, [...byInstant.values()]);
+  };
 
   const matched = new Map<string, string>();
   const notes: string[] = [];
@@ -259,7 +287,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     } else {
       const from = day.places.resolve(q.from, "--from");
       const to = day.places.resolve(q.to, "--to");
-      journey = day.planned(from.ptcar, to.ptcar, q.date, q.dep, q.minTransfer);
+      journey = single(q, day.planned(from.ptcar, to.ptcar, q.date, q.dep, q.minTransfer));
       if (!journey && irailFailure) throw itineraryUnknown(q, irailFailure, day.nearest(from.ptcar, to.ptcar, depMs, q.minTransfer));
       if (!journey) throw noMatch(q, found?.journeys.length ? found.journeys : day.nearest(from.ptcar, to.ptcar, depMs, q.minTransfer));
       basis = "infrabel-planned";

@@ -369,9 +369,66 @@ describe("a planned itinerary derived from Infrabel times by wall-clock minute",
     assert.equal(out.planned.departure, "2026-10-20T20:22:54+02:00");
   });
 
-  it("counts both instances of a repeated wall minute and keeps the earliest planned arrival (2026-10-25 02:03)", async () => {
-    const out = await check(route("2026-10-25", "02:03"), cached({ irail: false }));
-    assert.deepEqual(out.planned.legs.map((l: any) => [l.train, l.from.planned, l.to.planned]), [["S 9401", "2026-10-25T02:03:00+02:00", "2026-10-25T02:15:00+02:00"]]);
+  it("reports both instances of a repeated wall minute as ambiguous, never picking one (2026-10-25 02:03)", async () => {
+    await assert.rejects(runCheck(route("2026-10-25", "02:03"), cached({ irail: false })), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.deepEqual([err.code, err.exitCode], ["ambiguous_departure", 2]);
+      assert.deepEqual(
+        (err.details!.departures as any[]).map((d) => [d.departure, d.utcOffset, d.trains]),
+        [["2026-10-25T02:03:00+02:00", "+02:00", ["S 9401"]], ["2026-10-25T02:03:00+01:00", "+01:00", ["S 9403"]]],
+      );
+      return true;
+    });
+    const [day] = ((await runScan([...route("2026-10-25", "02:03").slice(2), "--since", "2026-10-25", "--until", "2026-10-25"], cached({ irail: false }))).output as any).days;
+    assert.deepEqual([day.status, day.nextStep], ["unknown", "Get the delay certificate for the train you took (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."]);
+    assert.match(day.reason, /repeated by the autumn clock change.*02:03:00\+02:00 \(S 9401\) and 02:03:00\+01:00 \(S 9403\)/);
+  });
+});
+
+describe("an iRail departure in the repeated autumn hour", () => {
+  // Synthetic iRail responses for 2026-10-25 Brussel-Noord -> Brussel-Centraal 02:03 (no Infrabel day
+  // cached): S1 1996 leaves 02:03+02:00, S1 1998 leaves 02:03+01:00, an hour later.
+  const NOORD = "BE.NMBS.008812005";
+  const CENTRAAL = "BE.NMBS.008813003";
+  const end = (station: string, id: string, epochS: number, train: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(epochS),
+    delay: "0",
+    canceled: "0",
+    vehicle: `BE.NMBS.${train.replace(" ", "")}`,
+    vehicleinfo: { shortname: train },
+  });
+  const trip = (dep: string, arr: string, train: string) => ({
+    departure: end("Brussel-Noord", NOORD, Date.parse(dep) / 1000, train),
+    arrival: end("Brussel-Centraal", CENTRAAL, Date.parse(arr) / 1000, train),
+  });
+  const first = trip("2026-10-25T02:03:00+02:00", "2026-10-25T02:07:00+02:00", "S1 1996");
+  const second = trip("2026-10-25T02:03:00+01:00", "2026-10-25T02:07:00+01:00", "S1 1998");
+  const url = connectionsUrl("Brussel-Noord", "Brussel-Centraal", Date.parse("2026-10-25T02:03:00+01:00"));
+  const d = (...connection: unknown[]) => ({ ...deps(), fetch: fixtureFetch({ [url]: { status: 200, body: JSON.stringify({ connection }) } }, { irail: false }), now: () => NOW });
+  const route = ["--from", "Brussel-Noord", "--to", "Brussel-Centraal", "--dep", "02:03"];
+
+  it("is ambiguous in either response order, and scan reports the date unknown", async () => {
+    for (const order of [[first, second], [second, first]]) {
+      await assert.rejects(runCheck(["--date", "2026-10-25", ...route], d(...order)), (err) => {
+        assert.ok(err instanceof CliError);
+        assert.deepEqual([err.code, err.exitCode], ["ambiguous_departure", 2]);
+        assert.deepEqual(
+          (err.details!.departures as any[]).map((x) => [x.departure, x.utcOffset, x.trains]),
+          [["2026-10-25T02:03:00+02:00", "+02:00", ["S1 1996"]], ["2026-10-25T02:03:00+01:00", "+01:00", ["S1 1998"]]],
+        );
+        return true;
+      });
+      const [day] = ((await runScan([...route, "--since", "2026-10-25", "--until", "2026-10-25"], d(...order))).output as any).days;
+      assert.equal(day.status, "unknown");
+      assert.match(day.reason, /02:03:00\+02:00 \(S1 1996\) and 02:03:00\+01:00 \(S1 1998\)/);
+    }
+  });
+
+  it("is not ambiguous when the matches leave at the same instant", async () => {
+    const out = await check(["--date", "2026-10-25", ...route], d(first, trip("2026-10-25T02:03:00+02:00", "2026-10-25T02:09:00+02:00", "S1 1990")));
+    assert.deepEqual(out.planned.legs.map((l: any) => l.train), ["S1 1996"]);
   });
 });
 
