@@ -85,6 +85,16 @@ describe("claim", () => {
     assert.deepEqual([out.form.trainsTaken, out.form.actualArrival, out.form.delayMinutes], [["S32 2567", "IC 4239"], "19:38", 60]);
   });
 
+  it("refuses a branch-era check with an Infrabel-derived itinerary and no certainty (real 2026-09-21 Brussel-Zuid -> Luik-Guillemins)", async () => {
+    const saved = readFileSync(new URL("./fixtures/check-branch-infrabel-planned.json", import.meta.url), "utf8");
+    assert.deepEqual([JSON.parse(saved).planned.basis, JSON.parse(saved).certainty, JSON.parse(saved).delayMinutes], ["infrabel-planned", undefined, 60]);
+    await assert.rejects(claim([], saved), (err) => {
+      refusal(err);
+      assert.match((err as Error).message, /not definite: the itinerary was derived from Infrabel data/);
+      return true;
+    });
+  });
+
   it("prints with a warning under --force", async () => {
     const out = (await claim(["--force"], await checkJson(["--delay", "S32 2567=15"]))).output as any;
     assert.match(out.warning, /forced/);

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { mergeFlags, parseActualsFile } from "./actuals.ts";
-import { type ClaimableCheck, checkContext, checkTrip, claimForm } from "./check.ts";
+import { type ClaimableCheck, certaintyOfSaved, checkContext, checkTrip, claimForm } from "./check.ts";
 import { CliError } from "./errors.ts";
 import { type IngestSource, ingest } from "./ingest.ts";
 import { createIrailClient, type FetchLike } from "./irail.ts";
@@ -186,6 +186,7 @@ function isCheck(c: any): c is ClaimableCheck {
   return (
     isString(c.query?.date) &&
     (c.certainty === undefined || (typeof c.certainty?.definite === "boolean" && Array.isArray(c.certainty.reasons) && c.certainty.reasons.every(isString))) &&
+    (c.planned?.basis === undefined || isString(c.planned.basis)) &&
     isString(c.planned?.departure) &&
     isString(c.planned?.arrival) &&
     Array.isArray(legs) &&
@@ -211,7 +212,7 @@ export async function runClaim(args: string[], deps: Pick<Deps, "readInput">): P
   const check = parseCheck(await readOrFail(deps, v.check, "--check"));
 
   const track = check.compensation.tracks.find((t) => t.track === "occasional-long-delay");
-  const certainty = check.certainty ?? { definite: true, reasons: [] };
+  const certainty = certaintyOfSaved(check);
   const why = [
     ...(check.actualArrival === null ? ["actual arrival is unknown"] : track?.reached !== true ? [`delay of ${check.delayMinutes} min is below 60`] : []),
     ...(certainty.definite ? [] : [`the result is not definite: ${certainty.reasons.join("; ")}`]),

@@ -420,17 +420,27 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   };
 }
 
-// The subset of a check result claim reads; `claim` validates exactly these fields. certainty is
-// optional: a check@1 from before it (main at 349f23c) is read as definite, as that claim did.
+// The subset of a check result claim reads; `claim` validates exactly these fields. basis and
+// certainty are optional: a check@1 saved before them must still be read (see certaintyOfSaved).
 export type ClaimableCheck = {
   query: { date: string };
-  planned: { departure: string; arrival: string; legs: Leg[] };
+  planned: { basis?: string; departure: string; arrival: string; legs: Leg[] };
   certainty?: Pick<Certainty, "definite" | "reasons">;
   actualArrival: string | null;
   delayMinutes: number | null;
   trainsTaken: string[];
   compensation: { ticket: string; tracks: { track: string; reached: boolean | null; claimDeadline?: string }[] };
 };
+
+// A document without certainty is definite only on a timetable itinerary: main's check@1 (349f23c)
+// has no basis and always used iRail. A branch-era check with an Infrabel-derived itinerary predates
+// the field but not the rule that such a result is no proof.
+export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
+  if (check.certainty) return check.certainty;
+  const basis = check.planned.basis;
+  if (basis === undefined || basis === "irail" || basis === "irail-timetable") return { definite: true, reasons: [] };
+  return { definite: false, reasons: [`the itinerary was derived from Infrabel data (basis ${basis}), not the timetable, and the saved check predates certainty`] };
+}
 
 const hhmm = (iso: string) => iso.slice(11, 16);
 

@@ -21,6 +21,7 @@
 - `check` on a cached date: missing official times are never estimated; the alternative search skips such a stop and the result is not definite. A missing departure at a train's last stop is the train ending there.
 - `check`: a `--dep` in the repeated autumn hour that matches departures at both instants exits 2 with `ambiguous_departure`, listing each with its UTC offset and trains, instead of picking by response order; `scan` reports the date `unknown`.
 - `claim`: accepts a `check@1` saved before `planned.basis` and `certainty` existed, read as definite as before.
+- `claim`: a saved `check@1` without `certainty` whose itinerary was derived from Infrabel data (`infrabel-planned`) is not definite and is refused without `--force`; only a timetable itinerary (or no `basis`, as main saved) reads as definite.
 - `check`: when an observed arrival is later than the computed one, the note names the computed arrival as the one used.
 - `ingest`: any ingest replaces an unreadable or older-format day file, so `ingest --yesterday` no longer fails on a `day@1` file.
 - CI: type check and tests on Node 22.18 and 24 for pushes to `main` and pull requests.
