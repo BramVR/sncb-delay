@@ -22,6 +22,7 @@ export type ScanQuery = {
 type Base = { date: string; weekday: Weekday };
 type Measured = Base & {
   delayMinutes: number;
+  delaySeconds: number;
   plannedArrival: string;
   actualArrival: string;
   trainsTaken: string[];
@@ -44,7 +45,7 @@ const CERTIFICATE_STEP = `Get the delay certificate (${DELAY_CERTIFICATE_URL}, a
 
 function classify(date: string, check: CheckOutput, nowMs: number): ScanDay {
   const base = { date, weekday: weekdayOf(date) };
-  if (check.actualArrival === null || check.delayMinutes === null) {
+  if (check.actualArrival === null || check.delayMinutes === null || check.delaySeconds === null) {
     const official = check.actuals.sources.some((s) => s.kind === "infrabel");
     const reason = official
       ? `Infrabel data for ${date} does not settle the arrival: ${check.notes.filter((n) => !n.startsWith("Next steps")).join(" ")}`
@@ -54,6 +55,7 @@ function classify(date: string, check: CheckOutput, nowMs: number): ScanDay {
   const measured = {
     ...base,
     delayMinutes: check.delayMinutes,
+    delaySeconds: check.delaySeconds,
     plannedArrival: hhmm(check.planned.arrival),
     actualArrival: hhmm(check.actualArrival),
     trainsTaken: check.trainsTaken,
@@ -96,7 +98,15 @@ export async function scan(q: ScanQuery, ctx: CheckContext) {
     days.push(day);
     if (day.status === "delayed" && day.reached60) {
       const form = claimForm(check);
-      claims.push({ date, deadlinePassed: form.claimDeadline !== null && form.claimDeadline < today, form, evidence: check.actuals.evidence });
+      claims.push({
+        date,
+        deadlinePassed: form.claimDeadline !== null && form.claimDeadline < today,
+        actualArrival: check.actualArrival,
+        delaySeconds: check.delaySeconds,
+        form,
+        evidence: check.actuals.evidence,
+        notes: check.notes,
+      });
     }
   }
 

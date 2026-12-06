@@ -35,6 +35,7 @@ export type CheckOutput = {
   actualArrival: string | null;
   arrivalBasis: ArrivalBasis | null;
   delayMinutes: number | null;
+  delaySeconds: number | null;
   missedConnections: MissedConnection[];
   fastestAlternative: Alternative | null;
   fasterIfOnTime: Alternative | null;
@@ -68,6 +69,7 @@ export function checkContext(irail: IrailClient, store: string, now: () => numbe
 }
 
 const trains = (legs: Leg[]) => legs.map((leg) => leg.train);
+const NEAR_THRESHOLD_S = 120;
 
 function irailResult(c: Connections, offline: boolean): string {
   if (offline) return "skipped realtime (--offline); timetable only";
@@ -96,6 +98,14 @@ export function ingestAdvice(date: string, nowMs: number): string | null {
       : `Run \`sncb-delay ingest --month ${month}\` to load official Infrabel actuals for this date, then rerun.`,
   );
   return advice.join(" ");
+}
+
+// Official times have seconds; NMBS may round a delay a few seconds from a threshold differently.
+function nearThreshold(planned: string, actual: string, delaySeconds: number, thresholds: number[]): string | null {
+  const threshold = thresholds.find((t) => Math.abs(delaySeconds - t * 60) <= NEAR_THRESHOLD_S);
+  if (threshold === undefined) return null;
+  const late = `${Math.floor(delaySeconds / 60)} min ${delaySeconds % 60} s`;
+  return `Official arrival ${actual.slice(11, 19)} against planned ${planned.slice(11, 19)}: ${late} late, within 2 minutes of the ${threshold}-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.`;
 }
 
 // Legs behind trainsTaken: the planned legs up to the reroute, then the alternative's legs.
@@ -212,6 +222,10 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
       `If ${ev.fasterIfOnTime.assumedOnTime.join(", ")} ran on time, ${trains(ev.fasterIfOnTime.legs).join(" + ")} would have arrived at ${localTime(fromIso(ev.fasterIfOnTime.arrival))}; their actuals are unknown, so the delay above does not assume it. Compensation does not apply if that train was catchable and under 60 minutes late.`,
     );
   }
+  if (day && finished && ev.delaySeconds !== null) {
+    const note = nearThreshold(ev.plannedArrival, ev.actualArrival!, ev.delaySeconds, compensation(q.ticket, null, q.date).tracks.map((t) => t.thresholdMinutes));
+    if (note) notes.push(note);
+  }
   if (ev.noAlternativeFrom) notes.push(`No catchable alternative found from ${ev.noAlternativeFrom.name}.`);
   const unmatched = unmatchedTrains(q.manual, matched);
   if (unmatched.length) notes.push(`Manual actuals matched no train on this journey or its alternatives: ${unmatched.join(", ")}.`);
@@ -233,6 +247,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     actualArrival: finished ? ev.actualArrival : null,
     arrivalBasis: finished ? ev.arrivalBasis : null,
     delayMinutes: finished ? ev.delayMinutes : null,
+    delaySeconds: finished ? ev.delaySeconds : null,
     missedConnections: ev.missedConnections,
     fastestAlternative: ev.fastestAlternative,
     fasterIfOnTime: ev.fasterIfOnTime,

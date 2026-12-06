@@ -189,8 +189,8 @@ Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sn
 
 - Actual times come from Infrabel only; official data beats iRail realtime. `actuals.sources` cites the dataset, date, URL and license.
 - The planned itinerary comes from iRail with realtime off (`planned.basis: "irail-timetable"`). If iRail fails or has no connection leaving exactly at `--dep`, it is derived from Infrabel's planned times: earliest planned arrival, first train leaving `--from` at `--dep`, up to 2 transfers, `--min-transfer` honoured (`"infrabel-planned"`). Station names then resolve by exact, case-insensitive match on Infrabel's Dutch, French and commercial names, passenger stations first, never by substring; ambiguous or unknown names exit 1 with candidates.
-- Each leg gets departure and arrival delays in whole minutes (seconds / 60, rounded, as iRail does). A train absent from that day's data, or one that did not stop at the boarding or alighting station, is treated as canceled, with a note.
-- Alternatives come from the cache too: every train that ran, with its actual times. From the station where a connection was missed (or a boarding point, when the trip ran late) the fastest catchable alternative is found among the trains leaving within 3 hours, up to 2 transfers. The evaluation rules are unchanged.
+- Each leg gets its exact official departure and arrival delays (fractional minutes: seconds / 60), so transfers and arrivals are computed to the second. `delayMinutes` counts whole minutes down, as Infrabel does: 59 min 48 s late is 59, not 60. `delaySeconds` gives the exact delay; when it is within 2 minutes of a track threshold, a note quotes the official times and warns that NMBS's own rounding may differ. A train absent from that day's data, or one that did not stop at the boarding or alighting station, is treated as canceled, with a note.
+- Alternatives come from the cache too: every train that ran, with its actual times. From the station where a connection was missed (or a boarding point, when the trip ran late) the fastest catchable alternative is found among the trains leaving within 3 hours, up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins (then fewer transfers): a traveller takes the first train that gets them there. The evaluation rules are unchanged.
 - `actuals.evidence` lists, per train taken, the official record for boarding and alighting: station, PTCAR, planned and actual time with seconds, delay in seconds.
 - Manual `--actuals`, `--delay` and `--observed-arrival` still apply on top.
 
@@ -205,7 +205,7 @@ sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --unt
 Runs `check` for the same departure on every matching date (at most 366 days) and prints `sncb-delay/scan@1`:
 
 - `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`.
-- `claims`: the claim form values for every 60+ minute date, with `deadlinePassed` and the official evidence.
+- `claims`: the claim form values for every 60+ minute date, with `deadlinePassed`, the exact `actualArrival` and `delaySeconds`, the official evidence and the check's notes. Each measured day carries `delaySeconds` too.
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source.
 - `summary` counts and attribution for both data sources.
 

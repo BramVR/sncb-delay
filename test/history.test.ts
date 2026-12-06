@@ -31,7 +31,12 @@ async function check(args: string[], d: Deps = cached()): Promise<any> {
 const trip = (date: string) => ["--date", date, "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"];
 const legSummary = (legs: any[]) =>
   legs.map((l) => `${l.train} ${l.from.station.name} ${l.from.planned.slice(11, 16)}${fmt(l.from.delay)} -> ${l.to.station.name} ${l.to.planned.slice(11, 16)}${fmt(l.to.delay)}`);
-const fmt = (delay: number | null) => (delay === null ? "?" : `+${delay}`);
+// Infrabel delays are exact (fractional minutes): print them as signed m:ss.
+const fmt = (delay: number | null) => {
+  if (delay === null) return "?";
+  const s = Math.round(delay * 60);
+  return `${s < 0 ? "-" : "+"}${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, "0")}`;
+};
 
 describe("check on a date with cached Infrabel data", () => {
   it("takes actuals from Infrabel and cites the official record (2026-10-15)", async () => {
@@ -40,14 +45,16 @@ describe("check on a date with cached Infrabel data", () => {
 
     assert.equal(out.planned.basis, "irail-timetable");
     assert.deepEqual(legSummary(out.planned.legs), [
-      "S32 2567 Puurs 17:06+0 -> Antwerpen-Berchem 17:42+7",
-      "IC 4238 Antwerpen-Berchem 17:52+0 -> Turnhout 18:38+0",
+      "S32 2567 Puurs 17:06-0:10 -> Antwerpen-Berchem 17:42+7:21",
+      "IC 4238 Antwerpen-Berchem 17:52+0:09 -> Turnhout 18:38+0:29",
     ]);
-    // 7 minutes late at Berchem (17:49), IC 4238 left 17:52:09: the 2-minute transfer was made.
+    // At Berchem 17:49:21, IC 4238 left 17:52:09: the 2-minute transfer was made. S32 2567 left Puurs
+    // 10 s early, which never strands the traveller on their own first train.
     assert.deepEqual(out.missedConnections, []);
     assert.deepEqual(out.trainsTaken, ["S32 2567", "IC 4238"]);
-    assert.equal(out.actualArrival, "2026-10-15T18:38:00+02:00");
+    assert.equal(out.actualArrival, "2026-10-15T18:38:29+02:00");
     assert.equal(out.delayMinutes, 0);
+    assert.equal(out.delaySeconds, 29);
     assert.equal(out.actuals.available, true);
     assert.deepEqual(out.actuals.sources, [
       {
@@ -78,12 +85,12 @@ describe("check on a date with cached Infrabel data", () => {
       [["Antwerpen-Berchem", "IC 4238", "2026-10-15T17:57:00+02:00", "missed"]],
     );
     assert.deepEqual(legSummary(out.fastestAlternative.legs), [
-      "L 2867 Antwerpen-Berchem 18:04+0 -> Lier 18:17+0",
-      "IC 3416 Lier 18:23+4 -> Turnhout 18:53+6",
+      "L 2867 Antwerpen-Berchem 18:04+0:04 -> Lier 18:17-0:23",
+      "IC 3416 Lier 18:23+4:21 -> Turnhout 18:53+6:16",
     ]);
     assert.deepEqual(out.fastestAlternative.assumedOnTime, []);
     assert.equal(out.fastestAlternative.legs[0].from.station.id, "ptcar:139");
-    assert.equal(out.actualArrival, "2026-10-15T18:59:00+02:00");
+    assert.equal(out.actualArrival, "2026-10-15T18:59:16+02:00");
     assert.equal(out.delayMinutes, 21);
     assert.deepEqual(out.actuals.evidence.map((e: any) => e.train), ["S32 2567", "L 2867", "IC 3416"]);
     assert.deepEqual(out.actuals.sources.map((s: any) => s.kind), ["infrabel", "manual"]);
@@ -100,13 +107,28 @@ describe("check on a date with cached Infrabel data", () => {
     );
     // S32 2367 (17:36) and S32 2568 (18:06) both make IC 4239: a traveller at Puurs takes the first.
     assert.deepEqual(legSummary(out.fastestAlternative.legs), [
-      "S32 2367 Puurs 17:36+0 -> Antwerpen-Berchem 18:12+1",
-      "IC 4239 Antwerpen-Berchem 18:52+0 -> Turnhout 19:38+0",
+      "S32 2367 Puurs 17:36-0:01 -> Antwerpen-Berchem 18:12+0:56",
+      "IC 4239 Antwerpen-Berchem 18:52+0:16 -> Turnhout 19:38-0:12",
     ]);
     assert.deepEqual(out.trainsTaken, ["S32 2367", "IC 4239"]);
-    assert.equal(out.delayMinutes, 60);
-    assert.equal(out.compensation.tracks[0].reached, true);
     assert.equal(out.actuals.evidence[1].alighting.actual, "2026-10-06T19:37:48+02:00");
+  });
+
+  // Official 19:37:48 against planned 18:38:00 is 59 min 48 s: below "at least 60 minutes".
+  it("counts whole minutes down from the official seconds (2026-10-06: 59:48, 2026-10-07: 60:24)", async () => {
+    const short = await check([...trip("2026-10-06"), "--ticket", "flex"]);
+    assert.equal(short.actualArrival, "2026-10-06T19:37:48+02:00");
+    assert.equal(short.delaySeconds, 3588);
+    assert.equal(short.delayMinutes, 59);
+    assert.equal(short.compensation.tracks[0].reached, false);
+    assert.ok(short.notes.some((n: string) => n.includes("Official arrival 19:37:48 against planned 18:38:00: 59 min 48 s late, within 2 minutes of the 60-minute threshold") && n.includes("NMBS's own rounding may differ")));
+
+    const long = await check([...trip("2026-10-07"), "--ticket", "flex"]);
+    assert.equal(long.actualArrival, "2026-10-07T19:38:24+02:00");
+    assert.equal(long.delaySeconds, 3624);
+    assert.equal(long.delayMinutes, 60);
+    assert.equal(long.compensation.tracks[0].reached, true);
+    assert.ok(long.notes.some((n: string) => n.includes("60 min 24 s late")));
   });
 
   it("reads the September file too (2026-09-15)", async () => {
@@ -118,8 +140,10 @@ describe("check on a date with cached Infrabel data", () => {
       actual: "2026-09-15T18:39:31+02:00",
       delaySeconds: 91,
     });
-    assert.equal(out.actualArrival, "2026-09-15T18:40:00+02:00");
-    assert.equal(out.delayMinutes, 2);
+    assert.equal(out.actualArrival, "2026-09-15T18:39:31+02:00");
+    assert.equal(out.delayMinutes, 1);
+    assert.equal(out.delaySeconds, 91);
+    assert.ok(!out.notes.some((n: string) => n.includes("threshold")));
   });
 
   it("derives the planned itinerary from Infrabel when iRail fails", async () => {
@@ -128,8 +152,8 @@ describe("check on a date with cached Infrabel data", () => {
     assert.equal(out.planned.basis, "infrabel-planned");
     assert.ok(out.notes.some((n: string) => n.includes("derived from Infrabel planned times because iRail failed")));
     assert.deepEqual(legSummary(out.planned.legs), [
-      "S32 2567 Puurs 17:06+0 -> Antwerpen-Berchem 17:42+7",
-      "IC 4238 Antwerpen-Berchem 17:52+0 -> Turnhout 18:38+0",
+      "S32 2567 Puurs 17:06-0:10 -> Antwerpen-Berchem 17:42+7:21",
+      "IC 4238 Antwerpen-Berchem 17:52+0:09 -> Turnhout 18:38+0:29",
     ]);
     assert.equal(out.delayMinutes, 0);
     assert.deepEqual(out.attribution.map((a: any) => a.license.slice(0, 7)), ["CC0 1.0"]);
@@ -137,7 +161,7 @@ describe("check on a date with cached Infrabel data", () => {
 
   it("resolves station names exactly, never to lookalikes", async () => {
     const out = await check(["--date", "2026-10-15", "--from", "antwerpen-berchem", "--to", "LIER", "--dep", "18:04"], cached({ irail: false }));
-    assert.deepEqual(legSummary(out.planned.legs), ["L 2867 Antwerpen-Berchem 18:04+0 -> Lier 18:17+0"]);
+    assert.deepEqual(legSummary(out.planned.legs), ["L 2867 Antwerpen-Berchem 18:04+0:04 -> Lier 18:17-0:23"]);
     assert.deepEqual([out.planned.legs[0].from.station.id, out.planned.legs[0].to.station.id], ["ptcar:139", "ptcar:732"]);
 
     const turnhout = await check(["--date", "2026-10-15", "--from", "Anvers-Berchem", "--to", "Turnhout", "--dep", "17:52"], cached({ irail: false }));
@@ -170,10 +194,10 @@ describe("check on a date without cached data", () => {
 });
 
 describe("scan", () => {
-  it("classifies every date and collects claims (2026-10-05..12, Mon/Tue/Sat)", async () => {
-    // iRail fixtures exist for 10-05 and 10-06 only; 10-12 is not in the store.
+  it("classifies every date and collects claims (2026-10-05..12, Mon/Tue/Wed/Sat)", async () => {
+    // iRail fixtures exist for 10-05, 10-06 and 10-07 only; 10-12 is not in the store.
     const result = await runScan(
-      ["--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--since", "2026-10-05", "--until", "2026-10-12", "--weekdays", "mon,tue,sat", "--ticket", "season", "--price", "12.5"],
+      ["--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--since", "2026-10-05", "--until", "2026-10-12", "--weekdays", "mon,tue,wed,sat", "--ticket", "season", "--price", "12.5"],
       cached(),
     );
     const out: any = result.output;
@@ -183,24 +207,31 @@ describe("scan", () => {
       out.days.map((d: any) => [d.date, d.weekday, d.status, d.delayMinutes ?? null]),
       [
         ["2026-10-05", "mon", "ok", 1],
-        ["2026-10-06", "tue", "delayed", 60],
+        ["2026-10-06", "tue", "delayed", 59],
+        ["2026-10-07", "wed", "delayed", 60],
         ["2026-10-10", "sat", "no-departure", null],
         ["2026-10-12", "mon", "unknown", null],
       ],
     );
-    assert.deepEqual(out.summary, { dates: 4, delayed: 1, delayed60: 1, ok: 1, unknown: 1, noDeparture: 1 });
-    const unknown = out.days[3];
+    assert.equal(out.days[1].reached60, false, "59:48 is not 60 minutes");
+    assert.deepEqual(out.summary, { dates: 5, delayed: 2, delayed60: 1, ok: 1, unknown: 1, noDeparture: 1 });
+    const unknown = out.days[4];
     assert.match(unknown.nextStep, /sncb-delay ingest --month 2026-10/);
 
     assert.equal(out.claims.length, 1);
-    assert.deepEqual(out.claims[0].form.trainsTaken, ["S32 2367", "IC 4239"]);
-    assert.equal(out.claims[0].form.actualArrival, "19:38");
-    assert.equal(out.claims[0].form.claimDeadline, "2027-01-06");
-    assert.equal(out.claims[0].deadlinePassed, false);
-    assert.equal(out.claims[0].evidence[1].alighting.delaySeconds, -12);
+    const claim = out.claims[0];
+    assert.equal(claim.date, "2026-10-07");
+    assert.deepEqual(claim.form.trainsTaken, ["S32 2367", "IC 4239"]);
+    assert.equal(claim.actualArrival, "2026-10-07T19:38:24+02:00");
+    assert.equal(claim.delaySeconds, 3624);
+    assert.equal(claim.form.actualArrival, "19:38");
+    assert.equal(claim.form.delayMinutes, 60);
+    assert.equal(claim.form.claimDeadline, "2027-01-07");
+    assert.equal(claim.deadlinePassed, false);
+    assert.equal(claim.evidence[1].alighting.delaySeconds, 24);
 
     assert.equal(out.frequentDelays.appliesToTicket, true);
-    assert.deepEqual(out.frequentDelays.dates, ["2026-10-06"]);
+    assert.deepEqual(out.frequentDelays.dates, ["2026-10-06", "2026-10-07"]);
     assert.equal(out.frequentDelays.reached, false);
     assert.ok(out.frequentDelays.conditions.some((c: string) => c.includes("10 delays")));
     assert.deepEqual(out.attribution.map((a: any) => a.license.slice(0, 7)), ["CC BY 4", "CC0 1.0"]);

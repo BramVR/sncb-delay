@@ -19,21 +19,11 @@ export type Evidence = { train: string; boarding: OfficialRecord | null; alighti
 export type InfrabelSource = { kind: "infrabel"; dataset: string; date: string; url: string; license: typeof LICENSE };
 
 const iso = (seconds: number) => toIso(seconds * 1000);
-// Whole minutes the way iRail reports them; `|| 0` turns -0 into 0.
-const minutes = (seconds: number) => Math.round(seconds / 60) || 0;
+// Exact official delay as fractional minutes: evaluate then lands on the official second.
+const minutes = (seconds: number) => seconds / 60;
 
-// Minute-rounded actual time: planned + round(delay) minutes, the same arithmetic evaluate uses.
-function departs(s: StopRecord, mode: Mode): number | null {
-  if (s.plannedDep === null) return null;
-  if (mode === "planned") return s.plannedDep;
-  return s.actualDep === null ? null : s.plannedDep + minutes(s.actualDep - s.plannedDep) * 60;
-}
-
-function arrives(s: StopRecord, mode: Mode): number | null {
-  if (s.plannedArr === null) return null;
-  if (mode === "planned") return s.plannedArr;
-  return s.actualArr === null ? null : s.plannedArr + minutes(s.actualArr - s.plannedArr) * 60;
-}
+const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : s.actualDep);
+const arrives = (s: StopRecord, mode: Mode) => (s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : s.actualArr);
 
 export type Day = ReturnType<typeof day>;
 
@@ -215,7 +205,7 @@ export function day(data: DayData, places: Stations) {
             notes.push(`${leg.train} at ${at}: Infrabel planned ${iso(official).slice(11, 19)}, the itinerary says ${iso(planned).slice(11, 19)}; delays are measured against the itinerary.`);
           }
         }
-        // Delays against the itinerary's planned time, so planned + delay lands on the official actual minute.
+        // Delays against the itinerary's planned time, so planned + delay lands on the official actual time.
         return {
           ...leg,
           from: { ...leg.from, delay: board.actualDep === null ? null : minutes(board.actualDep - planDep), canceled: false },

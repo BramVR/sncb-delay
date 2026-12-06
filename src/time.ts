@@ -91,8 +91,4 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-export function minutesBetween(fromMs: number, toMs: number): number {
-  return Math.round((toMs - fromMs) / MINUTE);
-}
-
 export { MINUTE };
