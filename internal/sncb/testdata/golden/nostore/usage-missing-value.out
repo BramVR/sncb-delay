@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "Option '--date <value>' argument missing; run sncb-delay --help"
+  }
+}

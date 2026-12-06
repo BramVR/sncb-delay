@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_check",
+    "message": "check input is an error result, not a check"
+  }
+}

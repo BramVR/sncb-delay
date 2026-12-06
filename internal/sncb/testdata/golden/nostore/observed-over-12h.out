@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_actuals",
+    "message": "observed arrival 14:00 is not within 12 hours of the planned arrival 01:50:00+01:00"
+  }
+}

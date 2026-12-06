@@ -1,0 +1,26 @@
+exit 0
+{
+  "schema": "sncb-delay/ingest@1",
+  "dataset": "ruwe-gegevens-van-stiptheid-d-1",
+  "url": "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C",
+  "store": "$STORE",
+  "points": {
+    "count": 217,
+    "fetched": true
+  },
+  "days": [
+    {
+      "date": "2026-12-05",
+      "trains": 3,
+      "stops": 38,
+      "written": true
+    }
+  ],
+  "attribution": {
+    "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+    "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+  },
+  "notes": [
+    "D-1 data has no stop codes: stops are inferred (a middle row whose arrival equals its departure is a pass-through, ~99.7% agreement with the codes). The monthly file replaces it once published."
+  ]
+}

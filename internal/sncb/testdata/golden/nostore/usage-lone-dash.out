@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "Unexpected argument '-'. This command does not take positional arguments; run sncb-delay --help"
+  }
+}

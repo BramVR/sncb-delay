@@ -1,0 +1,29 @@
+exit 0
+{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "warning": "forced: delay of 15 min is below 60; the result is not definite: the computed arrival (18:53) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04",
+  "form": {
+    "travelDate": "2026-12-04",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "plannedDeparture": "17:06",
+    "plannedArrival": "18:38",
+    "trains": [
+      "S32 2567",
+      "IC 4238"
+    ],
+    "trainsTaken": [
+      "S32 2567",
+      "L 2867",
+      "IC 3416"
+    ],
+    "actualArrival": "18:53",
+    "delayMinutes": 15,
+    "ticketType": "flex",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2027-03-04",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}

@@ -1,0 +1,220 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-12-04",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "ticket": "season",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail",
+    "departure": "2026-12-04T17:06:00+01:00",
+    "arrival": "2026-12-04T18:38:00+01:00",
+    "legs": [
+      {
+        "train": "S32 2567",
+        "vehicleId": "BE.NMBS.S322567",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008822715",
+            "name": "Puurs"
+          },
+          "planned": "2026-12-04T17:06:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-04T17:42:00+01:00",
+          "delay": 0,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 4238",
+        "vehicleId": "BE.NMBS.IC4238",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-04T17:52:00+01:00",
+          "delay": 0,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-12-04T18:38:00+01:00",
+          "delay": 35,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "manual",
+        "label": "delay certificate"
+      }
+    ],
+    "tried": [
+      {
+        "source": "irail",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008822715 at 16:36",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008822715 at 17:06",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 17:14",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 17:44",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "manual",
+        "result": "applied to S32 2567, IC 4238"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": "2026-12-04T19:13:00+01:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 35,
+  "delaySeconds": 2100,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "the computed arrival (19:13) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for L 2867, IC 3416."
+    ]
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": {
+    "legs": [
+      {
+        "train": "L 2867",
+        "vehicleId": "BE.NMBS.L2867",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-04T18:04:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821600",
+            "name": "Lier"
+          },
+          "planned": "2026-12-04T18:17:00+01:00",
+          "delay": null,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 3416",
+        "vehicleId": "BE.NMBS.IC3416",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821600",
+            "name": "Lier"
+          },
+          "planned": "2026-12-04T18:22:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-12-04T18:53:00+01:00",
+          "delay": null,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-12-04T18:53:00+01:00",
+    "assumedOnTime": [
+      "L 2867",
+      "IC 3416"
+    ]
+  },
+  "trainsTaken": [
+    "S32 2567",
+    "IC 4238"
+  ],
+  "compensation": {
+    "ticket": "season",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": false,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-03-04",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      },
+      {
+        "track": "frequent-delays",
+        "reached": true,
+        "thresholdMinutes": 30,
+        "rate": 0.5,
+        "filingWindow": {
+          "opens": "2027-06-04",
+          "closes": "2027-09-04",
+          "basis": "if this trip is the first qualifying delay"
+        },
+        "conditions": [
+          "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "50% of the journey price per qualifying delay.",
+          "File between 6 and 9 months after the first qualifying delay.",
+          "A single check only tells whether this trip counts as one qualifying delay."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    }
+  ],
+  "notes": [
+    "If L 2867, IC 3416 ran on time, L 2867 + IC 3416 would have arrived at 18:53; their actuals are unknown, so the delay above does not assume it. Compensation does not apply if that train was catchable and under 60 minutes late."
+  ]
+}

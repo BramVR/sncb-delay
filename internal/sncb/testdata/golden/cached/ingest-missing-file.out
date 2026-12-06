@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "input_error",
+    "message": "--file: cannot read $TMP/missing.csv (ENOENT: no such file or directory, access '$TMP/missing.csv')"
+  }
+}

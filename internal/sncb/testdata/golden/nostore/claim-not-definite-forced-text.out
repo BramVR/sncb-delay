@@ -1,0 +1,18 @@
+exit 0
+My NMBS compensation form values (this tool never logs in or submits):
+WARNING: forced: the result is not definite: the computed arrival (19:38) assumes IC 4239 ran on time: no actual time for them on 2026-12-04
+travelDate: 2026-12-04
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+trains: S32 2567 -> IC 4238
+trainsTaken: S32 2567 -> IC 4239
+actualArrival: 19:38
+delayMinutes: 60
+ticketType: flex
+track: occasional-long-delay
+claimDeadline: 2027-03-04
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+submit: manual: log in to My NMBS and paste these values

@@ -1,0 +1,8 @@
+exit 1
+{
+  "error": {
+    "code": "irail_error",
+    "message": "iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=031226&time=1706&timesel=departure&results=6&format=json&lang=nl",
+    "url": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=031226&time=1706&timesel=departure&results=6&format=json&lang=nl"
+  }
+}

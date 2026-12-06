@@ -1,0 +1,199 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-09-16",
+    "from": "Veurne",
+    "to": "Antwerpen-Berchem",
+    "dep": "13:01",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-09-16T13:01:00+02:00",
+    "arrival": "2026-09-16T15:07:00+02:00",
+    "legs": [
+      {
+        "train": "IC 3035",
+        "vehicleId": "BE.NMBS.IC3035",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008892338",
+            "name": "Veurne"
+          },
+          "planned": "2026-09-16T13:01:00+02:00",
+          "delay": -0.08333333333333333,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-09-16T15:07:00+02:00",
+          "delay": 85.11666666666666,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202609.csv",
+        "date": "2026-09-16",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202609.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202609.csv: 2 trains on 2026-09-16"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "IC 3035",
+        "boarding": {
+          "station": "Veurne",
+          "ptcar": 1181,
+          "planned": "2026-09-16T13:01:00+02:00",
+          "actual": "2026-09-16T13:00:55+02:00",
+          "delaySeconds": -5
+        },
+        "alighting": {
+          "station": "Antwerpen-Zuid",
+          "ptcar": 64,
+          "planned": "2026-09-16T15:01:00+02:00",
+          "actual": "2026-09-16T15:06:18+02:00",
+          "delaySeconds": 318
+        }
+      },
+      {
+        "train": "S32 2364",
+        "boarding": {
+          "station": "Antwerpen-Zuid",
+          "ptcar": 64,
+          "planned": "2026-09-16T15:07:00+02:00",
+          "actual": "2026-09-16T15:49:56+02:00",
+          "delaySeconds": 2576
+        },
+        "alighting": {
+          "station": "Antwerpen-Berchem",
+          "ptcar": 139,
+          "planned": "2026-09-16T15:12:00+02:00",
+          "actual": "2026-09-16T15:53:38+02:00",
+          "delaySeconds": 2498
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-09-16T15:53:38+02:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 46,
+  "delaySeconds": 2798,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "IC 3035",
+        "vehicleId": "infrabel:3035",
+        "from": {
+          "station": {
+            "id": "ptcar:1181",
+            "name": "Veurne"
+          },
+          "planned": "2026-09-16T13:01:00+02:00",
+          "delay": -0.08333333333333333,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:64",
+            "name": "Antwerpen-Zuid"
+          },
+          "planned": "2026-09-16T15:01:00+02:00",
+          "delay": 5.3,
+          "canceled": false
+        }
+      },
+      {
+        "train": "S32 2364",
+        "vehicleId": "infrabel:2364",
+        "from": {
+          "station": {
+            "id": "ptcar:64",
+            "name": "Antwerpen-Zuid"
+          },
+          "planned": "2026-09-16T15:07:00+02:00",
+          "delay": 42.93333333333333,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-09-16T15:12:00+02:00",
+          "delay": 41.63333333333333,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-09-16T15:53:38+02:00",
+    "assumedOnTime": []
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "IC 3035",
+    "S32 2364"
+  ],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": false,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2026-12-16",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv)."
+  ]
+}

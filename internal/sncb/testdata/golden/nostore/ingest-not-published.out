@@ -1,0 +1,13 @@
+exit 1
+{
+  "error": {
+    "code": "not_published",
+    "message": "Infrabel has not published 2026-12 yet; expected around 2027-01-05",
+    "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv",
+    "expectedPublication": "2027-01-05",
+    "nextSteps": [
+      "Rerun `sncb-delay ingest --month 2026-12` on or after 2027-01-05.",
+      "For yesterday's trains, run `sncb-delay ingest --yesterday` (daily, Infrabel D-1 data)."
+    ]
+  }
+}

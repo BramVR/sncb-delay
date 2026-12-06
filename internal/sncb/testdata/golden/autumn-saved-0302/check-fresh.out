@@ -1,0 +1,130 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-10-25",
+    "from": "Antwerpen-Berchem",
+    "to": "Lier",
+    "dep": "03:02",
+    "ticket": "flex",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-10-25T03:02:00+01:00",
+    "arrival": "2026-10-25T03:32:00+01:00",
+    "legs": [
+      {
+        "train": "S1 9501",
+        "vehicleId": "BE.NMBS.S19501",
+        "from": {
+          "station": {
+            "id": "test:Antwerpen-Berchem",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-25T03:02:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "test:Lier",
+            "name": "Lier"
+          },
+          "planned": "2026-10-25T03:32:00+01:00",
+          "delay": 90,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202610.csv",
+        "date": "2026-10-25",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202610.csv: 2 trains on 2026-10-25"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "S1 9501",
+        "boarding": null,
+        "alighting": {
+          "station": "Lier",
+          "ptcar": 732,
+          "planned": "2026-10-25T03:32:00+01:00",
+          "actual": "2026-10-25T05:02:00+01:00",
+          "delaySeconds": 5400
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-10-25T05:02:00+01:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 90,
+  "delaySeconds": 5400,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: S1 9501 at Antwerpen-Berchem (planned departure 03:02:00, no official time)"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
+    ]
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "S1 9501"
+  ],
+  "compensation": {
+    "ticket": "flex",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-01-25",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv)."
+  ]
+}

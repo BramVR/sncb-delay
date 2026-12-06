@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_actuals",
+    "message": "--delay: expected \"TRAIN=MINUTES\", got \"S32 2567\""
+  }
+}

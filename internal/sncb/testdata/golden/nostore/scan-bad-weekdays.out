@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "--weekdays: expected a comma list of sun,mon,tue,wed,thu,fri,sat"
+  }
+}

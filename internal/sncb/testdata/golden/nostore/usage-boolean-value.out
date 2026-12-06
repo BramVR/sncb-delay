@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "Option '--force' does not take an argument; run sncb-delay --help"
+  }
+}

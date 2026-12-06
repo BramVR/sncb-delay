@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "store_error",
+    "message": "$STORE/days/2026-12-05.json.gz was written by an older sncb-delay (sncb-delay/day@1, need sncb-delay/day@2); rerun `sncb-delay ingest --month 2026-12`"
+  }
+}

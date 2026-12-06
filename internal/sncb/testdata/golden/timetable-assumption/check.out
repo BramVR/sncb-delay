@@ -1,0 +1,185 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-12-05",
+    "from": "Antwerpen-Berchem",
+    "to": "Turnhout",
+    "dep": "10:00",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail",
+    "departure": "2026-12-05T10:00:00+01:00",
+    "arrival": "2026-12-05T10:50:00+01:00",
+    "legs": [
+      {
+        "train": "IC 9101",
+        "vehicleId": "BE.NMBS.IC9101",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-05T10:00:00+01:00",
+          "delay": 0,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821311",
+            "name": "Lier"
+          },
+          "planned": "2026-12-05T10:15:00+01:00",
+          "delay": 20,
+          "canceled": false
+        }
+      },
+      {
+        "train": "L 9102",
+        "vehicleId": "BE.NMBS.L9102",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821311",
+            "name": "Lier"
+          },
+          "planned": "2026-12-05T10:20:00+01:00",
+          "delay": 0,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-12-05T10:50:00+01:00",
+          "delay": 0,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "irail",
+        "url": "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Turnhout&date=051226&time=1000&timesel=departure&results=6&format=json&lang=nl"
+      }
+    ],
+    "tried": [
+      {
+        "source": "irail",
+        "result": "realtime present"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821311 at 10:07",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821311 at 10:37",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 09:30",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 10:00",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": "2026-12-05T11:20:00+01:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 30,
+  "delaySeconds": 1800,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "the computed arrival (11:20) assumes L 9104 ran on time: no actual time for them on 2026-12-05"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for L 9104."
+    ]
+  },
+  "missedConnections": [
+    {
+      "atStation": {
+        "id": "BE.NMBS.008821311",
+        "name": "Lier"
+      },
+      "train": "L 9102",
+      "plannedDeparture": "2026-12-05T10:20:00+01:00",
+      "actualDeparture": "2026-12-05T10:20:00+01:00",
+      "arrivedAt": "2026-12-05T10:35:00+01:00",
+      "reason": "missed"
+    }
+  ],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "L 9104",
+        "vehicleId": "BE.NMBS.L9104",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821311",
+            "name": "Lier"
+          },
+          "planned": "2026-12-05T10:50:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-12-05T11:20:00+01:00",
+          "delay": null,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-12-05T11:20:00+01:00",
+    "assumedOnTime": [
+      "L 9104"
+    ]
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "IC 9101",
+    "L 9104"
+  ],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": false,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-03-05",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    }
+  ],
+  "notes": []
+}

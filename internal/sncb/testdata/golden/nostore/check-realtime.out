@@ -1,0 +1,128 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-12-06",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "09:06",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail",
+    "departure": "2026-12-06T09:06:00+01:00",
+    "arrival": "2026-12-06T10:47:00+01:00",
+    "legs": [
+      {
+        "train": "S32 2559",
+        "vehicleId": "BE.NMBS.S322559",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008822715",
+            "name": "Puurs"
+          },
+          "planned": "2026-12-06T09:06:00+01:00",
+          "delay": 0,
+          "forecast": true,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-06T09:42:00+01:00",
+          "delay": 1,
+          "forecast": true,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 4230",
+        "vehicleId": "BE.NMBS.IC4230",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-06T09:59:00+01:00",
+          "delay": 1,
+          "forecast": true,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-12-06T10:47:00+01:00",
+          "delay": 2,
+          "forecast": true,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": false,
+    "sources": [
+      {
+        "kind": "irail",
+        "url": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=061226&time=0906&timesel=departure&results=6&format=json&lang=nl"
+      }
+    ],
+    "tried": [
+      {
+        "source": "irail",
+        "result": "realtime present"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": null,
+  "arrivalBasis": null,
+  "delayMinutes": null,
+  "delaySeconds": null,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": null,
+  "trainsTaken": [],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": null,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-03-06",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    }
+  ],
+  "notes": [
+    "Actual arrival delay unknown for: S32 2559.",
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
+  ]
+}

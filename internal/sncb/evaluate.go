@@ -1,0 +1,395 @@
+package sncb
+
+import (
+	"math"
+	"slices"
+	"strings"
+)
+
+// Delays are minutes; Infrabel-backed stops carry fractional minutes (exact seconds / 60), iRail and
+// manual actuals whole minutes.
+type StationRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Forecast: the stop has not happened yet, so Delay is a prediction, never an actual.
+type Stop struct {
+	Station  StationRef `json:"station"`
+	Planned  string     `json:"planned"`
+	Delay    *float64   `json:"delay"`
+	Forecast bool       `json:"forecast,omitempty"`
+	Canceled bool       `json:"canceled"`
+}
+
+type Leg struct {
+	Train     string `json:"train"`
+	VehicleID string `json:"vehicleId"`
+	From      Stop   `json:"from"`
+	To        Stop   `json:"to"`
+}
+
+type Journey struct {
+	Legs []Leg `json:"legs"`
+}
+
+func (j Journey) last() Leg { return j.Legs[len(j.Legs)-1] }
+
+// FindAlternatives lists connections from a station to the destination departing around readyAt (epoch ms).
+type FindAlternatives func(stationID string, readyAt int64) ([]Journey, error)
+
+type MissedConnection struct {
+	AtStation        StationRef `json:"atStation"`
+	Train            string     `json:"train"`
+	PlannedDeparture string     `json:"plannedDeparture"`
+	ActualDeparture  *string    `json:"actualDeparture"`
+	ArrivedAt        string     `json:"arrivedAt"`
+	Reason           string     `json:"reason"`
+}
+
+type Alternative struct {
+	Legs          []Leg    `json:"legs"`
+	Arrival       string   `json:"arrival"`
+	AssumedOnTime []string `json:"assumedOnTime"`
+}
+
+type Evaluation struct {
+	PlannedArrival     string
+	ActualArrival      *string
+	ArrivalBasis       *string
+	DelayMinutes       *int
+	DelaySeconds       *int64
+	MissedConnections  []MissedConnection
+	FastestAlternative *Alternative
+	FasterIfOnTime     *Alternative
+	TrainsTaken        []string
+	UnknownActuals     []string
+	NoAlternativeFrom  *StationRef
+}
+
+const (
+	maxDepth = 2
+	// Search alternatives from a bit before the traveller is ready: an earlier train running late can still be caught.
+	lookbackMin = 30
+)
+
+type boarding struct {
+	index    int
+	station  StationRef
+	readyAt  int64
+	transfer int64
+}
+
+type tripAlternative struct {
+	legs          []Leg
+	arrival       int64
+	assumedOnTime []string
+}
+
+type trip struct {
+	arrival         *int64
+	taken           []Leg
+	missed          []MissedConnection
+	alternative     *tripAlternative
+	unknown         []string
+	assumedArrivals *orderedSet
+	stranded        *StationRef
+	boardings       []boarding
+}
+
+type walk struct {
+	findAlternatives FindAlternatives
+	minTransfer      int64
+}
+
+func delayOr(d *float64, fallback float64) float64 {
+	if d == nil {
+		return fallback
+	}
+	return *d
+}
+
+// Rounded to whole ms: a fractional-minute delay (seconds / 60) times a minute is off by float error.
+func late(planned string, delay float64) int64 {
+	return fromIso(planned) + int64(jsRound(delay*minuteMs))
+}
+
+func departureTime(leg Leg) int64 { return late(leg.From.Planned, delayOr(leg.From.Delay, 0)) }
+
+// Transfer rule: a leg is catchable iff it runs and the traveller is on the platform minTransfer
+// minutes before its actual departure. At the origin no transfer time applies. An unknown departure
+// delay is taken as on time: a late departure only makes a caught train easier to catch.
+func catchable(leg Leg, readyAt, transfer int64) bool {
+	return !leg.From.Canceled && !leg.To.Canceled && readyAt+transfer*minuteMs <= departureTime(leg)
+}
+
+func travel(legs []Leg, start int64, atOrigin bool, depth int, w walk) (*trip, error) {
+	t := &trip{taken: []Leg{}, missed: []MissedConnection{}, unknown: []string{}, assumedArrivals: newSet()}
+	readyAt := start
+
+	for i, leg := range legs {
+		transfer := w.minTransfer
+		if i == 0 && atOrigin {
+			transfer = 0
+		}
+		canceled := leg.From.Canceled || leg.To.Canceled
+		if !catchable(leg, readyAt, transfer) {
+			var actual *string
+			if !canceled && leg.From.Delay != nil && !leg.From.Forecast {
+				actual = ptr(toIso(departureTime(leg)))
+			}
+			reason := "missed"
+			if canceled {
+				reason = "canceled"
+			}
+			t.missed = append(t.missed, MissedConnection{leg.From.Station, leg.Train, leg.From.Planned, actual, toIso(readyAt), reason})
+			if depth >= maxDepth {
+				return t, nil
+			}
+			found, err := alternatives(leg.From.Station, readyAt, transfer, depth, w)
+			if err != nil {
+				return nil, err
+			}
+			best := earliest(found)
+			if best == nil {
+				t.stranded = ptr(leg.From.Station)
+				return t, nil
+			}
+			t.arrival = best.arrival
+			t.missed = append(t.missed, best.missed...)
+			for _, train := range best.assumedArrivals.list {
+				t.assumedArrivals.add(train)
+			}
+			t.alternative = &tripAlternative{best.taken, *best.arrival, best.assumedArrivals.values()}
+			t.taken = append(t.taken, best.taken...)
+			return t, nil
+		}
+		t.boardings = append(t.boardings, boarding{i, leg.From.Station, readyAt, transfer})
+
+		arrivalDelay := leg.To.Delay
+		if arrivalDelay == nil || leg.To.Forecast {
+			// Planned itinerary: never invent an arrival. Alternatives: use the forecast, or assume no extra
+			// delay after departure, and say so.
+			if depth == 0 {
+				t.unknown = append(t.unknown, leg.Train)
+				return t, nil
+			}
+			t.assumedArrivals.add(leg.Train)
+			if arrivalDelay == nil {
+				arrivalDelay = ptr(delayOr(leg.From.Delay, 0))
+			}
+		}
+		readyAt = late(leg.To.Planned, *arrivalDelay)
+		t.taken = append(t.taken, leg)
+	}
+
+	t.arrival = ptr(readyAt)
+	return t, nil
+}
+
+func unknowns(j Journey) int {
+	n := 0
+	for _, l := range j.Legs {
+		if l.To.Delay == nil || l.To.Forecast {
+			n++
+		}
+	}
+	return n
+}
+
+func alternatives(station StationRef, readyAt, transfer int64, depth int, w walk) ([]*trip, error) {
+	earliestBoarding := readyAt + transfer*minuteMs
+	// Two windows: late-running earlier trains, and the normal forward search (6 results each).
+	lookback, err := w.findAlternatives(station.ID, earliestBoarding-lookbackMin*minuteMs)
+	if err != nil {
+		return nil, err
+	}
+	forward, err := w.findAlternatives(station.ID, earliestBoarding)
+	if err != nil {
+		return nil, err
+	}
+	// The same itinerary can come back from both windows; keep the copy with the most known actuals.
+	var order []string
+	byKey := map[string]Journey{}
+	for _, c := range append(append([]Journey{}, lookback...), forward...) {
+		parts := make([]string, len(c.Legs))
+		for i, l := range c.Legs {
+			parts[i] = l.Train + "@" + l.From.Planned
+		}
+		key := strings.Join(parts, "|")
+		kept, ok := byKey[key]
+		if !ok {
+			order = append(order, key)
+		}
+		if !ok || unknowns(c) < unknowns(kept) {
+			byKey[key] = c
+		}
+	}
+	trips := []*trip{}
+	for _, key := range order {
+		candidate := byKey[key]
+		if len(candidate.Legs) == 0 || !catchable(candidate.Legs[0], readyAt, transfer) {
+			continue
+		}
+		t, err := travel(candidate.Legs, readyAt, transfer == 0, depth+1, w)
+		if err != nil {
+			return nil, err
+		}
+		if t.arrival != nil {
+			trips = append(trips, t)
+		}
+	}
+	return trips, nil
+}
+
+func earliest(trips []*trip) *trip {
+	var best *trip
+	for _, t := range trips {
+		if best == nil || *t.arrival < *best.arrival {
+			best = t
+		}
+	}
+	return best
+}
+
+func verified(t *trip) bool { return t.assumedArrivals.size() == 0 }
+
+func trainsOf(legs []Leg) []string {
+	out := make([]string, len(legs))
+	for i, l := range legs {
+		out[i] = l.Train
+	}
+	return out
+}
+
+func asAlternative(t *trip) *Alternative {
+	return &Alternative{t.taken, toIso(*t.arrival), t.assumedArrivals.values()}
+}
+
+// Fastest-catchable-alternative rule for trains that ran late but could still be boarded: from every
+// boarding point, another train may have arrived sooner. Only alternatives with known actuals replace
+// the arrival; a timetable-only candidate is reported, never used to deny compensation on assumptions.
+func fasterFromBoardings(planned Journey, t *trip, baseline int64, w walk) (*trip, *trip, error) {
+	best := t
+	bestArrival := baseline
+	var unverified *trip
+	for _, b := range t.boardings {
+		// The traveller's own remaining itinerary is what already happened; anything else is an alternative.
+		own := strings.Join(trainsOf(planned.Legs[b.index:]), "|")
+		all, err := alternatives(b.station, b.readyAt, b.transfer, 0, w)
+		if err != nil {
+			return nil, nil, err
+		}
+		found := []*trip{}
+		for _, f := range all {
+			if strings.Join(trainsOf(f.taken), "|") != own {
+				found = append(found, f)
+			}
+		}
+		// Among equal arrivals, staying on the train the traveller boards here wins (earliest keeps the first).
+		boarded := planned.Legs[b.index].Train
+		stays := func(f *trip) bool { return len(f.taken) > 0 && f.taken[0].Train == boarded }
+		slices.SortStableFunc(found, func(x, y *trip) int {
+			if stays(x) && !stays(y) {
+				return -1
+			}
+			if stays(y) && !stays(x) {
+				return 1
+			}
+			return 0
+		})
+		var known []*trip
+		for _, f := range found {
+			if verified(f) {
+				known = append(known, f)
+			}
+		}
+		if k := earliest(known); k != nil && *k.arrival < bestArrival {
+			taken := append(append([]Leg{}, planned.Legs[:b.index]...), k.taken...)
+			best = &trip{
+				arrival:         k.arrival,
+				taken:           taken,
+				missed:          k.missed,
+				alternative:     &tripAlternative{k.taken, *k.arrival, []string{}},
+				unknown:         k.unknown,
+				assumedArrivals: k.assumedArrivals,
+				stranded:        k.stranded,
+			}
+			bestArrival = *k.arrival
+		}
+		if fastest := earliest(found); fastest != nil && !verified(fastest) && (unverified == nil || *fastest.arrival < *unverified.arrival) {
+			unverified = fastest
+		}
+	}
+	if unverified != nil && *unverified.arrival >= bestArrival {
+		unverified = nil
+	}
+	return best, unverified, nil
+}
+
+func combine(computed, observed *int64) (*int64, *string) {
+	switch {
+	case observed == nil && computed == nil:
+		return nil, nil
+	case observed == nil:
+		return computed, ptr("computed")
+	case computed == nil:
+		return observed, ptr("observed")
+	}
+	return ptr(min(*observed, *computed)), ptr("min(observed, computed)")
+}
+
+func evaluate(planned Journey, minTransfer int64, observedArrival *string, find FindAlternatives) (Evaluation, error) {
+	first := planned.Legs[0]
+	plannedArrival := fromIso(planned.last().To.Planned)
+	w := walk{find, minTransfer}
+	var observed *int64
+	if observedArrival != nil {
+		observed = ptr(fromIso(*observedArrival))
+	}
+	// At the origin the traveller is on the platform for their own train, even when it leaves early
+	// (the official record has trains leaving seconds early): every reroute from there starts no later.
+	t, err := travel(planned.Legs, min(fromIso(first.From.Planned), departureTime(first)), true, 0, w)
+	if err != nil {
+		return Evaluation{}, err
+	}
+	var unverified *trip
+	// An HH:MM observation is some instant in that minute: an alternative arriving any time in it explains
+	// the observation, so the cutoff for adopting one is the minute's last ms, not HH:MM:00.
+	var observedCutoff *int64
+	if observed != nil {
+		observedCutoff = ptr(*observed + minuteMs - 1)
+	}
+	if baseline, _ := combine(t.arrival, observedCutoff); baseline != nil && *baseline > plannedArrival {
+		if t, unverified, err = fasterFromBoardings(planned, t, *baseline, w); err != nil {
+			return Evaluation{}, err
+		}
+	}
+	actual, basis := combine(t.arrival, observed)
+	ev := Evaluation{
+		PlannedArrival:    toIso(plannedArrival),
+		ArrivalBasis:      basis,
+		MissedConnections: t.missed,
+		TrainsTaken:       []string{},
+		UnknownActuals:    t.unknown,
+		NoAlternativeFrom: t.stranded,
+	}
+	if actual != nil {
+		ev.ActualArrival = ptr(toIso(*actual))
+		seconds := int64(jsRound(float64(*actual-plannedArrival) / 1000))
+		ev.DelaySeconds = &seconds
+		// Whole minutes counted down, as Infrabel does (5:59 late is on time) and as "at least 60 minutes"
+		// reads conservatively. Whole-minute inputs (iRail, manual) land exactly on a minute.
+		ev.DelayMinutes = ptr(int(math.Floor(float64(seconds) / 60)))
+	}
+	if t.alternative != nil {
+		ev.FastestAlternative = &Alternative{t.alternative.legs, toIso(t.alternative.arrival), t.alternative.assumedOnTime}
+	}
+	if unverified != nil {
+		ev.FasterIfOnTime = asAlternative(unverified)
+	}
+	if t.arrival != nil {
+		ev.TrainsTaken = trainsOf(t.taken)
+	}
+	return ev, nil
+}

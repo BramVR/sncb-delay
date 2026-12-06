@@ -1,0 +1,72 @@
+exit 0
+{
+  "schema": "sncb-delay/scan@1",
+  "query": {
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "since": "2026-10-07",
+    "until": "2026-10-07",
+    "weekdays": [
+      "sun",
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat"
+    ],
+    "ticket": "single",
+    "minTransfer": 2
+  },
+  "caveat": "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming.",
+  "summary": {
+    "dates": 1,
+    "delayed": 0,
+    "delayed60": 0,
+    "ok": 0,
+    "unknown": 1,
+    "noDeparture": 0
+  },
+  "claims": [],
+  "frequentDelays": {
+    "appliesToTicket": false,
+    "thresholdMinutes": 30,
+    "requiredDelays": 10,
+    "windowMonths": 6,
+    "count": 0,
+    "dates": [],
+    "bestWindow": {
+      "count": 0,
+      "first": null
+    },
+    "reached": false,
+    "conditions": [
+      "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "50% of the journey price per qualifying delay.",
+      "File between 6 and 9 months after the first qualifying delay.",
+      "A single check only tells whether this trip counts as one qualifying delay."
+    ],
+    "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
+    "note": "Counts only this departure; other delayed trips on the same route count too."
+  },
+  "days": [
+    {
+      "date": "2026-10-07",
+      "weekday": "wed",
+      "status": "unknown",
+      "reason": "iRail failed (iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=071026&time=1706&timesel=departure&results=6&format=json&lang=nl) and no train in the Infrabel data for 2026-10-07 left Puurs for Turnhout at 17:06; a train canceled that day is absent from Infrabel data, so the planned itinerary is unknown",
+      "nextStep": "Rerun when iRail is reachable: its timetable tells a canceled train from one that never ran at that time. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE or --observed-arrival HH:MM."
+    }
+  ],
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ]
+}

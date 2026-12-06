@@ -1,0 +1,237 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-10-07",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "ticket": "flex",
+    "priceEur": 17.3,
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-10-07T17:06:00+02:00",
+    "arrival": "2026-10-07T18:38:00+02:00",
+    "legs": [
+      {
+        "train": "S32 2567",
+        "vehicleId": "BE.NMBS.S322567",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008822715",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-07T17:06:00+02:00",
+          "delay": null,
+          "canceled": true
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T17:42:00+02:00",
+          "delay": null,
+          "canceled": true
+        }
+      },
+      {
+        "train": "IC 4238",
+        "vehicleId": "BE.NMBS.IC4238",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T17:52:00+02:00",
+          "delay": 0.8333333333333334,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-10-07T18:38:00+02:00",
+          "delay": 0.55,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202610.csv",
+        "date": "2026-10-07",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202610.csv: 55 trains on 2026-10-07"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "S32 2367",
+        "boarding": {
+          "station": "Puurs",
+          "ptcar": 977,
+          "planned": "2026-10-07T17:36:00+02:00",
+          "actual": "2026-10-07T17:36:59+02:00",
+          "delaySeconds": 59
+        },
+        "alighting": {
+          "station": "Antwerpen-Berchem",
+          "ptcar": 139,
+          "planned": "2026-10-07T18:12:00+02:00",
+          "actual": "2026-10-07T18:12:27+02:00",
+          "delaySeconds": 27
+        }
+      },
+      {
+        "train": "IC 4239",
+        "boarding": {
+          "station": "Antwerpen-Berchem",
+          "ptcar": 139,
+          "planned": "2026-10-07T18:52:00+02:00",
+          "actual": "2026-10-07T18:53:27+02:00",
+          "delaySeconds": 87
+        },
+        "alighting": {
+          "station": "Turnhout",
+          "ptcar": 1161,
+          "planned": "2026-10-07T19:38:00+02:00",
+          "actual": "2026-10-07T19:38:24+02:00",
+          "delaySeconds": 24
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-10-07T19:38:24+02:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 60,
+  "delaySeconds": 3624,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [
+    {
+      "atStation": {
+        "id": "BE.NMBS.008822715",
+        "name": "Puurs"
+      },
+      "train": "S32 2567",
+      "plannedDeparture": "2026-10-07T17:06:00+02:00",
+      "actualDeparture": null,
+      "arrivedAt": "2026-10-07T17:06:00+02:00",
+      "reason": "canceled"
+    }
+  ],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "S32 2367",
+        "vehicleId": "infrabel:2367",
+        "from": {
+          "station": {
+            "id": "ptcar:977",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-07T17:36:00+02:00",
+          "delay": 0.9833333333333333,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T18:12:00+02:00",
+          "delay": 0.45,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 4239",
+        "vehicleId": "infrabel:4239",
+        "from": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T18:52:00+02:00",
+          "delay": 1.45,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:1161",
+            "name": "Turnhout"
+          },
+          "planned": "2026-10-07T19:38:00+02:00",
+          "delay": 0.4,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-10-07T19:38:24+02:00",
+    "assumedOnTime": []
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "S32 2367",
+    "IC 4239"
+  ],
+  "compensation": {
+    "ticket": "flex",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-01-07",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
+        "amountEur": 17.3
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+    "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
+    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+  ]
+}

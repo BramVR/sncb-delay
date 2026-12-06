@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_actuals",
+    "message": "actuals.trains[\"4238\"].arrivalDelay: expected whole minutes between -1440 and 1440, got \"5\""
+  }
+}

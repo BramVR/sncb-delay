@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rewritten in Go: one `sncb-delay` binary (`go install github.com/BramVR/sncb-delay@latest`), standard library only. JSON output and exit codes are byte-identical to the TypeScript version on every test scenario and on real Sep-Nov 2026 data; ingest peaks at about 70 MB instead of about 300 MB.
+- CI: `go vet` and `go test` (Go 1.24 and stable) for pushes to `main` and pull requests.
 - `check`: find the planned SNCB/NMBS connection via iRail, merge iRail realtime with manual actuals, reroute missed transfers to the fastest catchable alternative, and evaluate compensation tracks per ticket type (JSON output).
 - `claim`: turn a check result into My NMBS compensation form values (JSON or text); refuses below 60 minutes unless `--force`; never submits.
 - Agent skill `skills/sncb-delay/SKILL.md`.
@@ -32,7 +34,6 @@
 - `claim`: a document without `rulesVersion` whose actual arrival is more than 12 hours from its planned arrival is not definite ("observed arrival more than 12 h from the plan; rerun check") and is refused without `--force`: main saved `--observed-arrival 17:00` for a 17:10 departure as the next day, a 1,410-min delay that still claimed. Fresh checks already reject such an arrival; version-2 documents are unchanged.
 - `check`: when an observed arrival is later than the computed one, the note names the computed arrival as the one used.
 - `ingest`: any ingest replaces an unreadable or older-format day file, so `ingest --yesterday` no longer fails on a `day@1` file.
-- CI: type check and tests on Node 22.18 and 24 for pushes to `main` and pull requests.
 - `--store DIR` / `SNCB_DELAY_STORE` choose the local store (default: the platform data directory).
 - `check` output: `attribution` is now a list (iRail CC BY 4.0, Infrabel CC0 1.0).
 - MIT license. README: what the tool does in English, Dutch and French, a disclaimer (not affiliated with SNCB/NMBS, iRail or Infrabel; not legal advice; you file claims yourself) linking the official NMBS compensation page, and `CONTRIBUTING.md`.

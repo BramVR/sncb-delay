@@ -1,0 +1,26 @@
+exit 0
+{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "warning": "forced: the result is not definite: the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: S1 9501 at Antwerpen-Berchem (planned departure 03:00:00, no official time); S 9503 at Antwerpen-Berchem (planned departure 02:25:00, no official time)",
+  "form": {
+    "travelDate": "2026-10-25",
+    "from": "Antwerpen-Berchem",
+    "to": "Lier",
+    "plannedDeparture": "03:00",
+    "plannedArrival": "03:30",
+    "trains": [
+      "S1 9501"
+    ],
+    "trainsTaken": [
+      "S1 9501"
+    ],
+    "actualArrival": "05:00",
+    "delayMinutes": 90,
+    "ticketType": "flex",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2027-01-25",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}

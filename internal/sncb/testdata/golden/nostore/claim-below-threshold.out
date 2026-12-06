@@ -1,0 +1,18 @@
+exit 3
+{
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: delay of 15 min is below 60; the result is not definite: the computed arrival (18:53) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04; pass --force to print the values anyway",
+    "actualArrival": "2026-12-04T18:53:00+01:00",
+    "delayMinutes": 15,
+    "certainty": {
+      "definite": false,
+      "reasons": [
+        "the computed arrival (18:53) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04"
+      ],
+      "nextSteps": [
+        "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for L 2867, IC 3416."
+      ]
+    }
+  }
+}

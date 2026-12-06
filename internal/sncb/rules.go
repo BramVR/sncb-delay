@@ -1,0 +1,106 @@
+package sncb
+
+// Rules as given in the maintainer's brief (2026-12). The site answers automated fetches with HTTP 403, so they were not re-fetched.
+const (
+	compensationURLNL   = "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+	delayCertificateURL = "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+)
+
+var ticketTypes = []string{"single", "return", "flex", "student-flex", "season"}
+
+const (
+	trackLongDelay = "occasional-long-delay"
+	trackFrequent  = "frequent-delays"
+)
+
+type FilingWindow struct {
+	Opens  string `json:"opens"`
+	Closes string `json:"closes"`
+	Basis  string `json:"basis"`
+}
+
+type TrackResult struct {
+	Track                       string        `json:"track"`
+	Reached                     *bool         `json:"reached"`
+	ThresholdMinutes            int           `json:"thresholdMinutes"`
+	Rate                        float64       `json:"rate"`
+	ClaimDeadline               string        `json:"claimDeadline,omitempty"`
+	FilingWindow                *FilingWindow `json:"filingWindow,omitempty"`
+	Conditions                  []string      `json:"conditions"`
+	Source                      string        `json:"source"`
+	AmountEur                   Nullable      `json:"amountEur,omitzero"`
+	AmountEurPerQualifyingDelay Nullable      `json:"amountEurPerQualifyingDelay,omitzero"`
+}
+
+type Compensation struct {
+	Ticket string        `json:"ticket"`
+	Tracks []TrackResult `json:"tracks"`
+}
+
+type trackRule struct {
+	thresholdMinutes int
+	rate             float64
+	conditions       []string
+}
+
+func round2(n float64) float64 { return jsRound(n*100) / 100 }
+
+var tracks = map[string]trackRule{
+	trackLongDelay: {60, 1, []string{
+		"Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+		"100% of the value of the journey (price of the ticket for this journey).",
+		"Ticket must be valid at the time of the delay.",
+		"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+		"Claim within 3 months of the travel date.",
+	}},
+	// NL page: "minstens 10 vertragingen van minimum 30 minuten" (preferred wording). The EN page says
+	// "10 delays" without restating the 30-minute minimum there, and "more than 30 minutes" for the rate.
+	trackFrequent: {30, 0.5, []string{
+		"Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+		"50% of the journey price per qualifying delay.",
+		"File between 6 and 9 months after the first qualifying delay.",
+		"A single check only tells whether this trip counts as one qualifying delay.",
+	}},
+}
+
+// Flex, half-time multi-tickets and Student Flex Trips are grouped with ordinary tickets.
+func ticketTracks(ticket string) []string {
+	if ticket == "season" {
+		return []string{trackLongDelay, trackFrequent}
+	}
+	return []string{trackLongDelay}
+}
+
+func compensation(ticket string, delayMinutes *int, travelDate string, priceEur *float64) Compensation {
+	out := Compensation{Ticket: ticket, Tracks: []TrackResult{}}
+	for _, track := range ticketTracks(ticket) {
+		rule := tracks[track]
+		var reached *bool
+		if delayMinutes != nil {
+			reached = ptr(*delayMinutes >= rule.thresholdMinutes)
+		}
+		r := TrackResult{Track: track, Reached: reached, ThresholdMinutes: rule.thresholdMinutes, Rate: rule.rate, Conditions: rule.conditions, Source: compensationURLNL}
+		amount := func(rate float64) Nullable {
+			if reached == nil {
+				return Nullable{Set: true}
+			}
+			if *reached {
+				return Nullable{Set: true, Value: ptr(round2(*priceEur * rate))}
+			}
+			return Nullable{Set: true, Value: ptr(0.0)}
+		}
+		if track == trackLongDelay {
+			r.ClaimDeadline = addMonths(travelDate, 3)
+			if priceEur != nil {
+				r.AmountEur = amount(1)
+			}
+		} else {
+			r.FilingWindow = &FilingWindow{addMonths(travelDate, 6), addMonths(travelDate, 9), "if this trip is the first qualifying delay"}
+			if priceEur != nil {
+				r.AmountEurPerQualifyingDelay = amount(0.5)
+			}
+		}
+		out.Tracks = append(out.Tracks, r)
+	}
+	return out
+}

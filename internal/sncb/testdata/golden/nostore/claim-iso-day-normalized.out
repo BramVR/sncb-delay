@@ -1,0 +1,16 @@
+exit 3
+{
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: the result is not definite: observed arrival more than 12 h from the plan; rerun check; the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check; pass --force to print the values anyway",
+    "actualArrival": "2026-02-30T12:00Z",
+    "delayMinutes": 60,
+    "certainty": {
+      "definite": false,
+      "reasons": [
+        "observed arrival more than 12 h from the plan; rerun check",
+        "the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check"
+      ]
+    }
+  }
+}
