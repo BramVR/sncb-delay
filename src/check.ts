@@ -207,7 +207,7 @@ function certaintyOf(m: Measured): Certainty {
     steps.add(CERTIFICATE_STEP);
   }
   // A typed wall time in the repeated autumn hour names two instants an hour apart; check had to pick
-  // one. iRail and stored times are instants and need no such rule.
+  // one. Only one that decided the arrival counts. iRail and stored times are instants and need no such rule.
   if (m.observed && inRepeatedHour(fromIso(m.observed.arrival) / 1000)) {
     reasons.push(
       `the observed arrival ${m.observed.arrival.slice(11, 16)} (${m.observed.label}) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart`,
@@ -426,6 +426,9 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 
   const actualArrival = finished ? ev.actualArrival : null;
   const delayMinutes = finished ? ev.delayMinutes : null;
+  // An observed arrival later than the computed one decided nothing, whichever instant it names. A tie
+  // counts as deciding: the wall time's other instant could be the earlier one.
+  const decidingObserved = observedArrival !== null && ev.actualArrival !== null && fromIso(ev.actualArrival) === fromIso(observedArrival) ? observedArrival : null;
   const certainty = certaintyOf({
     date: q.date,
     basis,
@@ -435,7 +438,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     fastestAlternative: ev.fastestAlternative,
     fasterIfOnTime: ev.fasterIfOnTime,
     unusable: [...unusable],
-    observed: observedArrival === null ? null : { arrival: observedArrival, label: q.manual!.label },
+    observed: decidingObserved === null ? null : { arrival: decidingObserved, label: q.manual!.label },
   });
 
   return {

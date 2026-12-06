@@ -217,6 +217,21 @@ describe("check", () => {
     assert.equal((await run("03:30")).certainty.definite, true);
   });
 
+  // The reviewer's case: realtime puts the arrival at 01:30+02:00, 70 min late. The observed 02:10 is later
+  // under either reading, so check used 01:30 and the wall time's two instants change nothing.
+  it("stays definite when an observed arrival in the repeated autumn hour is later than the computed one", async () => {
+    const departure = "2026-10-25T00:10:00+02:00";
+    const deps = oneTrainDeps(departure, "2026-10-25T00:20:00+02:00", 4200);
+    const out = (await runCheck([...oneTrainArgs(departure), "--ticket", "flex", "--observed-arrival", "02:10"], deps)).output as Check;
+    assert.deepEqual([out.actualArrival, out.arrivalBasis, out.delayMinutes, out.certainty], [
+      "2026-10-25T01:30:00+02:00",
+      "min(observed, computed)",
+      70,
+      { definite: true, reasons: [], nextSteps: [] },
+    ]);
+    assert.equal(((await runClaim([], { readInput: async () => JSON.stringify(out) })).output as any).form.delayMinutes, 70);
+  });
+
   // --dep 02:50 names 02:50+01:00, but the one train left at 02:50+02:00 and was planned at 02:00+01:00.
   // 02:10 is 02:10+01:00 the same night, nearest the plan, not 02:10 the next day (1,450 min, definite).
   it("places an observed arrival nearest the selected train's planned arrival (02:50+02:00, planned 02:00+01:00, observed 02:10)", async () => {
