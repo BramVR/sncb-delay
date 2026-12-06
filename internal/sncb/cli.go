@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -398,15 +399,51 @@ func (s savedCheck) certaintyOf() (any, bool, []string) {
 	return Obj{{"definite", false}, {"reasons", reasons}}, false, reasons
 }
 
-// parseInstant is Date.parse for the ISO forms checks contain (RFC 3339, or a date alone as UTC);
-// V8's legacy formats are not accepted.
+var esDateTime = regexp.MustCompile(`^(\d{4}|[+-]\d{6})(?:-(\d{2})(?:-(\d{2}))?)?(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$`)
+
+// parseInstant is Date.parse for the ECMAScript date time string format (YYYY[-MM[-DD]][THH:mm[:ss[.sss]]][Z|±HH:mm]):
+// a date alone is UTC, a date-time without offset local time. V8's legacy formats are not accepted.
 func parseInstant(s string) (int64, bool) {
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02"} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t.UnixMilli(), true
-		}
+	m := esDateTime.FindStringSubmatch(s)
+	if m == nil || m[1] == "-000000" {
+		return 0, false
 	}
-	return 0, false
+	num := func(v string, def int) int {
+		if v == "" {
+			return def
+		}
+		n, _ := strconv.Atoi(v)
+		return n
+	}
+	year, month, day := num(m[1], 0), num(m[2], 1), num(m[3], 1)
+	hour, minute, second := num(m[4], 0), num(m[5], 0), num(m[6], 0)
+	ms := 0
+	if m[7] != "" {
+		ms = num((m[7] + "00")[:3], 0)
+	}
+	if month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 24 || minute > 59 || second > 59 || (hour == 24 && (minute > 0 || second > 0 || ms > 0)) {
+		return 0, false
+	}
+	loc := time.UTC
+	switch zone := m[8]; {
+	case zone != "" && zone != "Z":
+		oh, om := num(zone[1:3], 0), num(zone[4:6], 0)
+		if oh > 23 || om > 59 {
+			return 0, false
+		}
+		offset := (oh*60 + om) * 60
+		if zone[0] == '-' {
+			offset = -offset
+		}
+		loc = time.FixedZone("", offset)
+	case zone == "" && m[4] != "":
+		loc = time.Local
+	}
+	return time.Date(year, time.Month(month), day, hour, minute, second, ms*1e6, loc).UnixMilli(), true
+}
+
+func daysIn(year, month int) int {
+	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
 
 // parseCheck validates exactly the fields claim reads; the document comes from a file or stdin.
