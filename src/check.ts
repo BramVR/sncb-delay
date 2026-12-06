@@ -142,7 +142,12 @@ export const CERTIFICATE_STEP = `Get the delay certificate (${DELAY_CERTIFICATE_
 const band = (minutes: number) =>
   minutes >= trackRule("occasional-long-delay").thresholdMinutes ? 2 : minutes >= trackRule("frequent-delays").thresholdMinutes ? 1 : 0;
 
-type Measured = Pick<CheckOutput, "actualArrival" | "delayMinutes" | "fastestAlternative" | "fasterIfOnTime"> & { date: string; basis: PlannedBasis; plannedArrival: string };
+type Measured = Pick<CheckOutput, "actualArrival" | "delayMinutes" | "fastestAlternative" | "fasterIfOnTime"> & {
+  date: string;
+  basis: PlannedBasis;
+  plannedArrival: string;
+  unusable: string[];
+};
 
 // The one place that decides whether a result is proof; scan and claim only read it.
 function certaintyOf(m: Measured): Certainty {
@@ -168,6 +173,11 @@ function certaintyOf(m: Measured): Certainty {
       reasons.push(`the computed arrival (${localTime(fromIso(m.actualArrival))}) assumes ${names} ran on time: no actual time for them on ${m.date}`);
       steps.add(`${CERTIFICATE_STEP} Or rerun check with --delay "TRAIN=MIN" for ${names}.`);
     }
+  }
+  // Missing official times are never estimated; a route through one could have been faster.
+  if (m.unusable.length) {
+    reasons.push(`the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: ${m.unusable.join("; ")}`);
+    steps.add(CERTIFICATE_STEP);
   }
   return { definite: reasons.length === 0, reasons, nextSteps: [...steps] };
 }
@@ -221,6 +231,8 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   const sources: ActualsSource[] = [];
   const tried: ActualsStatus["tried"] = [];
   const responses: { label: string; connections: Connections }[] = [];
+  // Stops the cached alternative search skipped for lack of an official time.
+  const unusable = new Set<string>();
   const day = await ctx.day(q.date);
   let basis: PlannedBasis;
   let planned: Journey;
@@ -258,8 +270,12 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     notes.push(...overlaid.notes);
     planned = applyActuals(overlaid.journey, q.manual, matched);
     const dest = day.ptcarOf(planned.legs.at(-1)!.to.station);
-    findAlternatives = async (stationId, readyAt) =>
-      dest === null ? [] : day.alternatives(stationId, readyAt, dest, q.minTransfer).map((j) => applyActuals(j, q.manual, matched));
+    findAlternatives = async (stationId, readyAt) => {
+      if (dest === null) return [];
+      const found = day.alternatives(stationId, readyAt, dest, q.minTransfer);
+      for (const stop of found.unusable) unusable.add(stop);
+      return found.journeys.map((j) => applyActuals(j, q.manual, matched));
+    };
     sources.push(day.source());
   } else {
     const found = await ctx.irail.connections(q.from, q.to, depMs, !q.offline);
@@ -336,7 +352,16 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 
   const actualArrival = finished ? ev.actualArrival : null;
   const delayMinutes = finished ? ev.delayMinutes : null;
-  const certainty = certaintyOf({ date: q.date, basis, plannedArrival: ev.plannedArrival, actualArrival, delayMinutes, fastestAlternative: ev.fastestAlternative, fasterIfOnTime: ev.fasterIfOnTime });
+  const certainty = certaintyOf({
+    date: q.date,
+    basis,
+    plannedArrival: ev.plannedArrival,
+    actualArrival,
+    delayMinutes,
+    fastestAlternative: ev.fastestAlternative,
+    fasterIfOnTime: ev.fasterIfOnTime,
+    unusable: [...unusable],
+  });
 
   return {
     schema: "sncb-delay/check@1",

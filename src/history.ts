@@ -26,13 +26,11 @@ const minutes = (seconds: number) => seconds / 60;
 // An overlaid stop carries only the official outcome: never an iRail forecast flag.
 const official = (s: Stop, delay: number | null, canceled: boolean): Stop => ({ station: s.station, planned: s.planned, delay, canceled });
 
-// A stop missing its actual time still counts in actual mode, estimated the way evaluate reads the leg
-// built from it (delay null): a departure as on time, an arrival as planned plus the boarding delay.
-// evaluate then lists that arrival as assumed, so a result resting on it is never definite.
-const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : (s.actualDep ?? s.plannedDep));
-const arrives = (s: StopRecord, mode: Mode, carried: number) =>
-  s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : (s.actualArr ?? s.plannedArr + carried);
-const boardingDelay = (s: StopRecord, mode: Mode) => (mode === "actual" && s.actualDep !== null && s.plannedDep !== null ? s.actualDep - s.plannedDep : 0);
+// Actual mode boards and alights only on official times, never estimates. A stop with a planned time
+// and no official one (1 of ~3.7 million stop rows, Sep-Nov 2026) is skipped, and the search names it
+// so check can say the result is not definite.
+const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : s.actualDep);
+const arrives = (s: StopRecord, mode: Mode) => (s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : s.actualArr);
 
 export type Day = ReturnType<typeof day>;
 
@@ -40,6 +38,8 @@ export function day(data: DayData, places: Stations) {
   const runs = data.trains;
   const byNumber = new Map(runs.map((r) => [r.number, r]));
   const indexes = new Map<Mode, Map<number, Departure[]>>();
+  // Departures with a planned time and no official one, by PTCAR: actual mode cannot board them.
+  let gaps: Map<number, Departure[]> | undefined;
   const ptcarById = new Map<string, number | null>();
   // The itinerary's label per train number, so a train reads the same in planned legs and alternatives
   // (evaluate tells the traveller's own train apart by label, and manual --delay keys match labels).
@@ -54,16 +54,31 @@ export function day(data: DayData, places: Stations) {
       if (!domesticTicketValid(run)) continue;
       for (const [i, s] of run.stops.entries()) {
         const time = departs(s, mode);
-        if (time === null) continue;
-        const list = index.get(s.ptcar) ?? [];
-        list.push({ time, run: r, stop: i });
-        index.set(s.ptcar, list);
+        if (time !== null) push(index, s.ptcar, { time, run: r, stop: i });
       }
     }
     for (const list of index.values()) list.sort((a, b) => a.time - b.time);
     indexes.set(mode, index);
     return index;
   }
+
+  function missingDepartures(ptcar: number): Departure[] {
+    if (!gaps) {
+      gaps = new Map();
+      for (const [r, run] of runs.entries()) {
+        if (!domesticTicketValid(run)) continue;
+        for (const [i, s] of run.stops.entries()) if (s.plannedDep !== null && s.actualDep === null) push(gaps, s.ptcar, { time: s.plannedDep, run: r, stop: i });
+      }
+    }
+    return gaps.get(ptcar) ?? [];
+  }
+
+  const unusable = (r: number, i: number, side: "arrival" | "departure") => {
+    const run = runs[r]!;
+    const s = run.stops[i]!;
+    const planned = side === "arrival" ? s.plannedArr! : s.plannedDep!;
+    return `${labels.get(run.number) ?? trainLabel(run)} at ${ref(s.ptcar).name} (planned ${side} ${iso(planned).slice(11, 19)}, no official time)`;
+  };
 
   const ref = (ptcar: number): StationRef => ({ id: `ptcar:${ptcar}`, name: places.byPtcar.get(ptcar)?.commercialNl ?? `PTCAR ${ptcar}` });
 
@@ -95,15 +110,19 @@ export function day(data: DayData, places: Stations) {
   }
 
   // Earliest arrival at `dest` riding one of `starts` first, with up to two transfers of at least
-  // minTransfer minutes at the same station (round-based, like RAPTOR).
-  function search(starts: { run: number; stop: number }[], dest: number, mode: Mode, minTransfer: number, horizon: number): Label | null {
+  // minTransfer minutes at the same station (round-based, like RAPTOR). In actual mode, every stop the
+  // search skipped for lack of an official time goes into `skipped`: deliberately coarse (any such
+  // arrival on a ridden train, any such departure from a reached station, up to the horizon), so a
+  // result it might have changed is never reported as definite.
+  function search(starts: { run: number; stop: number }[], dest: number, mode: Mode, minTransfer: number, horizon: number, skipped?: Set<string>): Label | null {
     const best = new Map<number, Label>();
     const bound = () => best.get(dest)?.time ?? Infinity;
     const ride = (before: Ride[], r: number, board: number, out: Map<number, Label>) => {
       const stops = runs[r]!.stops;
-      const carried = boardingDelay(stops[board]!, mode);
       for (let j = board + 1; j < stops.length; j++) {
-        const time = arrives(stops[j]!, mode, carried);
+        const time = arrives(stops[j]!, mode);
+        const planned = stops[j]!.plannedArr;
+        if (time === null && planned !== null && planned <= horizon) skipped?.add(unusable(r, j, "arrival"));
         if (time === null || time > horizon || time >= bound()) continue;
         const p = stops[j]!.ptcar;
         if ((best.get(p)?.time ?? Infinity) <= time) continue;
@@ -121,6 +140,7 @@ export function day(data: DayData, places: Stations) {
         if (p === dest) continue;
         const list = index.get(p) ?? [];
         const used = new Set(label.rides.map((x) => x.run));
+        if (skipped) for (const g of missingDepartures(p)) if (g.time <= horizon && !used.has(g.run)) skipped.add(unusable(g.run, g.stop, "departure"));
         for (let i = lowerBound(list, label.time + minTransfer * 60); i < list.length; i++) {
           const d = list[i]!;
           if (d.time >= bound() || d.time > horizon) break;
@@ -163,11 +183,14 @@ export function day(data: DayData, places: Stations) {
     // One candidate per distinct first train leaving the station within 3 h of `atMs` (actual time),
     // each the earliest actual arrival at `to` when boarding that train first. Ordered by arrival, then
     // earliest departure (a traveller takes the first train that gets them there), then fewest legs;
-    // evaluate keeps the first catchable candidate among equal arrivals.
-    alternatives(stationId: string, atMs: number, to: number, minTransfer: number): Journey[] {
+    // evaluate keeps the first catchable candidate among equal arrivals. `unusable` names the stops the
+    // search skipped for lack of an official time, first trains from here included.
+    alternatives(stationId: string, atMs: number, to: number, minTransfer: number): { journeys: Journey[]; unusable: string[] } {
+      const skipped = new Set<string>();
       const from = ptcarOfId(stationId);
-      if (from === null) return [];
+      if (from === null) return { journeys: [], unusable: [] };
       const at = atMs / 1000;
+      for (const g of missingDepartures(from)) if (g.time <= at + ALTERNATIVE_WINDOW_S) skipped.add(unusable(g.run, g.stop, "departure"));
       const list = departures("actual").get(from) ?? [];
       const seen = new Set<number>();
       const found: { label: Label; departs: number }[] = [];
@@ -175,13 +198,14 @@ export function day(data: DayData, places: Stations) {
         const d = list[i]!;
         if (seen.has(d.run)) continue;
         seen.add(d.run);
-        const label = search([d], to, "actual", minTransfer, at + HORIZON_S);
+        const label = search([d], to, "actual", minTransfer, at + HORIZON_S, skipped);
         if (label) found.push({ label, departs: d.time });
       }
       found.sort((x, y) => x.label.time - y.label.time || x.departs - y.departs || x.label.rides.length - y.label.rides.length);
-      return found
-        .slice(0, MAX_ALTERNATIVES)
-        .map((f) => ({ legs: f.label.rides.map((r) => leg(r, "actual")) }));
+      return {
+        journeys: found.slice(0, MAX_ALTERNATIVES).map((f) => ({ legs: f.label.rides.map((r) => leg(r, "actual")) })),
+        unusable: [...skipped],
+      };
     },
 
     // Official actuals on a planned itinerary. A train absent from the day, or a boarding/alighting
@@ -250,6 +274,12 @@ export function day(data: DayData, places: Stations) {
       return { kind: "infrabel", dataset: data.dataset, date: data.date, url: data.url, license: LICENSE };
     },
   };
+}
+
+function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
 }
 
 function lowerBound(list: { time: number }[], time: number): number {

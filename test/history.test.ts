@@ -440,29 +440,48 @@ describe("ticket validity on cached alternatives", () => {
   });
 });
 
-describe("a cached alternative missing an official time", () => {
-  // Synthetic Antwerpen-Berchem -> Lier 10:00, timetable train IC 9001 (planned 10:15), which arrives
-  // 11:20, 65 min late. L 9002 leaves 10:05, planned at Lier 10:30: on 2026-12-03 its arrival at Lier
-  // has no official time, on 2026-12-04 its departure from Antwerpen-Berchem has none.
+describe("a cached stop with a planned time and no official one", () => {
+  // Synthetic Antwerpen-Berchem (139) -> Lier (732) 10:00, timetable train IC 9001 (planned 10:15), which
+  // arrives 11:20, 65 min late. Each date adds one route through a stop missing its official time:
+  // 2026-12-01 (the reviewer's IC 9002): IC 9002 leaves 10:05 and reaches Lier 10:50, verified (35 min
+  //   late), but its Boechout (177) arrival is missing; L 9004 leaves Boechout 10:15 for Lier 10:25.
+  // 2026-12-02 (+25 boarding delay): IC 9006 leaves 10:30 (planned 10:05), its Boechout arrival is
+  //   missing but it left Boechout 10:41, so the 10:43 L 9008 to Lier (10:50) was catchable. An estimate
+  //   of planned 10:18 + 25 = 10:43 hid it and read a definite 65.
+  // 2026-12-03: L 9002 (10:05 -> Lier 10:30) has no official arrival at Lier.
+  // 2026-12-04: L 9002 has no official departure from Antwerpen-Berchem.
   const store = tempStore();
   const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
-  const pair = (date: string, l9002: { dep: string | null; arr: string | null }) => [
-    ...monthlyRows(date, "9001", "IC 30", "SNCB/NMBS", [
-      { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "10:00:00"], real: [null, "10:00:00"] },
-      { ptcar: 732, name: "LIER", planned: ["10:15:00", null], real: ["11:20:00", null] },
+  const BERCHEM = { ptcar: 139, name: "ANTWERPEN-BERCHEM" };
+  const BOECHOUT = { ptcar: 177, name: "BOECHOUT" };
+  const LIER = { ptcar: 732, name: "LIER" };
+  type T = string | null;
+  const at = (p: { ptcar: number; name: string }, planned: [T, T], real: [T, T]) => ({ ...p, planned, real });
+  const ic9001 = (date: string) =>
+    monthlyRows(date, "9001", "IC 30", "SNCB/NMBS", [at(BERCHEM, [null, "10:00:00"], [null, "10:00:00"]), at(LIER, ["10:15:00", null], ["11:20:00", null])]);
+  const rows = [
+    ...ic9001("01DEC2026"),
+    ...monthlyRows("01DEC2026", "9002", "IC 30", "SNCB/NMBS", [
+      at(BERCHEM, [null, "10:05:00"], [null, "10:05:00"]),
+      at(BOECHOUT, ["10:10:00", "10:11:00"], [null, "10:11:00"]),
+      at(LIER, ["10:20:00", null], ["10:50:00", null]),
     ]),
-    ...monthlyRows(date, "9002", "L 23", "SNCB/NMBS", [
-      { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "10:05:00"], real: [null, l9002.dep] },
-      { ptcar: 732, name: "LIER", planned: ["10:30:00", null], real: [l9002.arr, null] },
-    ]),
+    ...monthlyRows("01DEC2026", "9004", "L 23", "SNCB/NMBS", [at(BOECHOUT, [null, "10:15:00"], [null, "10:15:00"]), at(LIER, ["10:25:00", null], ["10:25:00", null])]),
+    ...ic9001("02DEC2026"),
+    ...monthlyRows("02DEC2026", "9006", "IC 30", "SNCB/NMBS", [at(BERCHEM, [null, "10:05:00"], [null, "10:30:00"]), at(BOECHOUT, ["10:18:00", "10:19:00"], [null, "10:41:00"])]),
+    ...monthlyRows("02DEC2026", "9008", "L 23", "SNCB/NMBS", [at(BOECHOUT, [null, "10:43:00"], [null, "10:43:00"]), at(LIER, ["10:50:00", null], ["10:50:00", null])]),
+    ...ic9001("03DEC2026"),
+    ...monthlyRows("03DEC2026", "9002", "L 23", "SNCB/NMBS", [at(BERCHEM, [null, "10:05:00"], [null, "10:05:00"]), at(LIER, ["10:30:00", null], [null, null])]),
+    ...ic9001("04DEC2026"),
+    ...monthlyRows("04DEC2026", "9002", "L 23", "SNCB/NMBS", [at(BERCHEM, [null, "10:05:00"], [null, null]), at(LIER, ["10:30:00", null], ["10:30:00", null])]),
   ];
   const file = join(store, "dec.csv");
-  writeFileSync(file, `${[header, ...pair("03DEC2026", { dep: "10:05:00", arr: null }), ...pair("04DEC2026", { dep: null, arr: "10:30:00" })].join("\n")}\n`);
-  const at = (date: string, hhmm: string) => Date.parse(`${date}T${hhmm}:00+01:00`);
+  writeFileSync(file, `${[header, ...rows].join("\n")}\n`);
+  const time = (date: string, hhmm: string) => Date.parse(`${date}T${hhmm}:00+01:00`);
   const end = (date: string, station: string, id: string, hhmm: string) => ({
     station,
     stationinfo: { id, name: station },
-    time: String(at(date, hhmm) / 1000),
+    time: String(time(date, hhmm) / 1000),
     delay: "0",
     canceled: "0",
     vehicle: "BE.NMBS.IC9001",
@@ -472,32 +491,84 @@ describe("a cached alternative missing an official time", () => {
     status: 200,
     body: JSON.stringify({ connection: [{ departure: end(date, "Antwerpen-Berchem", "BE.NMBS.008821121", "10:00"), arrival: end(date, "Lier", "BE.NMBS.008821311", "10:15") }] }),
   });
-  const served = Object.fromEntries(["2026-12-03", "2026-12-04"].map((date) => [connectionsUrl("Antwerpen-Berchem", "Lier", at(date, "10:00")), timetable(date)]));
+  const dates = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"];
+  const served = Object.fromEntries(dates.map((date) => [connectionsUrl("Antwerpen-Berchem", "Lier", time(date, "10:00")), timetable(date)]));
   const d = () => ({ ...cached(), fetch: fixtureFetch(served, { irail: false }) });
   const route = ["--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00", "--store", store];
+  const claimOf = (out: unknown) => runClaim([], { readInput: async () => JSON.stringify(out) });
 
   before(async () => {
     await runIngest(["--month", "2026-12", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
   });
 
-  it("estimates a missing arrival and lists it as assumed, so scan reports unknown, not a 65-min claim (2026-12-03)", async () => {
-    const out = await check(["--date", "2026-12-03", ...route], d());
-    assert.equal(out.planned.basis, "irail-timetable");
-    assert.equal(out.delayMinutes, 65);
-    assert.deepEqual(out.fasterIfOnTime.legs.map((l: any) => [l.train, l.to.delay]), [["L 9002", null]]);
-    assert.deepEqual([out.fasterIfOnTime.arrival, out.fasterIfOnTime.assumedOnTime], ["2026-12-03T10:30:00+01:00", ["L 9002"]]);
-
-    const scanned: any = (await runScan([...route, "--since", "2026-12-03", "--until", "2026-12-03"], d())).output;
-    assert.deepEqual(scanned.days.map((day: any) => day.status), ["unknown"]);
-    assert.match(scanned.days[0].reason, /assumes L 9002 ran on time/);
-    assert.deepEqual(scanned.claims, []);
+  it("never estimates a missing intermediate arrival: 35 min on the verified route, not definite, never a definite 65 (2026-12-01)", async () => {
+    const out = await check(["--date", "2026-12-01", ...route], d());
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.delayMinutes], [["IC 9002"], "2026-12-01T10:50:00+01:00", 35]);
+    assert.equal(out.certainty.definite, false);
+    assert.match(out.certainty.reasons[0], /skipped stops with a planned time but no official one.*IC 9002 at Boechout \(planned arrival 10:10:00, no official time\)/);
+    await assert.rejects(claimOf(out), (err) => err instanceof CliError && err.code === "claim_not_eligible");
   });
 
-  it("takes a missing departure as on time, as for any unknown departure (2026-12-04)", async () => {
-    const out = await check(["--date", "2026-12-04", ...route], d());
-    assert.deepEqual([out.trainsTaken, out.actualArrival, out.delayMinutes], [["L 9002"], "2026-12-04T10:30:00+01:00", 15]);
-    assert.equal(out.fastestAlternative.legs[0].from.delay, null);
-    assert.deepEqual(out.fastestAlternative.assumedOnTime, []);
+  it("never estimates an arrival from the boarding delay, which hid a catchable connection (2026-12-02)", async () => {
+    const out = await check(["--date", "2026-12-02", ...route], d());
+    assert.deepEqual([out.trainsTaken, out.delayMinutes, out.certainty.definite], [["IC 9001"], 65, false]);
+    assert.match(out.certainty.reasons[0], /IC 9006 at Boechout \(planned arrival 10:18:00, no official time\)/);
+    await assert.rejects(claimOf(out), (err) => err instanceof CliError && err.code === "claim_not_eligible" && /not definite: the alternative search skipped/.test(err.message));
+  });
+
+  it("makes a missing arrival or departure on an alternative uncertain, so scan reports unknown and lists no claim (2026-12-01..04)", async () => {
+    const departure = await check(["--date", "2026-12-04", ...route], d());
+    assert.deepEqual([departure.delayMinutes, departure.fastestAlternative], [65, null]);
+    assert.match(departure.certainty.reasons[0], /L 9002 at Antwerpen-Berchem \(planned departure 10:05:00, no official time\)/);
+
+    const scanned: any = (await runScan([...route, "--since", "2026-12-01", "--until", "2026-12-04"], d())).output;
+    assert.deepEqual(scanned.days.map((day: any) => [day.date, day.status]), dates.map((date) => [date, "unknown"]));
+    assert.match(scanned.days[2].reason, /L 9002 at Lier \(planned arrival 10:30:00, no official time\)/);
+    assert.match(scanned.days[2].nextStep, /delay-certificate/);
+    assert.deepEqual([scanned.claims, scanned.summary.delayed60], [[], 0]);
+  });
+});
+
+describe("a real reroute whose connecting train lacks its official departure", () => {
+  // Real 2026-09-16 Veurne -> Antwerpen-Berchem 13:01 (fixture rows) with S32 2364's Antwerpen-Zuid
+  // departure (15:49:56) blanked. With --min-transfer 12, the traveller on IC 3035 (Antwerpen-Zuid
+  // 15:06:18) could have taken it; taking it as on time (15:07) read a definite 62:26.
+  const store = tempStore();
+  const lines = readFileSync(infrabelFixture("monthly-202609.csv"), "utf8").split("\n");
+  const slice = lines.filter((l) => l.startsWith("16SEP2026,")).map((l) => {
+    const f = l.split(",");
+    if (f[2] === "2364" && f[7] === "64") f[12] = f[13] = f[19] = "";
+    return f.join(",");
+  });
+  const file = join(store, "sep.csv");
+  writeFileSync(file, `${[lines[0], ...slice].join("\n")}\n`);
+  const time = (hhmm: string) => Date.parse(`2026-09-16T${hhmm}:00+02:00`);
+  const end = (station: string, id: string, hhmm: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(time(hhmm) / 1000),
+    delay: "0",
+    canceled: "0",
+    vehicle: "BE.NMBS.IC3035",
+    vehicleinfo: { shortname: "IC 3035" },
+  });
+  const timetable = { departure: end("Veurne", "BE.NMBS.008892338", "13:01"), arrival: end("Antwerpen-Berchem", "BE.NMBS.008821121", "15:07") };
+  const served = { [connectionsUrl("Veurne", "Antwerpen-Berchem", time("13:01"))]: { status: 200, body: JSON.stringify({ connection: [timetable] }) } };
+  const route = ["--from", "Veurne", "--to", "Antwerpen-Berchem", "--dep", "13:01", "--min-transfer", "12", "--store", store];
+  const d = () => ({ ...cached(), fetch: fixtureFetch(served, { irail: false }) });
+
+  before(async () => {
+    await runIngest(["--month", "2026-09", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
+  });
+
+  it("is not definite: scan reports unknown and claim refuses", async () => {
+    const out = await check(["--date", "2026-09-16", ...route], d());
+    assert.equal(out.certainty.definite, false);
+    assert.ok(out.certainty.reasons.some((r: string) => r.includes("S32 2364 at Antwerpen-Zuid (planned departure 15:07:00, no official time)")));
+    await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(out) }), (err) => err instanceof CliError && err.code === "claim_not_eligible");
+
+    const scanned: any = (await runScan([...route, "--since", "2026-09-16", "--until", "2026-09-16"], d())).output;
+    assert.deepEqual([scanned.days[0].status, scanned.claims], ["unknown", []]);
   });
 });
 
