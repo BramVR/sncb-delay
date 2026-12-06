@@ -197,7 +197,7 @@ describe("ingest", () => {
     ]);
   };
 
-  it("places planned times in the repeated autumn hour by route order and drops actual times in it (monthly, 2026-10-25)", async () => {
+  it("places planned times in the repeated autumn hour by route order and reads actual times in it as missing (monthly, 2026-10-25)", async () => {
     const store = tempStore();
     const rows = [
       ...monthlyRows("25OCT2026", "1974", "S1", "SNCB/NMBS", night),
@@ -208,7 +208,7 @@ describe("ingest", () => {
     await expectNight(store);
   });
 
-  it("places planned times in the repeated autumn hour by route order and drops actual times in it (D-1, 2026-10-25)", async () => {
+  it("places planned times in the repeated autumn hour by route order and reads actual times in it as missing (D-1, 2026-10-25)", async () => {
     const store = tempStore();
     const header = d1.slice(0, d1.indexOf("\n"));
     const pad = (t: string | null) => (t ? t.padStart(8, "0") : "");

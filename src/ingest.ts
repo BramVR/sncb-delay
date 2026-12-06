@@ -109,15 +109,10 @@ function resolveRepeatedHour(times: (number | null)[]): (number | null)[] {
   return best?.times ?? times;
 }
 
-// An actual time in the repeated hour cannot be placed: route order and Infrabel's DELAY columns
-// disagree on 2026-10-25 (S1 1974: order says 67:26 late at Antwerpen-Centraal, DELAY_ARR 7:26), and
-// either reading turns into a claim. Stored as missing, which the search never uses and check reports.
-const placeable = (t: number | null) => (t !== null && repeatedHour(t) ? null : t);
-
 function resolveRun(stops: TrainRun["stops"]): TrainRun["stops"] {
   const planned = resolveRepeatedHour(stops.flatMap((s) => [s.plannedArr, s.plannedDep]));
   const at = (i: number) => planned[i] ?? null;
-  return stops.map((s, i) => ({ ...s, plannedArr: at(2 * i), plannedDep: at(2 * i + 1), actualArr: placeable(s.actualArr), actualDep: placeable(s.actualDep) }));
+  return stops.map((s, i) => ({ ...s, plannedArr: at(2 * i), plannedDep: at(2 * i + 1) }));
 }
 
 // Same input, same file: trains by number, stops in time order (stable for equal times).
