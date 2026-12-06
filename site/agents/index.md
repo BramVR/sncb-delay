@@ -1,0 +1,197 @@
+# sncb-delay for AI agents
+
+`sncb-delay` checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. Every command prints one JSON object on stdout, so an agent can run it, read the result and hand the claim values to the traveller.
+
+Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.githubusercontent.com/BramVR/sncb-delay/main/skills/sncb-delay/SKILL.md), the site index [llms.txt](https://bramvr.github.io/sncb-delay/llms.txt) and a Markdown copy of this page, [agents/index.md](https://bramvr.github.io/sncb-delay/agents/index.md).
+
+## Rules an agent must follow
+
+- Never log in to My NMBS. Never file or submit a claim. The traveller does that with the values you hand over.
+- Never guess actual times. When `actualArrival` is `null`, run the `ingest` command from `notes` or ask the traveller for the delay certificate values.
+- Confirm every `scan` date with the traveller before preparing a claim. A late train in the data is not proof they rode it.
+- Use `claim --force` only when the traveller asks for it.
+- Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.
+
+## Install
+
+The [install section of the guide](https://bramvr.github.io/sncb-delay/docs/#install) is the one place that explains installation. The commands, copied from it when the site is built:
+
+```sh
+git clone https://github.com/BramVR/sncb-delay.git
+cd sncb-delay
+node bin/sncb-delay.js --help
+npm link            # optional: puts `sncb-delay` on PATH
+```
+
+## Command synopses
+
+The tool's own help text:
+
+```
+sncb-delay: check SNCB/NMBS train delays and prepare compensation claims (JSON output)
+
+Usage:
+  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+                   [--ticket single|return|flex|student-flex|season] [--price EUR]
+                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--min-transfer MIN] [--offline] [--store DIR]
+  sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+  sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
+                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+                  [--min-transfer MIN] [--store DIR]
+
+Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
+```
+
+### One trip
+
+1. Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the ticket type (single, return, flex, student-flex, season) and optionally the ticket price.
+2. Run `sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T`.
+3. If `actuals.available` is `true` and `certainty.definite` is `true`, `delayMinutes`, `fastestAlternative` and `compensation.tracks[].reached` are the answer. If `certainty.definite` is `false`, tell the traveller each of `certainty.reasons` and follow `certainty.nextSteps`.
+4. If the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text` and hand the traveller the values.
+
+### A commute
+
+`sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date. Skip `claims` entries with `deadlinePassed: true` and dates the traveller has not confirmed. An `unknown` day is never on time: follow its `nextStep`.
+
+## Output schemas
+
+Every top-level field of each schema. The build checks these lists against the real output of each command.
+
+### sncb-delay/check@1
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `"sncb-delay/check@1"` |
+| `query` | The trip as asked: date, stations, departure, ticket, minimum transfer, offline flag. |
+| `planned` | The planned itinerary and its legs; `basis` is `irail`, `irail-timetable` or `infrabel-planned`. |
+| `actuals` | Whether actual times are available, their sources, what was tried, and the official evidence per train. |
+| `actualArrival` | When the traveller arrived, or `null` when unknown. |
+| `arrivalBasis` | `computed`, `observed` or `min(observed, computed)`; `null` when unknown. |
+| `delayMinutes` | Whole minutes late at the destination, counted down; `null` when unknown. |
+| `delaySeconds` | The exact delay in seconds. |
+| `certainty` | `definite`, `reasons`, `nextSteps`: whether the delay may be taken as proof. |
+| `missedConnections` | Each missed or canceled connection, where and why. |
+| `fastestAlternative` | The fastest catchable alternative after a missed connection, with `assumedOnTime` trains. |
+| `fasterIfOnTime` | A faster option that is on time only per the timetable; it never lowers the delay. |
+| `trainsTaken` | The trains the computed arrival is based on. |
+| `compensation` | Ticket type and each track: `reached`, threshold, rate, deadline or filing window, conditions, source. |
+| `attribution` | Data sources and licenses. |
+| `notes` | Human-readable notes, including next steps when data is missing. |
+
+### sncb-delay/claim@1
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `"sncb-delay/claim@1"` |
+| `submit` | Always manual: the traveller logs in to My NMBS and pastes the values. |
+| `warning` | Only with `--force`: every reason the claim would have been refused. |
+| `form` | The form values: date, stations, planned and actual times, trains, delay, ticket, track, deadline, certificate and info URLs. |
+
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim`
+
+```json
+{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "form": {
+    "travelDate": "2026-10-07",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "plannedDeparture": "17:06",
+    "plannedArrival": "18:38",
+    "trains": [
+      "S32 2567",
+      "IC 4238"
+    ],
+    "trainsTaken": [
+      "S32 2367",
+      "IC 4239"
+    ],
+    "actualArrival": "19:38",
+    "delayMinutes": 60,
+    "ticketType": "flex",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2027-01-07",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}
+```
+
+### sncb-delay/scan@1
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `"sncb-delay/scan@1"` |
+| `query` | Route, departure, date range, weekdays, ticket, minimum transfer. |
+| `caveat` | A late train in the data is not proof the traveller rode it. |
+| `summary` | Counts of dates, delayed, 60+, ok, unknown and no-departure dates. |
+| `claims` | Claim form values for every 60+ minute date, with `deadlinePassed`, evidence and notes. |
+| `frequentDelays` | The 30+ minute dates for the season-ticket track, with `reached` true, false or null. |
+| `days` | One entry per date with `status` `delayed`, `ok`, `unknown` or `no-departure`. |
+| `attribution` | Data sources and licenses. |
+
+### sncb-delay/ingest@1
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `"sncb-delay/ingest@1"` |
+| `dataset` | The Infrabel dataset file name. |
+| `url` | Where the dataset comes from. |
+| `file` | The local file read with `--file`. |
+| `store` | The store directory written to. |
+| `points` | Operational points: count and whether they were fetched. |
+| `days` | Per service date: trains, stops and whether the day file was written. |
+| `attribution` | Infrabel data source and license. |
+| `notes` | Human-readable notes. |
+
+## Exit codes and errors
+
+- `0`: success, also when actuals are unavailable.
+- `1`: usage or input error, iRail, store or station error, or a month Infrabel has not published.
+- `2`: no matching departure, or an ambiguous one.
+- `3`: `claim` refused.
+
+Errors print `{"error": {"code", "message"}}` on stdout, sometimes with more fields. What to do per code:
+
+| Code | Exit | What to do |
+| --- | --- | --- |
+| `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
+| `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
+| `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |
+| `itinerary_unknown` | 1 | Cached date, iRail down, no such train in Infrabel data. Rerun when iRail answers, or follow `error.nextSteps`. |
+| `store_error` | 1 | If it names an older `sncb-delay/day@` schema, run the `ingest` command it gives. |
+| `not_published` | 1 | Infrabel has not published that month yet; the error gives the expected date. |
+| `claim_not_eligible` | 3 | Below 60 minutes, unknown arrival, or not definite; the message lists the reasons. |
+
+`sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim`
+
+```json
+{
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
+    "actualArrival": null,
+    "delayMinutes": null,
+    "certainty": {
+      "definite": true,
+      "reasons": [],
+      "nextSteps": []
+    }
+  }
+}
+```
+
+## More
+
+- The [full sncb-delay guide](https://bramvr.github.io/sncb-delay/docs/): rules, data sources, certainty and FAQ.
+- How the [fastest catchable alternative](https://bramvr.github.io/sncb-delay/missed-connection/) is chosen after a missed connection.
+- The [season-ticket frequent-delays track](https://bramvr.github.io/sncb-delay/season-ticket/) and how `scan` counts it.
+- The [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation).
+
+---
+
+HTML version: https://bramvr.github.io/sncb-delay/agents/

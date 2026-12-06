@@ -1,0 +1,24 @@
+# sncb-delay
+
+> Command-line tool that checks whether an SNCB/NMBS (Belgian railways) train journey qualifies for delay compensation and prepares the values for the My NMBS claim form. JSON output for AI agents; it never logs in and never submits a claim.
+
+Give it the travel date, the two stations and the planned departure. It finds the connection, works out the actual arrival (missed transfers rerouted to the fastest catchable alternative), and checks the delay against the NMBS compensation rules for the ticket type. Past trips use official Infrabel punctuality data cached locally. Independent project, not affiliated with SNCB/NMBS, iRail or Infrabel. MIT licensed, runs from a clone with Node.js 22.18 or newer.
+
+## Docs
+
+- [Home](https://bramvr.github.io/sncb-delay/index.md): what the tool does, the compensation rule, a real claim example, quick start
+- [Guide](https://bramvr.github.io/sncb-delay/docs/index.md): install, first check, every command, ticket types and rules, certainty, data sources, FAQ
+- [Missed connections](https://bramvr.github.io/sncb-delay/missed-connection/index.md): how the delay is measured after a missed transfer, with a real case
+- [Season tickets](https://bramvr.github.io/sncb-delay/season-ticket/index.md): the frequent-delays track and how scan counts it
+
+## Agents
+
+- [For AI agents](https://bramvr.github.io/sncb-delay/agents/index.md): install, command synopses, JSON schemas, exit codes, error codes, rules an agent must follow
+- [SKILL.md](https://raw.githubusercontent.com/BramVR/sncb-delay/main/skills/sncb-delay/SKILL.md): the agent skill file, step by step for one trip and for a commute
+
+## Optional
+
+- [Full site text](https://bramvr.github.io/sncb-delay/llms-full.txt): every English page as Markdown in one file
+- [Nederlands](https://bramvr.github.io/sncb-delay/nl/index.md): Dutch introduction to compensation for NMBS delays
+- [Français](https://bramvr.github.io/sncb-delay/fr/index.md): French introduction to compensation for SNCB delays
+- [Source code](https://github.com/BramVR/sncb-delay): repository, README and changelog

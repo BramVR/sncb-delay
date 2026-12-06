@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compensatie bij vertraging NMBS: check of je trein laat genoeg was | sncb-delay</title>
+<meta name="description" content="Was je NMBS-trein 60 minuten of meer te laat? sncb-delay berekent of je recht hebt op compensatie bij vertraging en zet de gegevens klaar voor je aanvraag in My NMBS. Gratis, open source, draait lokaal.">
+<link rel="canonical" href="https://bramvr.github.io/sncb-delay/nl/">
+<link rel="alternate" hreflang="en" href="https://bramvr.github.io/sncb-delay/">
+<link rel="alternate" hreflang="nl" href="https://bramvr.github.io/sncb-delay/nl/">
+<link rel="alternate" hreflang="fr" href="https://bramvr.github.io/sncb-delay/fr/">
+<link rel="alternate" hreflang="x-default" href="https://bramvr.github.io/sncb-delay/">
+<link rel="alternate" type="text/markdown" href="index.md">
+<meta name="theme-color" content="#fcf4e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c303e" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="sncb-delay">
+<meta property="og:locale" content="nl_BE">
+<meta property="og:title" content="Compensatie bij vertraging NMBS berekenen met sncb-delay">
+<meta property="og:description" content="Berekent of je NMBS-rit recht geeft op compensatie bij vertraging en zet de gegevens klaar voor My NMBS. Logt nooit in, dient nooit in.">
+<meta property="og:url" content="https://bramvr.github.io/sncb-delay/nl/">
+<meta property="og:image" content="https://bramvr.github.io/sncb-delay/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Getekende stationshal met een dubbeldekstrein, een perronklok en een bord met een terminalprompt en accolades">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c303e'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%23fae6c3'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json" data-ld="software">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "sncb-delay",
+  "description": "Was je NMBS-trein 60 minuten of meer te laat? sncb-delay berekent of je recht hebt op compensatie bij vertraging en zet de gegevens klaar voor je aanvraag in My NMBS. Gratis, open source, draait lokaal.",
+  "inLanguage": "nl",
+  "url": "https://bramvr.github.io/sncb-delay/nl/",
+  "downloadUrl": "https://github.com/BramVR/sncb-delay",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS, Linux, Windows",
+  "softwareRequirements": "Node.js 22.18 or newer",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "EUR"
+  }
+}
+</script>
+<script type="application/ld+json" data-ld="breadcrumbs">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "sncb-delay",
+      "item": "https://bramvr.github.io/sncb-delay/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Nederlands",
+      "item": "https://bramvr.github.io/sncb-delay/nl/"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Naar de inhoud</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../">sncb-delay</a>
+    <nav class="site-nav" aria-label="Hoofdmenu">
+      <ul>
+        <li><a href="../docs/" hreflang="en">Handleiding (Engels)</a></li>
+        <li><a href="../agents/" hreflang="en">Voor AI-agents (Engels)</a></li>
+        <li><a href="../" hreflang="en" lang="en">English</a></li>
+        <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+        <li><a href="https://github.com/BramVR/sncb-delay">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<nav class="crumbs wrap" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="../">sncb-delay</a></li>
+    <li aria-current="page">Nederlands</li>
+  </ol>
+</nav>
+
+<main id="main" class="wrap">
+  <div class="prose">
+    <h1>Compensatie bij treinvertraging van de NMBS berekenen</h1>
+    <p class="lede">Was je NMBS-trein te laat? <code>sncb-delay</code> berekent of je recht hebt op compensatie bij vertraging en zet de gegevens klaar voor je aanvraag in My NMBS. Geef de reisdatum, de twee stations en het geplande vertrekuur. De tool zoekt de verbinding, berekent wanneer je echt aankwam, gemiste overstappen inbegrepen, en toetst de vertraging aan de compensatieregels voor jouw vervoerbewijs.</p>
+    <p class="hook">Was je trein <span data-fact="long-threshold">60</span> minuten of meer te laat? Dan kun je <span data-fact="long-rate">100%</span> van de waarde van die reis terugvragen.</p>
+
+    <section id="hoe" aria-labelledby="hoe-h">
+      <h2 id="hoe-h">Hoe werkt het?</h2>
+      <ol class="grid steps">
+        <li>
+          <h3>Rit controleren</h3>
+          <p><code>sncb-delay check</code> krijgt de datum, de stations, het geplande vertrekuur en je type vervoerbewijs. Het leest de werkelijke tijden, zoekt bij een gemiste overstap het snelste haalbare alternatief en vergelijkt je aankomst met de planning.</p>
+        </li>
+        <li>
+          <h3>Gegevens voor je aanvraag</h3>
+          <p>Stuur het resultaat door naar <code>sncb-delay claim</code>. Dat toont de gegevens die het formulier in My NMBS vraagt. Het weigert als de aankomst onbekend is, de vertraging onder <span data-fact="long-threshold">60</span> minuten blijft of het resultaat niet zeker is.</p>
+        </li>
+        <li>
+          <h3>Zelf indienen in My NMBS</h3>
+          <p>Je logt zelf in op My NMBS en vult de gegevens in. Dien je aanvraag in binnen <span data-fact="claim-months">3</span> maanden na de reisdatum.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="regel-60" aria-labelledby="regel-60-h">
+      <h2 id="regel-60-h">De regel van <span data-fact="long-threshold">60</span> minuten</h2>
+      <ul>
+        <li>Voor elk type vervoerbewijs (<span data-fact="ticket-types">single, return, flex, student-flex, season</span>): minstens <span data-fact="long-threshold">60</span> minuten vertraging op je bestemming, vergeleken met de geplande reisweg, geeft <span data-fact="long-rate">100%</span> van de waarde van de reis.</li>
+        <li>Dien je aanvraag in binnen <span data-fact="claim-months">3</span> maanden na de reisdatum. Je vervoerbewijs moet geldig zijn op het moment van de vertraging.</li>
+        <li>De regel geldt niet als je een andere trein kon nemen die minder dan <span data-fact="long-threshold">60</span> minuten te laat aankwam. Daarom rekent <code>sncb-delay</code> met het snelste haalbare alternatief na een gemiste overstap.</li>
+      </ul>
+      <p>Bron: de <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">officiële compensatiepagina van de NMBS</a>. De tool volgt de regels zoals ze in de briefing van de maintainer staan (2026-12) en kan die pagina niet automatisch nakijken.</p>
+    </section>
+
+    <section id="abonnement" aria-labelledby="abonnement-h">
+      <h2 id="abonnement-h">Treinabonnement: frequente vertragingen</h2>
+      <ul>
+        <li>Alleen voor gewone treinabonnementen, niet voor halftijdse: minstens <span data-fact="freq-count">10</span> vertragingen van minimum <span data-fact="freq-threshold">30</span> minuten op hetzelfde traject binnen <span data-fact="freq-window-months">6</span> maanden.</li>
+        <li>Per vertraging krijg je <span data-fact="freq-rate">50%</span> van de prijs van de reis terug.</li>
+        <li>Je dient die aanvraag in tussen <span data-fact="filing-opens-months">6</span> en <span data-fact="filing-closes-months">9</span> maanden na de eerste vertraging.</li>
+      </ul>
+      <p><code>sncb-delay scan</code> telt de vertragingen van één vertrekuur over een periode. Een late trein in de gegevens bewijst niet dat jij erop zat: bevestig elke datum voor je een aanvraag indient. Meer uitleg op de <a href="../season-ticket/" hreflang="en">Engelstalige pagina over abonnementen</a>.</p>
+    </section>
+
+    <section id="voorbeeld" aria-labelledby="voorbeeld-h">
+      <h2 id="voorbeeld-h">Echte uitvoer</h2>
+      <p>Een voorbeeldtraject, Puurs naar Turnhout om 17:06 op 2026-10-07: het traject waarop de testgegevens zijn opgenomen. S32 2567 stopte die dag niet in Puurs. De reiziger nam S32 2367 en IC 4239 en kwam 60 min 24 s te laat aan. De tool toont de velden van het formulier in het Engels:</p>
+      <figure class="term">
+        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text</code></div>
+        <pre tabindex="0" aria-label="Uitvoer van sncb-delay claim" data-example="claim-2026-10-07">My NMBS compensation form values (this tool never logs in or submits):
+travelDate: 2026-10-07
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+trains: S32 2567 -&gt; IC 4238
+trainsTaken: S32 2367 -&gt; IC 4239
+actualArrival: 19:38
+delayMinutes: 60
+ticketType: flex
+track: occasional-long-delay
+claimDeadline: 2027-01-07
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+submit: manual: log in to My NMBS and paste these values
+</pre>
+      </figure>
+      <p>Hoe het alternatief gekozen wordt, staat op de <a href="../missed-connection/" hreflang="en">Engelstalige pagina over gemiste overstappen</a>.</p>
+    </section>
+
+    <section id="nooit" aria-labelledby="nooit-h">
+      <h2 id="nooit-h">Wat sncb-delay nooit doet</h2>
+      <ul class="never">
+        <li>Het logt nooit in op My NMBS.</li>
+        <li>Het dient nooit een aanvraag in. Dat doe je altijd zelf.</li>
+        <li>Het gokt nooit een werkelijke tijd. Onbekend blijft onbekend tot je het vertragingsattest of officiële gegevens aanlevert.</li>
+        <li>Het is niet verbonden aan of goedgekeurd door de NMBS/SNCB, iRail of Infrabel.</li>
+      </ul>
+    </section>
+
+    <section id="starten" aria-labelledby="starten-h">
+      <h2 id="starten-h">Snel starten</h2>
+      <p>Je hebt Node.js 22.18 of nieuwer nodig. Geen account, geen API-sleutel. Alle details staan in de <a href="../docs/#install" hreflang="en">installatie-instructies in de handleiding (Engels)</a>.</p>
+      <pre tabindex="0" aria-label="Installatiecommando's" data-lang="sh" data-fact="install">git clone https://github.com/BramVR/sncb-delay.git
+cd sncb-delay
+node bin/sncb-delay.js --help
+npm link            # optional: puts `sncb-delay` on PATH
+</pre>
+      <p>Is je reis ouder dan ongeveer 2 dagen? Laad dan eerst de officiële stiptheidsgegevens van Infrabel met <code>sncb-delay ingest</code>. Zonder gegevens kun je de vertraging van het <a href="https://www.belgiantrain.be/nl/support/customer-service/delay-certificate" data-fact-href="delay-certificate-url">vertragingsattest van de NMBS</a> zelf ingeven (ongeveer 7 dagen terug beschikbaar).</p>
+    </section>
+
+    <section id="disclaimer" aria-labelledby="disclaimer-h">
+      <h2 id="disclaimer-h">Disclaimer</h2>
+      <p><code>sncb-delay</code> is een onafhankelijk project. Het is niet verbonden aan of goedgekeurd door de NMBS/SNCB, iRail of Infrabel. De resultaten zijn een hulpmiddel, geen juridisch advies. De NMBS beslist over elke aanvraag volgens haar eigen regels. Je dient elke aanvraag zelf in via My NMBS. Lees de <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">officiële compensatiepagina van de NMBS</a> voor je een aanvraag indient.</p>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Onafhankelijk project, niet verbonden aan of goedgekeurd door de NMBS/SNCB, iRail of Infrabel. De resultaten zijn een hulpmiddel, geen juridisch advies; de NMBS beslist over elke aanvraag.</p>
+    <p>Gegevens: <a href="https://api.irail.be">iRail API</a>, gebouwd op open data van de NMBS/SNCB, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Gegevens over vroegere ritten: <a href="https://opendata.infrabel.be">open data van Infrabel</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.</p>
+    <ul>
+      <li><a href="https://github.com/BramVR/sncb-delay">Broncode op GitHub</a></li>
+      <li><a href="https://github.com/BramVR/sncb-delay/blob/main/LICENSE">MIT-licentie</a></li>
+      <li><a href="../llms.txt">llms.txt</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

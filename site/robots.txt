@@ -1,0 +1,17 @@
+# GitHub Pages serves this file at /sncb-delay/robots.txt; crawlers read robots.txt only at the host root.
+User-agent: *
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://bramvr.github.io/sncb-delay/sitemap.xml
