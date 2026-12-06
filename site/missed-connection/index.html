@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missed connection on an SNCB/NMBS train: how the delay for compensation is measured</title>
+<meta name="description" content="Missed your connection on an NMBS train? The delay counts at your destination against the planned itinerary, using the fastest catchable alternative. A real example of how sncb-delay measures it.">
+<link rel="canonical" href="https://bramvr.github.io/sncb-delay/missed-connection/">
+<link rel="alternate" type="text/markdown" href="index.md">
+<meta name="theme-color" content="#fcf4e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c303e" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="sncb-delay">
+<meta property="og:title" content="Missed connection on an SNCB/NMBS train: how the delay is measured">
+<meta property="og:description" content="The delay counts at the destination against the planned itinerary, using the fastest catchable alternative. A real example.">
+<meta property="og:url" content="https://bramvr.github.io/sncb-delay/missed-connection/">
+<meta property="og:image" content="https://bramvr.github.io/sncb-delay/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Illustrated station hall with a double-decker train, a platform clock and a terminal sign showing a prompt and curly braces">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c303e'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%23fae6c3'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json" data-ld="breadcrumbs">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "sncb-delay",
+      "item": "https://bramvr.github.io/sncb-delay/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Missed connections",
+      "item": "https://bramvr.github.io/sncb-delay/missed-connection/"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../">sncb-delay</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="../docs/">Docs</a></li>
+        <li><a href="../agents/">For AI agents</a></li>
+        <li><a href="./" aria-current="page">Missed connections</a></li>
+        <li><a href="../season-ticket/">Season tickets</a></li>
+        <li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+        <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+        <li><a href="https://github.com/BramVR/sncb-delay">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<nav class="crumbs wrap" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="../">sncb-delay</a></li>
+    <li aria-current="page">Missed connections</li>
+  </ol>
+</nav>
+
+<main id="main" class="wrap">
+  <div class="prose">
+    <h1>Missed connection on an SNCB/NMBS train: how the delay is measured</h1>
+    <p>When a late or canceled train makes you miss a transfer, what counts for compensation is when you reach your destination, compared with the planned itinerary. This page explains how <code>sncb-delay</code> works that out, with a real trip.</p>
+
+    <section id="rule" aria-labelledby="rule-h">
+      <h2 id="rule-h">The rule</h2>
+      <ul>
+        <li>The delay is measured at the destination, against the planned itinerary. A delay of at least <span data-fact="long-threshold">60</span> minutes gives <span data-fact="long-rate">100%</span> of the value of the journey, on every ticket type.</li>
+        <li>The <span data-fact="long-threshold">60</span>-minute track does not apply if another train arriving less than <span data-fact="long-threshold">60</span> minutes late could be taken.</li>
+        <li>Claim within <span data-fact="claim-months">3</span> months of the travel date.</li>
+      </ul>
+      <p>Source: the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a>. The tool encodes the rules as given in the maintainer's brief (2026-12) and cannot re-check that page automatically.</p>
+    </section>
+
+    <section id="transfers" aria-labelledby="transfers-h">
+      <h2 id="transfers-h">When a transfer counts as caught</h2>
+      <p>A transfer is caught when the traveller arrives at least <code>--min-transfer</code> minutes before the next train actually leaves. The default is <span data-fact="min-transfer">2</span> minutes. Change it with <code>--min-transfer MIN</code> if your station needs longer.</p>
+    </section>
+
+    <section id="alternative" aria-labelledby="alternative-h">
+      <h2 id="alternative-h">The fastest catchable alternative</h2>
+      <p>Because of the rule above, the delay is not measured on the train you happened to take, but on the fastest train you could have caught.</p>
+      <ul>
+        <li>On the first missed or canceled leg, <code>check</code> looks for connections from that station to the destination and takes the fastest catchable alternative. The search starts 30 minutes before the traveller is ready, so an earlier train that runs late enough still counts.</li>
+        <li>When the trip arrives late even without a missed connection, it also searches alternatives from every boarding point. Only an alternative whose actual times are all known replaces the arrival.</li>
+        <li>On a date with cached Infrabel data, alternatives come from the trains that actually ran, leaving within 3 hours, with up to 2 transfers. Among alternatives arriving at the same time, the one leaving first wins.</li>
+        <li>On a cached date, alternatives only use trains an ordinary domestic ticket covers: a Eurostar, TGV or ICE that would have arrived sooner does not cut the delay. Alternatives from the live iRail search are not filtered this way.</li>
+      </ul>
+    </section>
+
+    <section id="assumptions" aria-labelledby="assumptions-h">
+      <h2 id="assumptions-h">Assumptions are flagged, never hidden</h2>
+      <ul>
+        <li><code>fastestAlternative.assumedOnTime</code> lists alternative trains whose arrival delay was unknown and fell back to the forecast or the timetable. The result is then not definite.</li>
+        <li><code>fasterIfOnTime</code> names a faster option that is on time only per the timetable. It never lowers the delay on an assumption. If it would move the delay into another band (under 30, 30 to 59, 60+), the result is not definite: NMBS can refuse the claim if that train ran on time.</li>
+        <li><code>certainty.definite</code> sums this up. <code>claim</code> refuses a result that is not definite unless you pass <code>--force</code>. The <a href="../docs/#certainty">certainty section of the guide</a> lists every reason.</li>
+      </ul>
+    </section>
+
+    <section id="example" aria-labelledby="example-h">
+      <h2 id="example-h">A real case: S32 2567 did not call at Puurs</h2>
+      <p>An example route, the one the test fixtures were recorded on. The plan for 2026-10-07: S32 2567 from Puurs at 17:06 to Antwerpen-Berchem, then IC 4238 to Turnhout, arriving 18:38.</p>
+      <ol>
+        <li>Infrabel's official data has no stop of S32 2567 at Puurs that day, so the leg is treated as canceled: a missed connection at Puurs.</li>
+        <li>The fastest catchable alternative from Puurs is S32 2367, scheduled at 17:36, to Antwerpen-Berchem, then IC 4239, scheduled at 18:52, to Turnhout.</li>
+        <li>IC 4239 reached Turnhout at 19:38:24 against the planned 18:38:00: 60 min 24 s late. <code>delayMinutes</code> is 60, so the <span data-fact="long-threshold">60</span>-minute track is reached.</li>
+      </ol>
+      <figure class="term">
+        <div class="term-bar"><code data-fact="cmd-check-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex</code></div>
+        <p class="label">Excerpt: planned, missedConnections, fastestAlternative, fasterIfOnTime and notes</p>
+        <pre tabindex="0" aria-label="Excerpt of check output for a missed connection" data-lang="json" data-example="check-2026-10-07-route">{
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-10-07T17:06:00+02:00",
+    "arrival": "2026-10-07T18:38:00+02:00",
+    "legs": [
+      {
+        "train": "S32 2567",
+        "vehicleId": "BE.NMBS.S322567",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008822715",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-07T17:06:00+02:00",
+          "delay": null,
+          "canceled": true
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T17:42:00+02:00",
+          "delay": null,
+          "canceled": true
+        }
+      },
+      {
+        "train": "IC 4238",
+        "vehicleId": "BE.NMBS.IC4238",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T17:52:00+02:00",
+          "delay": 0.8333333333333334,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-10-07T18:38:00+02:00",
+          "delay": 0.55,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "missedConnections": [
+    {
+      "atStation": {
+        "id": "BE.NMBS.008822715",
+        "name": "Puurs"
+      },
+      "train": "S32 2567",
+      "plannedDeparture": "2026-10-07T17:06:00+02:00",
+      "actualDeparture": null,
+      "arrivedAt": "2026-10-07T17:06:00+02:00",
+      "reason": "canceled"
+    }
+  ],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "S32 2367",
+        "vehicleId": "infrabel:2367",
+        "from": {
+          "station": {
+            "id": "ptcar:977",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-07T17:36:00+02:00",
+          "delay": 0.9833333333333333,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T18:12:00+02:00",
+          "delay": 0.45,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 4239",
+        "vehicleId": "infrabel:4239",
+        "from": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T18:52:00+02:00",
+          "delay": 1.45,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:1161",
+            "name": "Turnhout"
+          },
+          "planned": "2026-10-07T19:38:00+02:00",
+          "delay": 0.4,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-10-07T19:38:24+02:00",
+    "assumedOnTime": []
+  },
+  "fasterIfOnTime": null,
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+    "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
+    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+  ]
+}
+</pre>
+      </figure>
+      <p>Run against recorded iRail responses and a slice of Infrabel's official October 2026 file. The <a href="../docs/#first-check">first check walkthrough</a> shows the full output and the claim values for this trip.</p>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Independent project, not affiliated with or endorsed by SNCB/NMBS, iRail or Infrabel. Results are an aid, not legal advice; SNCB/NMBS decides every claim.</p>
+    <p>Data: <a href="https://api.irail.be">iRail API</a>, built on NMBS/SNCB open data, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Past-trip data: <a href="https://opendata.infrabel.be">Infrabel open data</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.</p>
+    <ul>
+      <li><a href="https://github.com/BramVR/sncb-delay">Source on GitHub</a></li>
+      <li><a href="https://github.com/BramVR/sncb-delay/blob/main/LICENSE">MIT license</a></li>
+      <li><a href="../docs/#disclaimer">Full disclaimer</a></li>
+      <li><a href="../llms.txt">llms.txt</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

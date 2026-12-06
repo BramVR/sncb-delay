@@ -1,0 +1,888 @@
+# sncb-delay guide
+
+`sncb-delay` checks whether an SNCB/NMBS journey qualifies for delay compensation and prepares the values for the claim form on My NMBS. This guide covers installing it, checking a trip, every command, the rules it applies and how sure it is of each answer. Examples use one sample route, Puurs to Turnhout, the route the test fixtures were recorded on. Any route works.
+
+## Install and run
+
+This is the one place that says how to install and start `sncb-delay`. Everywhere else, commands are written as `sncb-delay ...`.
+
+A single Go binary with no third-party dependencies. Build it with Go 1.24 or newer:
+
+```sh
+go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
+```
+
+Or build it from a clone:
+
+```sh
+git clone https://github.com/BramVR/sncb-delay.git
+cd sncb-delay
+go build -o sncb-delay .   # then ./sncb-delay --help
+go run . --help            # or run without building
+```
+
+Development: `go vet ./...` and `go test ./...`. Tests never touch the network: they replay recorded iRail responses and Infrabel slices.
+
+## Check if you can claim NMBS delay compensation
+
+A walkthrough of one trip, from the question "was I late enough?" to the values for the form.
+
+1. **Collect the trip details.** The travel date, the station you left from, the station you were going to, the planned departure time (HH:MM, Belgian time) and your ticket type: single, return, flex, student-flex, season.
+2. **Load official data for an older trip.** iRail realtime covers about the last 2 days. For an older trip, cache Infrabel's punctuality data first with `sncb-delay ingest --month YYYY-MM` (or `--yesterday`). A check on an uncached date says in its notes which command to run.
+3. **Run the check.** `sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --ticket TYPE`. It finds the planned connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.
+4. **Read the result.** Look at `actualArrival`, `delayMinutes` and `certainty.definite`. A null arrival means the actual times are unknown: supply them from the delay certificate or official data, never by guessing.
+5. **Print the claim values.** When the arrival is known, `certainty.definite` is `true` and the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text`. Otherwise `claim` refuses with exit 3.
+6. **File the claim yourself.** Log in to My NMBS and paste the values, within 3 months of the travel date.
+
+### The example trip
+
+On 2026-10-07, S32 2567 did not call at Puurs. Run against the cached Infrabel data for that date:
+
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex`
+
+Excerpt: a few top-level fields of the output
+
+```json
+{
+  "actualArrival": "2026-10-07T19:38:24+02:00",
+  "delayMinutes": 60,
+  "delaySeconds": 3624,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [
+    {
+      "atStation": {
+        "id": "BE.NMBS.008822715",
+        "name": "Puurs"
+      },
+      "train": "S32 2567",
+      "plannedDeparture": "2026-10-07T17:06:00+02:00",
+      "actualDeparture": null,
+      "arrivedAt": "2026-10-07T17:06:00+02:00",
+      "reason": "canceled"
+    }
+  ],
+  "trainsTaken": [
+    "S32 2367",
+    "IC 4239"
+  ]
+}
+```
+
+**Full check output for 2026-10-07**
+
+```json
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-10-07",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "ticket": "flex",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-10-07T17:06:00+02:00",
+    "arrival": "2026-10-07T18:38:00+02:00",
+    "legs": [
+      {
+        "train": "S32 2567",
+        "vehicleId": "BE.NMBS.S322567",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008822715",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-07T17:06:00+02:00",
+          "delay": null,
+          "canceled": true
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T17:42:00+02:00",
+          "delay": null,
+          "canceled": true
+        }
+      },
+      {
+        "train": "IC 4238",
+        "vehicleId": "BE.NMBS.IC4238",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T17:52:00+02:00",
+          "delay": 0.8333333333333334,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-10-07T18:38:00+02:00",
+          "delay": 0.55,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202610.csv",
+        "date": "2026-10-07",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202610.csv: 55 trains on 2026-10-07"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "S32 2367",
+        "boarding": {
+          "station": "Puurs",
+          "ptcar": 977,
+          "planned": "2026-10-07T17:36:00+02:00",
+          "actual": "2026-10-07T17:36:59+02:00",
+          "delaySeconds": 59
+        },
+        "alighting": {
+          "station": "Antwerpen-Berchem",
+          "ptcar": 139,
+          "planned": "2026-10-07T18:12:00+02:00",
+          "actual": "2026-10-07T18:12:27+02:00",
+          "delaySeconds": 27
+        }
+      },
+      {
+        "train": "IC 4239",
+        "boarding": {
+          "station": "Antwerpen-Berchem",
+          "ptcar": 139,
+          "planned": "2026-10-07T18:52:00+02:00",
+          "actual": "2026-10-07T18:53:27+02:00",
+          "delaySeconds": 87
+        },
+        "alighting": {
+          "station": "Turnhout",
+          "ptcar": 1161,
+          "planned": "2026-10-07T19:38:00+02:00",
+          "actual": "2026-10-07T19:38:24+02:00",
+          "delaySeconds": 24
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-10-07T19:38:24+02:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 60,
+  "delaySeconds": 3624,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [
+    {
+      "atStation": {
+        "id": "BE.NMBS.008822715",
+        "name": "Puurs"
+      },
+      "train": "S32 2567",
+      "plannedDeparture": "2026-10-07T17:06:00+02:00",
+      "actualDeparture": null,
+      "arrivedAt": "2026-10-07T17:06:00+02:00",
+      "reason": "canceled"
+    }
+  ],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "S32 2367",
+        "vehicleId": "infrabel:2367",
+        "from": {
+          "station": {
+            "id": "ptcar:977",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-07T17:36:00+02:00",
+          "delay": 0.9833333333333333,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T18:12:00+02:00",
+          "delay": 0.45,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 4239",
+        "vehicleId": "infrabel:4239",
+        "from": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-07T18:52:00+02:00",
+          "delay": 1.45,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:1161",
+            "name": "Turnhout"
+          },
+          "planned": "2026-10-07T19:38:00+02:00",
+          "delay": 0.4,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-10-07T19:38:24+02:00",
+    "assumedOnTime": []
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "S32 2367",
+    "IC 4239"
+  ],
+  "compensation": {
+    "ticket": "flex",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-01-07",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+    "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
+    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+  ]
+}
+```
+
+The delay is 60 min 24 s, so `delayMinutes` is 60 and the claim goes through:
+
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
+
+```
+My NMBS compensation form values (this tool never logs in or submits):
+travelDate: 2026-10-07
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+trains: S32 2567 -> IC 4238
+trainsTaken: S32 2367 -> IC 4239
+actualArrival: 19:38
+delayMinutes: 60
+ticketType: flex
+track: occasional-long-delay
+claimDeadline: 2027-01-07
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+submit: manual: log in to My NMBS and paste these values
+```
+
+These examples run against recorded iRail responses and a slice of Infrabel's official October 2026 file, kept in the repository as test fixtures.
+
+## Commands
+
+Four commands. Each prints one JSON object on stdout (`claim --format text` prints text). The built-in help:
+
+`sncb-delay --help`
+
+```
+sncb-delay: check SNCB/NMBS train delays and prepare compensation claims (JSON output)
+
+Usage:
+  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+                   [--ticket single|return|flex|student-flex|season] [--price EUR]
+                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--min-transfer MIN] [--offline] [--store DIR]
+  sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+  sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
+                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+                  [--min-transfer MIN] [--store DIR]
+
+Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
+```
+
+### check
+
+- If the local store holds the travel date (see [ingest](https://bramvr.github.io/sncb-delay/docs/#ingest)), actual times come from Infrabel only. Otherwise it asks iRail for connections and picks the one whose planned departure is exactly `--dep` (Europe/Brussels time). No exact match: exit 2 with the departures iRail returned at or after `--dep`.
+- A transfer is caught when the traveller arrives at least `--min-transfer` minutes (default 2) before the next train actually leaves. On the first missed or canceled leg it takes the fastest catchable alternative to the destination. The [missed connection page](https://bramvr.github.io/sncb-delay/missed-connection/) explains this rule with the example trip.
+- `trainsTaken` lists the trains the computed arrival is based on. `actuals.evidence` cites the official record for each, with seconds.
+- If an actual time needed for the itinerary is unknown, `actualArrival` is `null` and `notes` say how to supply it. Actuals are never guessed.
+- Manual actuals: `--delay "TRAIN=MIN"` (arrival delay of that train where you got off, repeatable), `--observed-arrival HH:MM`, or `--actuals FILE` with a JSON file (format in the README).
+- `--price EUR` adds amount fields to the compensation tracks. Without it there is no money in the output.
+- `--offline` ignores iRail realtime and uses the timetable only, useful with manual actuals.
+
+### claim
+
+Reads a check result (stdin by default, or `--check FILE`) and prints the values to paste into the My NMBS compensation form, as JSON or with `--format text`. It refuses with exit 3 `claim_not_eligible` when the actual arrival is unknown, the 60-minute track is not reached, or the check is not definite. `--force` prints the values anyway, with a `warning` naming every reason.
+
+The check for 2026-12-04, run on 2026-12-06 with nothing cached, has no realtime left, so the claim is refused:
+
+`sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim`
+
+```json
+{
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
+    "actualArrival": null,
+    "delayMinutes": null,
+    "certainty": {
+      "definite": true,
+      "reasons": [],
+      "nextSteps": []
+    }
+  }
+}
+```
+
+### ingest
+
+- `sncb-delay ingest --month YYYY-MM` downloads Infrabel's monthly punctuality file (about 340 MB, published around the 5th of the next month), streams it and keeps only the stops. `--file PATH` reads a local copy instead.
+- `sncb-delay ingest --yesterday` loads Infrabel's D-1 dataset, which covers yesterday only. The monthly file replaces it once published.
+- An unpublished month exits 1 with `not_published` and the expected publication date.
+- Rerunning an ingest converges to the same day files. The first ingest also fetches Infrabel's operational points (station names to codes); `--refresh-points` refetches them.
+
+`sncb-delay ingest --month 2026-10 --file test/fixtures/infrabel/monthly-202610.csv`
+
+Excerpt: the test fixture, a slice of the October 2026 file; the local file and store paths are left out
+
+```json
+{
+  "schema": "sncb-delay/ingest@1",
+  "dataset": "Data_raw_punctuality_202610.csv",
+  "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv",
+  "points": {
+    "count": 217,
+    "fetched": true
+  },
+  "days": [
+    {
+      "date": "2026-10-05",
+      "trains": 55,
+      "stops": 664,
+      "written": true
+    },
+    {
+      "date": "2026-10-06",
+      "trains": 55,
+      "stops": 656,
+      "written": true
+    },
+    {
+      "date": "2026-10-07",
+      "trains": 55,
+      "stops": 658,
+      "written": true
+    },
+    {
+      "date": "2026-10-10",
+      "trains": 34,
+      "stops": 338,
+      "written": true
+    },
+    {
+      "date": "2026-10-15",
+      "trains": 55,
+      "stops": 666,
+      "written": true
+    },
+    {
+      "date": "2026-10-25",
+      "trains": 1,
+      "stops": 28,
+      "written": true
+    }
+  ],
+  "attribution": {
+    "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+    "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+  },
+  "notes": []
+}
+```
+
+### scan
+
+Runs `check` for the same departure on every matching date (at most 366 days, `--weekdays` to limit the days) and prints `sncb-delay/scan@1`: a status per date, ready claim values for every 60+ minute date, and the season-ticket frequent-delay count.
+
+**A late train in the data is not proof you rode it.** A claim needs that you made that trip with a valid ticket. `scan` lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in `caveat`.
+
+Three dates on the example route: 2026-10-05 on time, 2026-10-06 late by 59 min 48 s (counted as 59, not a claim) and 2026-10-07 late by 60 min 24 s (a claim).
+
+`sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-05 --until 2026-10-07 --ticket flex`
+
+Excerpt: the summary and days fields
+
+```json
+{
+  "summary": {
+    "dates": 3,
+    "delayed": 2,
+    "delayed60": 1,
+    "ok": 1,
+    "unknown": 0,
+    "noDeparture": 0
+  },
+  "days": [
+    {
+      "date": "2026-10-05",
+      "weekday": "mon",
+      "delayMinutes": 1,
+      "delaySeconds": 70,
+      "plannedArrival": "18:38",
+      "actualArrival": "18:39",
+      "trainsTaken": [
+        "S32 2567",
+        "IC 4238"
+      ],
+      "basis": "irail-timetable",
+      "status": "ok"
+    },
+    {
+      "date": "2026-10-06",
+      "weekday": "tue",
+      "delayMinutes": 59,
+      "delaySeconds": 3588,
+      "plannedArrival": "18:38",
+      "actualArrival": "19:37",
+      "trainsTaken": [
+        "S32 2367",
+        "IC 4239"
+      ],
+      "basis": "irail-timetable",
+      "status": "delayed",
+      "reached60": false
+    },
+    {
+      "date": "2026-10-07",
+      "weekday": "wed",
+      "delayMinutes": 60,
+      "delaySeconds": 3624,
+      "plannedArrival": "18:38",
+      "actualArrival": "19:38",
+      "trainsTaken": [
+        "S32 2367",
+        "IC 4239"
+      ],
+      "basis": "irail-timetable",
+      "status": "delayed",
+      "reached60": true
+    }
+  ]
+}
+```
+
+**Full scan output, with the claim values and frequent-delay count**
+
+```json
+{
+  "schema": "sncb-delay/scan@1",
+  "query": {
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "since": "2026-10-05",
+    "until": "2026-10-07",
+    "weekdays": [
+      "sun",
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat"
+    ],
+    "ticket": "flex",
+    "minTransfer": 2
+  },
+  "caveat": "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming.",
+  "summary": {
+    "dates": 3,
+    "delayed": 2,
+    "delayed60": 1,
+    "ok": 1,
+    "unknown": 0,
+    "noDeparture": 0
+  },
+  "claims": [
+    {
+      "date": "2026-10-07",
+      "deadlinePassed": false,
+      "actualArrival": "2026-10-07T19:38:24+02:00",
+      "delaySeconds": 3624,
+      "form": {
+        "travelDate": "2026-10-07",
+        "from": "Puurs",
+        "to": "Turnhout",
+        "plannedDeparture": "17:06",
+        "plannedArrival": "18:38",
+        "trains": [
+          "S32 2567",
+          "IC 4238"
+        ],
+        "trainsTaken": [
+          "S32 2367",
+          "IC 4239"
+        ],
+        "actualArrival": "19:38",
+        "delayMinutes": 60,
+        "ticketType": "flex",
+        "track": "occasional-long-delay",
+        "claimDeadline": "2027-01-07",
+        "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+        "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      },
+      "evidence": [
+        {
+          "train": "S32 2367",
+          "boarding": {
+            "station": "Puurs",
+            "ptcar": 977,
+            "planned": "2026-10-07T17:36:00+02:00",
+            "actual": "2026-10-07T17:36:59+02:00",
+            "delaySeconds": 59
+          },
+          "alighting": {
+            "station": "Antwerpen-Berchem",
+            "ptcar": 139,
+            "planned": "2026-10-07T18:12:00+02:00",
+            "actual": "2026-10-07T18:12:27+02:00",
+            "delaySeconds": 27
+          }
+        },
+        {
+          "train": "IC 4239",
+          "boarding": {
+            "station": "Antwerpen-Berchem",
+            "ptcar": 139,
+            "planned": "2026-10-07T18:52:00+02:00",
+            "actual": "2026-10-07T18:53:27+02:00",
+            "delaySeconds": 87
+          },
+          "alighting": {
+            "station": "Turnhout",
+            "ptcar": 1161,
+            "planned": "2026-10-07T19:38:00+02:00",
+            "actual": "2026-10-07T19:38:24+02:00",
+            "delaySeconds": 24
+          }
+        }
+      ],
+      "notes": [
+        "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+        "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
+        "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+      ]
+    }
+  ],
+  "frequentDelays": {
+    "appliesToTicket": false,
+    "thresholdMinutes": 30,
+    "requiredDelays": 10,
+    "windowMonths": 6,
+    "count": 2,
+    "dates": [
+      "2026-10-06",
+      "2026-10-07"
+    ],
+    "bestWindow": {
+      "count": 2,
+      "first": "2026-10-06"
+    },
+    "reached": false,
+    "conditions": [
+      "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "50% of the journey price per qualifying delay.",
+      "File between 6 and 9 months after the first qualifying delay.",
+      "A single check only tells whether this trip counts as one qualifying delay."
+    ],
+    "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
+    "note": "Counts only this departure; other delayed trips on the same route count too."
+  },
+  "days": [
+    {
+      "date": "2026-10-05",
+      "weekday": "mon",
+      "delayMinutes": 1,
+      "delaySeconds": 70,
+      "plannedArrival": "18:38",
+      "actualArrival": "18:39",
+      "trainsTaken": [
+        "S32 2567",
+        "IC 4238"
+      ],
+      "basis": "irail-timetable",
+      "status": "ok"
+    },
+    {
+      "date": "2026-10-06",
+      "weekday": "tue",
+      "delayMinutes": 59,
+      "delaySeconds": 3588,
+      "plannedArrival": "18:38",
+      "actualArrival": "19:37",
+      "trainsTaken": [
+        "S32 2367",
+        "IC 4239"
+      ],
+      "basis": "irail-timetable",
+      "status": "delayed",
+      "reached60": false
+    },
+    {
+      "date": "2026-10-07",
+      "weekday": "wed",
+      "delayMinutes": 60,
+      "delaySeconds": 3624,
+      "plannedArrival": "18:38",
+      "actualArrival": "19:38",
+      "trainsTaken": [
+        "S32 2367",
+        "IC 4239"
+      ],
+      "basis": "irail-timetable",
+      "status": "delayed",
+      "reached60": true
+    }
+  ],
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ]
+}
+```
+
+- `days[].status`: `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure`. A date without data is `unknown`, never `ok`, and so is every date whose check is not definite.
+- `claims`: the claim values for every 60+ minute date, with `deadlinePassed`.
+- `frequentDelays`: the 30+ minute dates for the season-ticket track. See the [season ticket page](https://bramvr.github.io/sncb-delay/season-ticket/).
+
+## Planned features
+
+None of these exist yet. Each is an open issue on GitHub.
+
+- Planned [#2 Port sncb-delay to Go](https://github.com/BramVR/sncb-delay/issues/2)
+- Planned [#6 A local commute profile so today's trips can be checked without retyping the route](https://github.com/BramVR/sncb-delay/issues/6)
+- Planned [#7 A local travel log to confirm which delayed trains were actually taken](https://github.com/BramVR/sncb-delay/issues/7)
+- Planned [#8 A deadlines command and optional calendar export for claim windows](https://github.com/BramVR/sncb-delay/issues/8)
+- Planned [#9 Coaching season-ticket holders through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9)
+- Planned [#10 Scan and check across a departure window, not only one planned time](https://github.com/BramVR/sncb-delay/issues/10)
+- Planned [#11 Store coverage and a prompt for delay certificates before the 7-day window closes](https://github.com/BramVR/sncb-delay/issues/11)
+- Planned [#12 A claim pack that batches confirmed forms for manual My NMBS filing](https://github.com/BramVR/sncb-delay/issues/12)
+- Planned [#13 Compensation amounts from the official journey-price and rounding rules](https://github.com/BramVR/sncb-delay/issues/13)
+- Planned [#14 Explaining cancelled or abandoned journeys: compensation versus reimbursement](https://github.com/BramVR/sncb-delay/issues/14)
+
+## Tickets and compensation rules
+
+The rules below are encoded as given in the maintainer's brief (2026-12). The official pages refuse automated requests, so the tool cannot re-check them. Read the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation) before you claim.
+
+Ticket types: single, return, flex, student-flex, season. Flex, half-time multi-tickets and Student Flex Trips are treated like ordinary tickets.
+
+### Occasional long delay (every ticket type)
+
+- A delay of at least 60 minutes at the destination, compared with the planned itinerary, gives 100% of the value of the journey.
+- Claim within 3 months of the travel date. The ticket must be valid at the time of the delay.
+- It does not apply if another train arriving less than 60 minutes late could be taken. That is why `check` uses the fastest catchable alternative.
+
+### Frequent delays (season tickets only)
+
+- Standard season tickets, not half-time: at least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay.
+- File between 6 and 9 months after the first delay. One check can only say whether a trip counts as one qualifying delay. The [season ticket page](https://bramvr.github.io/sncb-delay/season-ticket/) covers this track.
+- Wording note: the NL page says "minstens 10 vertragingen van minimum 30 minuten", which the tool follows. The EN page says "10 delays" without restating the 30-minute minimum in that sentence, and "more than 30 minutes" for the reimbursement rate.
+
+### Delay certificate
+
+When the actual times are unknown, the [NMBS delay certificate page](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) gives a train's delay, about 7 days back. Pass its values with `--delay`, `--observed-arrival` or `--actuals`.
+
+## Certainty and refusals
+
+Every check carries `certainty`: `{ "definite", "reasons", "nextSteps" }`. It says whether the measured delay may be taken as proof. It is `definite: false`, with one reason each, when:
+
+- the itinerary was derived from Infrabel data because the iRail timetable was unavailable (`planned.basis: "infrabel-planned"`): a canceled train is invisible there;
+- the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`), or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30 to 59, 60+);
+- the alternative search skipped a stop that has a planned time but no official one.
+
+`claim` refuses (exit 3) for three reasons: the actual arrival is unknown, the delay is below 60 minutes, or the check is not definite. `--force` prints the values anyway with a warning listing every reason. `scan` reports a date that is not definite as `unknown`.
+
+### Whole minutes, counted down
+
+Official Infrabel times carry seconds. `delayMinutes` counts whole minutes down, as Infrabel does: 59 min 48 s late is 59, not 60. `delaySeconds` gives the exact delay, and when it is within 2 minutes of a threshold a note quotes the official times and warns that NMBS's own rounding may differ.
+
+### Unknown, not zero
+
+iRail reports a delay of 0 both for trains that ran on time and for trains it has no data on. A response only counts as realtime if something in it is late or canceled. Otherwise the arrival is unknown and the notes say what to do next:
+
+`sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex`
+
+Excerpt: actuals, arrival, certainty and notes
+
+```json
+{
+  "actuals": {
+    "available": false,
+    "sources": [],
+    "tried": [
+      {
+        "source": "irail",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": null,
+  "delayMinutes": null,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "notes": [
+    "Actual arrival delay unknown for: S32 2567.",
+    "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
+  ]
+}
+```
+
+## Data sources and the local store
+
+- **iRail realtime** ([api.irail.be](https://api.irail.be/)): the planned connection and realtime delays. Realtime disappears after about 2 days.
+- **Infrabel monthly punctuality**: the official actual time of every train at every point. Each month appears around the 5th of the next month: December 2026 around 5 January 2027.
+- **Infrabel D-1**: yesterday only, loaded with `ingest --yesterday`.
+- A date in between (older than yesterday, month not yet published) has no official data: `check` reports the arrival as unknown and `scan` marks the date `unknown`. Use the delay certificate or manual flags until the month is published.
+
+`check` and `scan` never download Infrabel data themselves; run `ingest` first.
+
+### Store location
+
+- macOS: `~/Library/Application Support/sncb-delay`
+- Windows: `%LOCALAPPDATA%\sncb-delay`
+- Other systems: `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`
+
+Override it with `--store DIR` or the `SNCB_DELAY_STORE` environment variable; `--store` wins. The store grows by about 14 MB per month of data; the monthly download itself is streamed and never stored.
+
+## Attribution
+
+- Train data: [iRail API](https://api.irail.be/), built on NMBS/SNCB open data, attributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Requests are throttled to under 3 per second and identify themselves with a `User-Agent`.
+- Past-trip data: [Infrabel open data](https://opendata.infrabel.be/) (punctuality history, D-1 punctuality, operational points), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Infrabel appreciates attribution.
+
+## For agents
+
+The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md) tells an agent how to drive the tool. Output is JSON on stdout. Exit codes:
+
+- `0`: success, also when actuals are unavailable.
+- `1`: usage or input error, iRail, store or station error, or `not_published`.
+- `2`: no matching departure (`no_matching_departure`) or an ambiguous one (`ambiguous_departure`).
+- `3`: `claim` refused (`claim_not_eligible`).
+
+Errors print `{"error": {"code", "message"}}` on stdout. The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.
+
+## FAQ
+
+### Does sncb-delay file the claim for me?
+
+No. It never logs in to My NMBS and never submits a claim. It prints the values for the form; you log in to My NMBS and file the claim yourself.
+
+### Is sncb-delay an official SNCB/NMBS tool?
+
+No. It is an independent open source project, not affiliated with or endorsed by SNCB/NMBS, iRail or Infrabel. SNCB/NMBS decides every claim under its own rules.
+
+### Which tickets does it support?
+
+Ticket types: single, return, flex, student-flex, season. Every type can claim the 60-minute occasional long delay. Season tickets also count toward the frequent-delays track.
+
+### Why does it say the actual arrival is unknown?
+
+iRail reports 0 for missing data and drops realtime after about 2 days, so the tool refuses to read a 0 as on time. Load official data with sncb-delay ingest, or pass the values from the NMBS delay certificate. It never guesses.
+
+### Can it check a trip from weeks ago?
+
+Yes, within the 3-month claim window, once Infrabel has published that month (around the 5th of the next month) and you have run sncb-delay ingest for it. Yesterday is covered by the D-1 dataset. Dates in between stay unknown until the month is published.
+
+### Why is a delay of 59 minutes 48 seconds not 60?
+
+delayMinutes counts whole minutes down, as Infrabel does, so 59 min 48 s is 59 and below the 60-minute threshold. delaySeconds keeps the exact value, and a note warns when a delay is within 2 minutes of a threshold, since NMBS's own rounding may differ.
+
+### Why does it count a different train than the one I planned?
+
+The 60-minute rule does not apply if another train arriving less than 60 minutes late could be taken. After a missed or canceled connection, the tool takes the fastest catchable alternative, so the delay is measured on the trip you could actually have made.
+
+### Do I need an account or an API key?
+
+No. iRail and Infrabel open data need no key, and the tool has no account. You only need your own My NMBS account to file the claim.
+
+### What does it cost, and what leaves my machine?
+
+Nothing: it is free and MIT licensed, and it runs locally. It sends requests only to iRail and Infrabel open data, and it has no telemetry.
+
+## Disclaimer
+
+`sncb-delay` is an independent project. It is not affiliated with or endorsed by SNCB/NMBS, iRail or Infrabel. Its results are an aid, not legal advice. SNCB/NMBS decides every claim under its own rules. You file each claim yourself on My NMBS. Read the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation) before you claim.
+
+---
+
+HTML version: https://bramvr.github.io/sncb-delay/docs/

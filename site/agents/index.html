@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sncb-delay for AI agents: check NMBS train delay compensation from a CLI</title>
+<meta name="description" content="Drive sncb-delay from an AI agent: install command, command synopses, JSON output schemas check@1, claim@1, scan@1 and ingest@1, exit codes, error codes and the rules an agent must follow.">
+<link rel="canonical" href="https://bramvr.github.io/sncb-delay/agents/">
+<link rel="alternate" type="text/markdown" href="index.md">
+<meta name="theme-color" content="#fcf4e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c303e" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="sncb-delay">
+<meta property="og:title" content="sncb-delay for AI agents">
+<meta property="og:description" content="A JSON-first CLI for SNCB/NMBS delay compensation: synopses, output schemas, exit codes, error codes and agent rules.">
+<meta property="og:url" content="https://bramvr.github.io/sncb-delay/agents/">
+<meta property="og:image" content="https://bramvr.github.io/sncb-delay/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Illustrated station hall with a double-decker train, a platform clock and a terminal sign showing a prompt and curly braces">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c303e'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%23fae6c3'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json" data-ld="breadcrumbs">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "sncb-delay",
+      "item": "https://bramvr.github.io/sncb-delay/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "For AI agents",
+      "item": "https://bramvr.github.io/sncb-delay/agents/"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../">sncb-delay</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="../docs/">Docs</a></li>
+        <li><a href="./" aria-current="page">For AI agents</a></li>
+        <li><a href="../missed-connection/">Missed connections</a></li>
+        <li><a href="../season-ticket/">Season tickets</a></li>
+        <li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+        <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+        <li><a href="https://github.com/BramVR/sncb-delay">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<nav class="crumbs wrap" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="../">sncb-delay</a></li>
+    <li aria-current="page">For AI agents</li>
+  </ol>
+</nav>
+
+<main id="main" class="wrap">
+  <div class="prose">
+    <h1>sncb-delay for AI agents</h1>
+    <p><code>sncb-delay</code> checks SNCB/NMBS journeys for delay and prepares the values for the My NMBS compensation form, for today and for past trips within the claim window. <code>check</code>, <code>claim</code>, <code>ingest</code> and <code>scan</code> print one JSON object on stdout (except <code>claim --format text</code> and <code>--help</code>), so an agent can run it, read the result and hand the claim values to the traveller.</p>
+    <p>Machine-readable entry points: the <a href="https://raw.githubusercontent.com/BramVR/sncb-delay/main/skills/sncb-delay/SKILL.md">raw agent skill file SKILL.md</a>, the site index <a href="../llms.txt">llms.txt</a> and a Markdown copy of this page, <a href="index.md">agents/index.md</a>.</p>
+
+    <section id="rules" aria-labelledby="rules-h">
+      <h2 id="rules-h">Rules an agent must follow</h2>
+      <ul>
+        <li>Never log in to My NMBS. Never file or submit a claim. The traveller does that with the values you hand over.</li>
+        <li>Never guess actual times. When <code>actualArrival</code> is <code>null</code>, run the <code>ingest</code> command from <code>notes</code> or ask the traveller for the delay certificate values.</li>
+        <li>Confirm every <code>scan</code> date with the traveller before preparing a claim. A late train in the data is not proof they rode it.</li>
+        <li>Use <code>claim --force</code> only when the traveller asks for it.</li>
+        <li>Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.</li>
+      </ul>
+    </section>
+
+    <section id="install" aria-labelledby="install-h">
+      <h2 id="install-h">Install</h2>
+      <p>The <a href="../docs/#install">install section of the guide</a> is the one place that explains installation. The commands, copied from it when the site is built:</p>
+      <pre tabindex="0" aria-label="Install commands" data-lang="sh" data-fact="install">go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
+</pre>
+    </section>
+
+    <section id="synopsis" aria-labelledby="synopsis-h">
+      <h2 id="synopsis-h">Command synopses</h2>
+      <p>The tool's own help text:</p>
+      <pre tabindex="0" aria-label="Output of sncb-delay --help" data-example="help">sncb-delay: check SNCB/NMBS train delays and prepare compensation claims (JSON output)
+
+Usage:
+  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+                   [--ticket single|return|flex|student-flex|season] [--price EUR]
+                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--min-transfer MIN] [--offline] [--store DIR]
+  sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+  sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
+                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+                  [--min-transfer MIN] [--store DIR]
+
+Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
+</pre>
+      <h3>One trip</h3>
+      <ol>
+        <li>Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the ticket type (<span data-fact="ticket-types">single, return, flex, student-flex, season</span>) and optionally the ticket price.</li>
+        <li>Run <code>sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T</code>.</li>
+        <li>If <code>actuals.available</code> is <code>true</code> and <code>certainty.definite</code> is <code>true</code>, <code>delayMinutes</code>, <code>fastestAlternative</code> and <code>compensation.tracks[].reached</code> are the answer. If <code>certainty.definite</code> is <code>false</code>, tell the traveller each of <code>certainty.reasons</code> and follow <code>certainty.nextSteps</code>.</li>
+        <li>If <code>actualArrival</code> is known, <code>certainty.definite</code> is <code>true</code> and the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code> and hand the traveller the values. Otherwise <code>claim</code> exits 3 with <code>claim_not_eligible</code>.</li>
+      </ol>
+      <h3>A commute</h3>
+      <p><code>sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T</code> checks the same departure on every date. Skip <code>claims</code> entries with <code>deadlinePassed: true</code> and dates the traveller has not confirmed. An <code>unknown</code> day is never on time: follow its <code>nextStep</code>.</p>
+    </section>
+
+    <section id="schemas" aria-labelledby="schemas-h">
+      <h2 id="schemas-h">Output schemas</h2>
+      <p>Every top-level field of each schema. The build checks these lists against the real output of each command.</p>
+
+      <h3 id="check-schema">sncb-delay/check@1</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code data-field="check@1">schema</code></td><td><code>"sncb-delay/check@1"</code></td></tr>
+            <tr><td><code data-field="check@1">rulesVersion</code></td><td>Integer, currently 2: the rules that computed the document, so <code>claim</code> can trust its <code>certainty</code>. Older documents have none and are judged by the legacy rules.</td></tr>
+            <tr><td><code data-field="check@1">query</code></td><td>The trip as asked: date, stations, departure, ticket, minimum transfer, offline flag.</td></tr>
+            <tr><td><code data-field="check@1">planned</code></td><td>The planned itinerary and its legs; <code>basis</code> is <code>irail</code>, <code>irail-timetable</code> or <code>infrabel-planned</code>.</td></tr>
+            <tr><td><code data-field="check@1">actuals</code></td><td>Whether actual times are available, their sources, what was tried, and the official evidence per train.</td></tr>
+            <tr><td><code data-field="check@1">actualArrival</code></td><td>When the traveller arrived, or <code>null</code> when unknown.</td></tr>
+            <tr><td><code data-field="check@1">arrivalBasis</code></td><td><code>computed</code>, <code>observed</code> or <code>min(observed, computed)</code>; <code>null</code> when unknown.</td></tr>
+            <tr><td><code data-field="check@1">delayMinutes</code></td><td>Whole minutes late at the destination, counted down; <code>null</code> when unknown.</td></tr>
+            <tr><td><code data-field="check@1">delaySeconds</code></td><td>The exact delay in seconds.</td></tr>
+            <tr><td><code data-field="check@1">certainty</code></td><td><code>definite</code>, <code>reasons</code>, <code>nextSteps</code>: whether the delay may be taken as proof.</td></tr>
+            <tr><td><code data-field="check@1">missedConnections</code></td><td>Each missed or canceled connection, where and why.</td></tr>
+            <tr><td><code data-field="check@1">fastestAlternative</code></td><td>The fastest catchable alternative after a missed connection, with <code>assumedOnTime</code> trains.</td></tr>
+            <tr><td><code data-field="check@1">fasterIfOnTime</code></td><td>A faster option that is on time only per the timetable; it never lowers the delay.</td></tr>
+            <tr><td><code data-field="check@1">trainsTaken</code></td><td>The trains the computed arrival is based on.</td></tr>
+            <tr><td><code data-field="check@1">compensation</code></td><td>Ticket type and each track: <code>reached</code>, threshold, rate, deadline or filing window, conditions, source.</td></tr>
+            <tr><td><code data-field="check@1">attribution</code></td><td>Data sources and licenses.</td></tr>
+            <tr><td><code data-field="check@1">notes</code></td><td>Human-readable notes, including next steps when data is missing.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="claim-schema">sncb-delay/claim@1</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code data-field="claim@1">schema</code></td><td><code>"sncb-delay/claim@1"</code></td></tr>
+            <tr><td><code data-field="claim@1">submit</code></td><td>Always manual: the traveller logs in to My NMBS and pastes the values.</td></tr>
+            <tr><td><code data-field="claim@1">warning</code></td><td>Only with <code>--force</code>: every reason the claim would have been refused.</td></tr>
+            <tr><td><code data-field="claim@1">form</code></td><td>The form values: date, stations, planned and actual times, trains, delay, ticket, track, deadline, certificate and info URLs.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure class="term">
+        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07-json">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim</code></div>
+        <pre tabindex="0" aria-label="Output of sncb-delay claim as JSON" data-lang="json" data-example="claim-2026-10-07-json">{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "form": {
+    "travelDate": "2026-10-07",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "plannedDeparture": "17:06",
+    "plannedArrival": "18:38",
+    "trains": [
+      "S32 2567",
+      "IC 4238"
+    ],
+    "trainsTaken": [
+      "S32 2367",
+      "IC 4239"
+    ],
+    "actualArrival": "19:38",
+    "delayMinutes": 60,
+    "ticketType": "flex",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2027-01-07",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}
+</pre>
+      </figure>
+
+      <h3 id="scan-schema">sncb-delay/scan@1</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code data-field="scan@1">schema</code></td><td><code>"sncb-delay/scan@1"</code></td></tr>
+            <tr><td><code data-field="scan@1">query</code></td><td>Route, departure, date range, weekdays, ticket, minimum transfer.</td></tr>
+            <tr><td><code data-field="scan@1">caveat</code></td><td>A late train in the data is not proof the traveller rode it.</td></tr>
+            <tr><td><code data-field="scan@1">summary</code></td><td>Counts of dates, delayed, <span data-fact="long-threshold">60</span>+, ok, unknown and no-departure dates.</td></tr>
+            <tr><td><code data-field="scan@1">claims</code></td><td>Claim form values for every <span data-fact="long-threshold">60</span>+ minute date, with <code>deadlinePassed</code>, evidence and notes.</td></tr>
+            <tr><td><code data-field="scan@1">frequentDelays</code></td><td>The <span data-fact="freq-threshold">30</span>+ minute dates for the season-ticket track, with <code>reached</code> true, false or null.</td></tr>
+            <tr><td><code data-field="scan@1">days</code></td><td>One entry per date with <code>status</code> <code>delayed</code>, <code>ok</code>, <code>unknown</code> or <code>no-departure</code>.</td></tr>
+            <tr><td><code data-field="scan@1">attribution</code></td><td>Data sources and licenses.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="ingest-schema">sncb-delay/ingest@1</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code data-field="ingest@1">schema</code></td><td><code>"sncb-delay/ingest@1"</code></td></tr>
+            <tr><td><code data-field="ingest@1">dataset</code></td><td>The Infrabel dataset file name.</td></tr>
+            <tr><td><code data-field="ingest@1">url</code></td><td>Where the dataset comes from.</td></tr>
+            <tr><td><code data-field="ingest@1">file</code></td><td>The local file read with <code>--file</code>.</td></tr>
+            <tr><td><code data-field="ingest@1">store</code></td><td>The store directory written to.</td></tr>
+            <tr><td><code data-field="ingest@1">points</code></td><td>Operational points: count and whether they were fetched.</td></tr>
+            <tr><td><code data-field="ingest@1">days</code></td><td>Per service date: trains, stops and whether the day file was written.</td></tr>
+            <tr><td><code data-field="ingest@1">attribution</code></td><td>Infrabel data source and license.</td></tr>
+            <tr><td><code data-field="ingest@1">notes</code></td><td>Human-readable notes.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="exit-codes" aria-labelledby="exit-h">
+      <h2 id="exit-h">Exit codes and errors</h2>
+      <ul>
+        <li><code>0</code>: success, also when actuals are unavailable.</li>
+        <li><code>1</code>: usage or input error, iRail, store or station error, or a month Infrabel has not published.</li>
+        <li><code>2</code>: no matching departure, or an ambiguous one.</li>
+        <li><code>3</code>: <code>claim</code> refused.</li>
+      </ul>
+      <p>Errors print <code>{"error": {"code", "message"}}</code> on stdout, sometimes with more fields. What to do per code:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Code</th><th>Exit</th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td><code>no_matching_departure</code></td><td>2</td><td>Show <code>error.nearest</code> and ask which departure was meant.</td></tr>
+            <tr><td><code>ambiguous_departure</code></td><td>2</td><td>A <code>--dep</code> in the hour repeated by the autumn clock change: show <code>error.departures</code>. The delay certificate for the train taken settles it.</td></tr>
+            <tr><td><code>unknown_station</code>, <code>ambiguous_station</code></td><td>1</td><td>Pick from <code>error.candidates</code>.</td></tr>
+            <tr><td><code>itinerary_unknown</code></td><td>1</td><td>Cached date, iRail down, no such train in Infrabel data. Rerun when iRail answers, or follow <code>error.nextSteps</code>.</td></tr>
+            <tr><td><code>store_error</code></td><td>1</td><td>If it names an older <code>sncb-delay/day@</code> schema, run the <code>ingest</code> command it gives.</td></tr>
+            <tr><td><code>not_published</code></td><td>1</td><td>Infrabel has not published that month yet; the error gives the expected date.</td></tr>
+            <tr><td><code>claim_not_eligible</code></td><td>3</td><td>Below <span data-fact="long-threshold">60</span> minutes, unknown arrival, or not definite; the message lists the reasons.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure class="term">
+        <div class="term-bar"><code data-fact="cmd-claim-refused">sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim</code></div>
+        <pre tabindex="0" aria-label="Output of a refused claim" data-lang="json" data-example="claim-refused">{
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
+    "actualArrival": null,
+    "delayMinutes": null,
+    "certainty": {
+      "definite": true,
+      "reasons": [],
+      "nextSteps": []
+    }
+  }
+}
+</pre>
+      </figure>
+    </section>
+
+    <section id="more" aria-labelledby="more-h">
+      <h2 id="more-h">More</h2>
+      <ul>
+        <li>The <a href="../docs/">full sncb-delay guide</a>: rules, data sources, certainty and FAQ.</li>
+        <li>How the <a href="../missed-connection/">fastest catchable alternative</a> is chosen after a missed connection.</li>
+        <li>The <a href="../season-ticket/">season-ticket frequent-delays track</a> and how <code>scan</code> counts it.</li>
+        <li>The <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a>.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Independent project, not affiliated with or endorsed by SNCB/NMBS, iRail or Infrabel. Results are an aid, not legal advice; SNCB/NMBS decides every claim.</p>
+    <p>Data: <a href="https://api.irail.be">iRail API</a>, built on NMBS/SNCB open data, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Past-trip data: <a href="https://opendata.infrabel.be">Infrabel open data</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.</p>
+    <ul>
+      <li><a href="https://github.com/BramVR/sncb-delay">Source on GitHub</a></li>
+      <li><a href="https://github.com/BramVR/sncb-delay/blob/main/LICENSE">MIT license</a></li>
+      <li><a href="../docs/#disclaimer">Full disclaimer</a></li>
+      <li><a href="../llms.txt">llms.txt</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

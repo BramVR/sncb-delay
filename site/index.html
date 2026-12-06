@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sncb-delay: SNCB/NMBS train delay compensation checker</title>
+<meta name="description" content="Was your Belgian train 60 or more minutes late? sncb-delay checks an SNCB/NMBS journey against the compensation rules and prepares the values for the My NMBS claim form. Free, open source, runs locally.">
+<!-- Google Search Console: put the google-site-verification meta tag here when the property is verified. -->
+<link rel="canonical" href="https://bramvr.github.io/sncb-delay/">
+<link rel="alternate" hreflang="en" href="https://bramvr.github.io/sncb-delay/">
+<link rel="alternate" hreflang="nl" href="https://bramvr.github.io/sncb-delay/nl/">
+<link rel="alternate" hreflang="fr" href="https://bramvr.github.io/sncb-delay/fr/">
+<link rel="alternate" hreflang="x-default" href="https://bramvr.github.io/sncb-delay/">
+<link rel="alternate" type="text/markdown" href="index.md">
+<meta name="theme-color" content="#fcf4e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c303e" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="sncb-delay">
+<meta property="og:title" content="sncb-delay: SNCB/NMBS train delay compensation checker">
+<meta property="og:description" content="Checks an SNCB/NMBS journey against the delay compensation rules and prepares the My NMBS claim form values. Never logs in, never submits.">
+<meta property="og:url" content="https://bramvr.github.io/sncb-delay/">
+<meta property="og:image" content="https://bramvr.github.io/sncb-delay/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Illustrated station hall with a double-decker train, a platform clock and a terminal sign showing a prompt and curly braces">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c303e'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%23fae6c3'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json" data-ld="software">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "sncb-delay",
+  "description": "Was your Belgian train 60 or more minutes late? sncb-delay checks an SNCB/NMBS journey against the compensation rules and prepares the values for the My NMBS claim form. Free, open source, runs locally.",
+  "inLanguage": "en",
+  "url": "https://bramvr.github.io/sncb-delay/",
+  "downloadUrl": "https://github.com/BramVR/sncb-delay",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS, Linux, Windows",
+  "softwareRequirements": "Go 1.24 or newer to build",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "EUR"
+  }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./">sncb-delay</a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="docs/">Docs</a></li>
+        <li><a href="agents/">For AI agents</a></li>
+        <li><a href="missed-connection/">Missed connections</a></li>
+        <li><a href="season-ticket/">Season tickets</a></li>
+        <li><a href="nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+        <li><a href="fr/" hreflang="fr" lang="fr">Français</a></li>
+        <li><a href="https://github.com/BramVR/sncb-delay">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <img class="hero-img" src="assets/header.png" width="1280" height="400" fetchpriority="high" alt="Illustrated station hall: a double-decker train at the platform, a large platform clock, and a sign showing a terminal prompt and curly braces">
+    <div class="wrap">
+      <h1 id="title">SNCB/NMBS train delay compensation checker</h1>
+      <p class="lede">Was your Belgian train late? <code>sncb-delay</code> checks whether an SNCB/NMBS journey qualifies for delay compensation and prepares the values for the claim form on My NMBS. Give it the travel date, the two stations and the planned departure. It finds the connection, works out when you actually arrived, missed transfers included, and checks the delay against the rules for your ticket type.</p>
+      <p class="hook">Did you reach your destination <span data-fact="long-threshold">60</span>+ minutes late? NMBS compensates <span data-fact="long-rate">100%</span> of that journey's value, unless another train you could have caught got you there sooner.</p>
+      <div class="cta">
+        <a class="btn" href="docs/#install">Install and run sncb-delay</a>
+        <a class="btn secondary" href="docs/">Read the full guide</a>
+        <a class="btn secondary" href="agents/">Use it from an AI agent</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <section aria-labelledby="real-output">
+      <h2 id="real-output">Real output, not a mock-up</h2>
+      <p class="prose">An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the CLI selected the fastest catchable alternative, S32 2367 and IC 4239, which reached Turnhout 60 min 24 s late. The block below is printed by the CLI when the site is built.</p>
+      <figure class="term">
+        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text</code></div>
+        <pre tabindex="0" aria-label="Output of sncb-delay claim" data-example="claim-2026-10-07">My NMBS compensation form values (this tool never logs in or submits):
+travelDate: 2026-10-07
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+trains: S32 2567 -&gt; IC 4238
+trainsTaken: S32 2367 -&gt; IC 4239
+actualArrival: 19:38
+delayMinutes: 60
+ticketType: flex
+track: occasional-long-delay
+claimDeadline: 2027-01-07
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+submit: manual: log in to My NMBS and paste these values
+</pre>
+      </figure>
+      <p class="prose">Run against recorded iRail responses and a slice of Infrabel's official October 2026 punctuality file. See the <a href="missed-connection/">missed connection walkthrough</a> for how the tool picked the alternative train.</p>
+    </section>
+
+    <section aria-labelledby="how">
+      <h2 id="how">How it works</h2>
+      <ol class="grid steps">
+        <li>
+          <h3>Check the trip</h3>
+          <p><code>sncb-delay check</code> takes the date, the stations, the planned departure and your ticket type. It finds the connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.</p>
+        </li>
+        <li>
+          <h3>Get the claim values</h3>
+          <p>Pipe the check into <code>sncb-delay claim</code>. It prints the values the My NMBS form asks for. It refuses when the arrival is unknown, the delay is under <span data-fact="long-threshold">60</span> minutes, or the result is not definite.</p>
+        </li>
+        <li>
+          <h3>File it yourself on My NMBS</h3>
+          <p>You log in to My NMBS and paste the values. Claim within <span data-fact="claim-months">3</span> months of the travel date. Read the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a> first.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="past">
+      <h2 id="past">Today, past trips and whole commutes</h2>
+      <div class="prose">
+        <p>iRail realtime covers roughly the last 2 days. For older trips, <code>sncb-delay ingest</code> caches Infrabel's official punctuality data on your machine, so trips across the whole claim window can be checked to the second. <code>sncb-delay scan</code> checks one departure across a range of dates and lists every <span data-fact="long-threshold">60</span>+ minute delay with its claim values.</p>
+        <p>A late train in the data is not proof you rode it: confirm each date before you claim. The <a href="docs/#scan">scan section of the guide</a> has a real example.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="agents">
+      <h2 id="agents">Built for AI agents</h2>
+      <div class="prose">
+        <p><code>check</code>, <code>claim</code>, <code>ingest</code> and <code>scan</code> print one JSON object on stdout (<code>claim --format text</code> prints text), with stable schemas (<code>sncb-delay/check@1</code>, <code>claim@1</code>, <code>scan@1</code>, <code>ingest@1</code>), exit codes 0 to 3 and errors as <code>{"error": {"code", "message"}}</code>. The <a href="https://github.com/BramVR/sncb-delay/blob/main/skills/sncb-delay/SKILL.md">agent skill file SKILL.md</a> tells an agent how to collect a trip, read the result and hand the claim values to the traveller.</p>
+        <p>The <a href="agents/">page for AI agents</a> has the command synopses, output schemas and the rules an agent must follow.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="never">
+      <h2 id="never">What it never does</h2>
+      <ul class="never prose">
+        <li>It never logs in to My NMBS.</li>
+        <li>It never submits a claim. You file every claim yourself.</li>
+        <li>It never guesses an actual time. Unknown stays unknown until you supply the delay certificate or official data.</li>
+        <li>It is not affiliated with or endorsed by SNCB/NMBS, iRail or Infrabel.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="quick-start">
+      <h2 id="quick-start">Quick start</h2>
+      <p class="prose">One binary, built from the Go standard library with Go <span data-fact="go-version">1.24</span> or newer. No account, no API key. The <a href="docs/#install">install section of the guide</a> has the details.</p>
+      <pre tabindex="0" aria-label="Install commands" data-lang="sh" data-fact="install">go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
+</pre>
+      <p class="prose">Then follow the <a href="docs/#first-check">first check walkthrough</a>.</p>
+    </section>
+
+    <section aria-labelledby="languages">
+      <h2 id="languages">Nederlands, français</h2>
+      <p class="prose" lang="nl">Was je NMBS-trein te laat? <code>sncb-delay</code> berekent of je recht hebt op compensatie bij vertraging en zet de gegevens klaar voor je aanvraag in My NMBS. <a href="nl/" hreflang="nl">Lees de Nederlandse uitleg over compensatie bij vertraging</a>.</p>
+      <p class="prose" lang="fr">Votre train SNCB était en retard ? <code>sncb-delay</code> vérifie si vous avez droit à une compensation pour retard et prépare les données de votre demande dans My SNCB. <a href="fr/" hreflang="fr">Lire la présentation en français de la compensation pour retard</a>.</p>
+    </section>
+
+    <section aria-labelledby="disclaimer">
+      <h2 id="disclaimer">Disclaimer</h2>
+      <p class="prose"><code>sncb-delay</code> is an independent project. It is not affiliated with or endorsed by SNCB/NMBS, iRail or Infrabel. Its results are an aid, not legal advice. SNCB/NMBS decides every claim under its own rules. You file each claim yourself on My NMBS. Read the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a> before you claim.</p>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Independent project, not affiliated with or endorsed by SNCB/NMBS, iRail or Infrabel. Results are an aid, not legal advice; SNCB/NMBS decides every claim.</p>
+    <p>Data: <a href="https://api.irail.be">iRail API</a>, built on NMBS/SNCB open data, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Past-trip data: <a href="https://opendata.infrabel.be">Infrabel open data</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.</p>
+    <ul>
+      <li><a href="https://github.com/BramVR/sncb-delay">Source on GitHub</a></li>
+      <li><a href="https://github.com/BramVR/sncb-delay/blob/main/LICENSE">MIT license</a></li>
+      <li><a href="docs/#disclaimer">Full disclaimer</a></li>
+      <li><a href="llms.txt">llms.txt</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

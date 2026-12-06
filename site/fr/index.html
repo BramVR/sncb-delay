@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compensation retard SNCB : vérifiez si votre train était assez en retard | sncb-delay</title>
+<meta name="description" content="Votre train SNCB avait 60 minutes de retard ou plus ? sncb-delay vérifie si vous avez droit à une compensation pour retard et prépare les données de votre demande dans My SNCB. Gratuit, open source, fonctionne en local.">
+<link rel="canonical" href="https://bramvr.github.io/sncb-delay/fr/">
+<link rel="alternate" hreflang="en" href="https://bramvr.github.io/sncb-delay/">
+<link rel="alternate" hreflang="nl" href="https://bramvr.github.io/sncb-delay/nl/">
+<link rel="alternate" hreflang="fr" href="https://bramvr.github.io/sncb-delay/fr/">
+<link rel="alternate" hreflang="x-default" href="https://bramvr.github.io/sncb-delay/">
+<link rel="alternate" type="text/markdown" href="index.md">
+<meta name="theme-color" content="#fcf4e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c303e" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="sncb-delay">
+<meta property="og:locale" content="fr_BE">
+<meta property="og:title" content="Calculer votre compensation pour retard SNCB avec sncb-delay">
+<meta property="og:description" content="Vérifie si votre trajet SNCB donne droit à une compensation pour retard et prépare les données pour My SNCB. Ne se connecte jamais, n'introduit jamais de demande.">
+<meta property="og:url" content="https://bramvr.github.io/sncb-delay/fr/">
+<meta property="og:image" content="https://bramvr.github.io/sncb-delay/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Hall de gare illustré avec un train à deux étages, une horloge de quai et un panneau affichant une invite de terminal et des accolades">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c303e'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%23fae6c3'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json" data-ld="software">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "sncb-delay",
+  "description": "Votre train SNCB avait 60 minutes de retard ou plus ? sncb-delay vérifie si vous avez droit à une compensation pour retard et prépare les données de votre demande dans My SNCB. Gratuit, open source, fonctionne en local.",
+  "inLanguage": "fr",
+  "url": "https://bramvr.github.io/sncb-delay/fr/",
+  "downloadUrl": "https://github.com/BramVR/sncb-delay",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS, Linux, Windows",
+  "softwareRequirements": "Go 1.24 or newer to build",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "EUR"
+  }
+}
+</script>
+<script type="application/ld+json" data-ld="breadcrumbs">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "sncb-delay",
+      "item": "https://bramvr.github.io/sncb-delay/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Français",
+      "item": "https://bramvr.github.io/sncb-delay/fr/"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../">sncb-delay</a>
+    <nav class="site-nav" aria-label="Menu principal">
+      <ul>
+        <li><a href="../docs/" hreflang="en">Guide (en anglais)</a></li>
+        <li><a href="../agents/" hreflang="en">Pour les agents IA (en anglais)</a></li>
+        <li><a href="../" hreflang="en" lang="en">English</a></li>
+        <li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+        <li><a href="https://github.com/BramVR/sncb-delay">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<nav class="crumbs wrap" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="../">sncb-delay</a></li>
+    <li aria-current="page">Français</li>
+  </ol>
+</nav>
+
+<main id="main" class="wrap">
+  <div class="prose">
+    <h1>Retard de train SNCB : calculer votre compensation</h1>
+    <p class="lede">Votre train SNCB était en retard ? <code>sncb-delay</code> vérifie si vous avez droit à une compensation pour retard et prépare les données de votre demande dans My SNCB. Indiquez la date du voyage, les deux gares et l'heure de départ prévue. L'outil retrouve la liaison, calcule votre heure d'arrivée réelle, correspondances manquées comprises, et compare le retard aux règles de compensation de votre titre de transport.</p>
+    <p class="hook">Vous êtes arrivé à destination avec <span data-fact="long-threshold">60</span> minutes de retard ou plus ? La SNCB rembourse <span data-fact="long-rate">100%</span> de la valeur de ce trajet, sauf si un autre train que vous pouviez prendre vous y amenait plus tôt.</p>
+
+    <section id="fonctionnement" aria-labelledby="fonctionnement-h">
+      <h2 id="fonctionnement-h">Comment ça marche ?</h2>
+      <ol class="grid steps">
+        <li>
+          <h3>Vérifier le trajet</h3>
+          <p><code>sncb-delay check</code> reçoit la date, les gares, l'heure de départ prévue et votre type de titre de transport. Il lit les heures réelles, cherche l'alternative la plus rapide encore attrapable après une correspondance manquée et compare votre arrivée à l'horaire prévu.</p>
+        </li>
+        <li>
+          <h3>Préparer la demande</h3>
+          <p>Passez le résultat à <code>sncb-delay claim</code>. Il affiche les données demandées par le formulaire de My SNCB. Il refuse si l'heure d'arrivée est inconnue, si le retard reste sous <span data-fact="long-threshold">60</span> minutes ou si le résultat n'est pas certain.</p>
+        </li>
+        <li>
+          <h3>Introduire vous-même la demande</h3>
+          <p>Vous vous connectez vous-même à My SNCB et vous recopiez les données. Introduisez votre demande dans les <span data-fact="claim-months">3</span> mois suivant la date du voyage.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="regle-60" aria-labelledby="regle-60-h">
+      <h2 id="regle-60-h">La règle des <span data-fact="long-threshold">60</span> minutes</h2>
+      <ul>
+        <li>Pour tous les titres de transport (<span data-fact="ticket-types">single, return, flex, student-flex, season</span>) : un retard d'au moins <span data-fact="long-threshold">60</span> minutes à destination, par rapport à l'itinéraire prévu, donne droit à <span data-fact="long-rate">100%</span> de la valeur du trajet.</li>
+        <li>Introduisez la demande dans les <span data-fact="claim-months">3</span> mois suivant la date du voyage. Votre titre de transport doit être valable au moment du retard.</li>
+        <li>La règle ne s'applique pas si vous pouviez prendre un autre train arrivé avec moins de <span data-fact="long-threshold">60</span> minutes de retard. C'est pourquoi <code>sncb-delay</code> calcule avec l'alternative la plus rapide encore attrapable après une correspondance manquée.</li>
+      </ul>
+      <p>Source : la <a href="https://www.belgiantrain.be/fr/support/customer-service/compensation" data-fact-href="compensation-url-fr">page officielle de la SNCB sur les compensations</a>. L'outil suit les règles telles que décrites dans le cahier des charges du mainteneur (2026-12) et ne peut pas vérifier cette page automatiquement.</p>
+    </section>
+
+    <section id="abonnement" aria-labelledby="abonnement-h">
+      <h2 id="abonnement-h">Abonnement : retards fréquents</h2>
+      <ul>
+        <li>Abonnements standard uniquement, pas les abonnements mi-temps : au moins <span data-fact="freq-count">10</span> retards d'au moins <span data-fact="freq-threshold">30</span> minutes sur le même trajet en <span data-fact="freq-window-months">6</span> mois.</li>
+        <li>Chaque retard donne droit à <span data-fact="freq-rate">50%</span> du prix du trajet.</li>
+        <li>La demande s'introduit entre <span data-fact="filing-opens-months">6</span> et <span data-fact="filing-closes-months">9</span> mois après le premier retard.</li>
+      </ul>
+      <p><code>sncb-delay scan</code> compte les retards d'une même heure de départ sur une période. Un train en retard dans les données ne prouve pas que vous étiez à bord : confirmez chaque date avant d'introduire une demande. Plus de détails sur la <a href="../season-ticket/" hreflang="en">page en anglais consacrée aux abonnements</a>.</p>
+    </section>
+
+    <section id="exemple" aria-labelledby="exemple-h">
+      <h2 id="exemple-h">Une sortie réelle</h2>
+      <p>Un trajet d'exemple, de Puurs à Turnhout à 17:06 le 2026-10-07 : le trajet sur lequel les données de test ont été enregistrées. Ce jour-là, le S32 2567 ne s'est pas arrêté à Puurs. L'outil a retenu l'alternative la plus rapide qu'on pouvait encore prendre, le S32 2367 puis l'IC 4239, arrivée à Turnhout avec 60 min 24 s de retard. L'outil affiche les champs du formulaire en anglais :</p>
+      <figure class="term">
+        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text</code></div>
+        <pre tabindex="0" aria-label="Sortie de sncb-delay claim" data-example="claim-2026-10-07">My NMBS compensation form values (this tool never logs in or submits):
+travelDate: 2026-10-07
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+trains: S32 2567 -&gt; IC 4238
+trainsTaken: S32 2367 -&gt; IC 4239
+actualArrival: 19:38
+delayMinutes: 60
+ticketType: flex
+track: occasional-long-delay
+claimDeadline: 2027-01-07
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+submit: manual: log in to My NMBS and paste these values
+</pre>
+      </figure>
+      <p>Le choix de l'alternative est expliqué sur la <a href="../missed-connection/" hreflang="en">page en anglais consacrée aux correspondances manquées</a>.</p>
+    </section>
+
+    <section id="jamais" aria-labelledby="jamais-h">
+      <h2 id="jamais-h">Ce que sncb-delay ne fait jamais</h2>
+      <ul class="never">
+        <li>Il ne se connecte jamais à My SNCB.</li>
+        <li>Il n'introduit jamais de demande. Vous le faites toujours vous-même.</li>
+        <li>Il ne devine jamais une heure réelle. Inconnu reste inconnu jusqu'à ce que vous fournissiez l'attestation de retard ou des données officielles.</li>
+        <li>Il n'est ni affilié à la SNCB/NMBS, à iRail ou à Infrabel, ni approuvé par eux.</li>
+      </ul>
+    </section>
+
+    <section id="demarrer" aria-labelledby="demarrer-h">
+      <h2 id="demarrer-h">Démarrage rapide</h2>
+      <p>Un seul programme, à installer avec Go <span data-fact="go-version">1.24</span> ou plus récent. Pas de compte, pas de clé d'API. Tous les détails se trouvent dans les <a href="../docs/#install" hreflang="en">instructions d'installation du guide (en anglais)</a>.</p>
+      <pre tabindex="0" aria-label="Commandes d'installation" data-lang="sh" data-fact="install">go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
+</pre>
+      <p>Votre voyage date de plus de 2 jours environ ? Chargez d'abord les données de ponctualité officielles d'Infrabel avec <code>sncb-delay ingest</code>. Sans données, vous pouvez saisir vous-même le retard indiqué sur l'<a href="https://www.belgiantrain.be/fr/support/customer-service/delay-certificate" data-fact-href="delay-certificate-url-fr">attestation de retard de la SNCB</a> (disponible environ 7 jours en arrière).</p>
+    </section>
+
+    <section id="avertissement" aria-labelledby="avertissement-h">
+      <h2 id="avertissement-h">Avertissement</h2>
+      <p><code>sncb-delay</code> est un projet indépendant. Il n'est ni affilié à la SNCB/NMBS, à iRail ou à Infrabel, ni approuvé par eux. Ses résultats sont une aide, pas un avis juridique. La SNCB décide de chaque demande selon ses propres règles. Vous introduisez chaque demande vous-même dans My SNCB. Lisez la <a href="https://www.belgiantrain.be/fr/support/customer-service/compensation" data-fact-href="compensation-url-fr">page officielle de la SNCB sur les compensations</a> avant d'introduire une demande.</p>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Projet indépendant, ni affilié à la SNCB/NMBS, à iRail ou à Infrabel, ni approuvé par eux. Les résultats sont une aide, pas un avis juridique ; la SNCB décide de chaque demande.</p>
+    <p>Données : <a href="https://api.irail.be">API iRail</a>, basée sur les données ouvertes de la SNCB/NMBS, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Données des trajets passés : <a href="https://opendata.infrabel.be">données ouvertes d'Infrabel</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>.</p>
+    <ul>
+      <li><a href="https://github.com/BramVR/sncb-delay">Code source sur GitHub</a></li>
+      <li><a href="https://github.com/BramVR/sncb-delay/blob/main/LICENSE">Licence MIT</a></li>
+      <li><a href="../llms.txt">llms.txt</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>
