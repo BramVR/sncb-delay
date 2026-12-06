@@ -1,15 +1,17 @@
 package sncb
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
 
 var twoLegs = []string{
-	"profile", "add", "--name", "p",
+	"profile", "add", "--name", "p", "--ticket", "single",
 	"--leg", "a", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06",
 	"--leg", "b", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:10",
 }
@@ -110,7 +112,7 @@ func TestProfileListShowRemove(t *testing.T) {
 	if !reflect.DeepEqual(saved["weekdays"], []any{"mon", "fri"}) || saved["ticket"] != "season" || saved["price"] != 12.5 {
 		t.Errorf("saved profile: %v", saved)
 	}
-	mustRun(t, []string{"profile", "add", "--name", "q", "--leg", "x", "--from", "A", "--to", "B", "--dep", "08:00"}, d, 0)
+	mustRun(t, []string{"profile", "add", "--name", "q", "--ticket", "single", "--leg", "x", "--from", "A", "--to", "B", "--dep", "08:00"}, d, 0)
 	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 2 {
 		t.Errorf("profile files: %v", entries)
 	}
@@ -139,7 +141,49 @@ func TestProfileListShowRemove(t *testing.T) {
 	if doc := mustRun(t, []string{"check", "--profile", "p"}, d, 1); errorCode(doc) != "invalid_profile" || !strings.Contains(doc["error"].(map[string]any)["message"].(string), path) {
 		t.Errorf("broken profile file: %v", doc)
 	}
+	valid := `{"schema":"sncb-delay/profile@1","name":"p","ticket":"single","legs":[{"id":"a","from":"A","to":"B","dep":"08:00"}]}`
+	if err := os.WriteFile(path, []byte(valid+"\n{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if doc := mustRun(t, []string{"profile", "show", "--name", "p"}, d, 1); errorCode(doc) != "invalid_profile" {
+		t.Errorf("data after the profile object: %v", doc)
+	}
 	mustRun(t, []string{"profile", "remove", "--name", "p"}, d, 0)
+}
+
+func TestCheckProfileNoDepartureOutranksAnError(t *testing.T) {
+	d := profileDeps(t, nil)
+	down := ConnectionsURL("Puurs", "Turnhout", "2026-12-04", "18:00")
+	fixtures := d.Fetch
+	d.Fetch = func(url string, headers map[string]string) (*Response, error) {
+		if url == down {
+			return nil, errors.New("iRail down")
+		}
+		return fixtures(url, headers)
+	}
+	failing := []string{"--leg", "c", "--from", "Puurs", "--to", "Turnhout", "--dep", "18:00"}
+	for _, legs := range [][]string{append(slices.Clone(twoLegs), failing...), append(append(slices.Clone(twoLegs[:6]), failing...), twoLegs[6:]...)} {
+		mustRun(t, legs, d, 0)
+		doc := mustRun(t, []string{"check", "--profile", "p", "--date", "2026-12-04"}, d, 2)
+		codes := map[any]any{}
+		for _, leg := range legEntries(t, doc) {
+			e, _ := leg["error"].(map[string]any)
+			codes[leg["leg"]] = e["code"]
+		}
+		if codes["a"] != nil || codes["b"] != "no_matching_departure" || codes["c"] == nil || codes["c"] == "no_matching_departure" {
+			t.Errorf("%v: legs %v", legs, codes)
+		}
+	}
+}
+
+func TestMissingProfileHintKeepsTheStore(t *testing.T) {
+	d := profileDeps(t, nil)
+	store := filepath.Join(t.TempDir(), "my store")
+	doc := mustRun(t, []string{"check", "--profile", "p", "--store", store}, d, 1)
+	hint := doc["error"].(map[string]any)["nextStep"].(string)
+	if !strings.HasSuffix(hint, " --store '"+store+"'") {
+		t.Fatalf("nextStep: %s", hint)
+	}
 }
 
 func TestScanProfileMatchesDirectScans(t *testing.T) {
@@ -166,11 +210,14 @@ func TestProfileUsageErrors(t *testing.T) {
 	d := profileDeps(t, nil)
 	mustRun(t, twoLegs, d, 0)
 	for _, args := range [][]string{
-		{"profile", "add", "--name", "p", "--leg", "a", "--from", "A", "--to", "B"},
-		{"profile", "add", "--name", "P", "--leg", "a", "--from", "A", "--to", "B", "--dep", "08:00"},
-		{"profile", "add", "--name", "../p", "--leg", "a", "--from", "A", "--to", "B", "--dep", "08:00"},
-		{"profile", "add", "--name", "p", "--leg", "a", "--from", "A", "--to", "B", "--dep", "08:00", "--leg", "a", "--from", "B", "--to", "A", "--dep", "17:00"},
-		{"profile", "add", "--name", "p", "--leg", "a", "--from", "A", "--to", "B", "--dep", "8:00"},
+		{"profile", "add", "--name", "p", "--ticket", "single", "--leg", "a", "--from", "A", "--to", "B"},
+		{"profile", "add", "--name", "p", "--leg", "a", "--from", "A", "--to", "B", "--dep", "08:00"},
+		{"profile", "add", "--name", "p", "--ticket", "single", "--leg", "a", "--from", "A", "--from", "B", "--to", "B", "--dep", "08:00", "--leg", "b", "--to", "A", "--dep", "17:00"},
+		{"profile", "add", "--name", "p", "--ticket", "single", "--from", "A", "--leg", "a", "--to", "B", "--dep", "08:00"},
+		{"profile", "add", "--name", "P", "--ticket", "single", "--leg", "a", "--from", "A", "--to", "B", "--dep", "08:00"},
+		{"profile", "add", "--name", "../p", "--ticket", "single", "--leg", "a", "--from", "A", "--to", "B", "--dep", "08:00"},
+		{"profile", "add", "--name", "p", "--ticket", "single", "--leg", "a", "--from", "A", "--to", "B", "--dep", "08:00", "--leg", "a", "--from", "B", "--to", "A", "--dep", "17:00"},
+		{"profile", "add", "--name", "p", "--ticket", "single", "--leg", "a", "--from", "A", "--to", "B", "--dep", "8:00"},
 		{"check", "--profile", "p", "--from", "Puurs"},
 		{"scan", "--profile", "p", "--ticket", "season", "--since", "2026-12-03", "--until", "2026-12-04"},
 		{"check", "--date", "today", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"},

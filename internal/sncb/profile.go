@@ -69,24 +69,45 @@ func (p profile) validate() error {
 
 func profilePath(store, name string) string { return filepath.Join(store, "profiles", name+".json") }
 
-func profileNotFound(store, name string) *CliError {
+func profileNotFound(store, name string, storeFlag *string) *CliError {
 	return cliError("profile_not_found", fmt.Sprintf("no profile %s in %s", stringify(name), store),
-		KV{"nextStep", fmt.Sprintf("sncb-delay profile add --name %s --leg ID --from STATION --to STATION --dep HH:MM", name)})
+		KV{"nextStep", addHint(name, storeFlag)})
 }
 
-func loadProfile(store, name string) (profile, error) {
+// addHint is the profile add command to run next, in the store the failed command used.
+func addHint(name string, storeFlag *string) string {
+	hint := "sncb-delay profile add --name " + name + " --ticket T --leg ID --from STATION --to STATION --dep HH:MM"
+	if storeFlag != nil {
+		hint += " --store " + shellQuote(*storeFlag)
+	}
+	return hint
+}
+
+var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+-]+$`)
+
+func shellQuote(s string) string {
+	if shellSafe.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func loadProfile(store, name string, storeFlag *string) (profile, error) {
 	path := profilePath(store, name)
 	text, err := readOptional(path)
 	if err != nil {
 		return profile{}, err
 	}
 	if text == nil {
-		return profile{}, profileNotFound(store, name)
+		return profile{}, profileNotFound(store, name, storeFlag)
 	}
 	var p profile
 	dec := json.NewDecoder(bytes.NewReader(text))
 	dec.DisallowUnknownFields()
 	err = dec.Decode(&p)
+	if err == nil && dec.More() {
+		err = errors.New("data after the profile object")
+	}
 	if err != nil {
 		err = fmt.Errorf("not a profile@1 JSON document (%w)", err)
 	} else if err = p.validate(); err == nil && p.Name != name {
@@ -113,7 +134,7 @@ func listProfiles(store string) ([]profile, error) {
 		if !isProfile || e.IsDir() {
 			continue
 		}
-		p, err := loadProfile(store, name)
+		p, err := loadProfile(store, name, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -153,13 +174,13 @@ func runProfile(args []string, d Deps) (any, error) {
 		return Obj{{"store", store}, {"profiles", profiles}}, nil
 	case "show":
 		if f.str("name") == nil {
-			return onlyProfile(store)
+			return onlyProfile(store, f.str("store"))
 		}
 		name, err := required(f.str("name"), "--name", profileNamePattern)
 		if err != nil {
 			return nil, err
 		}
-		return loadProfile(store, name)
+		return loadProfile(store, name, f.str("store"))
 	}
 	name, err := required(f.str("name"), "--name", profileNamePattern)
 	if err != nil {
@@ -167,14 +188,14 @@ func runProfile(args []string, d Deps) (any, error) {
 	}
 	path := profilePath(store, name)
 	if err := os.Remove(path); errors.Is(err, fs.ErrNotExist) {
-		return nil, profileNotFound(store, name)
+		return nil, profileNotFound(store, name, f.str("store"))
 	} else if err != nil {
 		return nil, cliError("store_error", fmt.Sprintf("cannot remove %s: %s", path, fsMessage(err, "unlink", path)))
 	}
 	return Obj{{"removed", name}}, nil
 }
 
-func onlyProfile(store string) (any, error) {
+func onlyProfile(store string, storeFlag *string) (any, error) {
 	profiles, err := listProfiles(store)
 	if err != nil {
 		return nil, err
@@ -182,7 +203,7 @@ func onlyProfile(store string) (any, error) {
 	switch len(profiles) {
 	case 0:
 		return nil, cliError("profile_not_found", "no profiles in "+store,
-			KV{"nextStep", "sncb-delay profile add --name NAME --leg ID --from STATION --to STATION --dep HH:MM"})
+			KV{"nextStep", addHint("NAME", storeFlag)})
 	case 1:
 		return profiles[0], nil
 	}
@@ -198,6 +219,9 @@ func addProfile(f flags, store string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, err := required(f.str("ticket"), "--ticket", nil); err != nil {
+		return nil, err
+	}
 	ticket, price, err := ticketFlags(f)
 	if err != nil {
 		return nil, err
@@ -210,14 +234,11 @@ func addProfile(f flags, store string) (any, error) {
 		}
 		days = inWeekOrder(given)
 	}
-	ids, from, to, dep := f.lists["leg"], f.lists["from"], f.lists["to"], f.lists["dep"]
-	if len(ids) == 0 || len(from) != len(ids) || len(to) != len(ids) || len(dep) != len(ids) {
-		return nil, usageError("profile add: each --leg needs one --from, --to and --dep (got %d --leg, %d --from, %d --to, %d --dep)", len(ids), len(from), len(to), len(dep))
+	legs, err := legGroups(f.seq)
+	if err != nil {
+		return nil, err
 	}
-	p := profile{Schema: profileSchema, Name: name, Ticket: ticket, Price: price, Weekdays: days}
-	for i, id := range ids {
-		p.Legs = append(p.Legs, profileLeg{id, from[i], to[i], dep[i]})
-	}
+	p := profile{Schema: profileSchema, Name: name, Ticket: ticket, Price: price, Weekdays: days, Legs: legs}
 	if err := p.validate(); err != nil {
 		return nil, usageError("profile add: %s", err)
 	}
@@ -289,7 +310,7 @@ func checkProfile(f flags, d Deps) (any, error) {
 		return nil, err
 	}
 	ctx := d.context(f.str("store"))
-	p, err := loadProfile(ctx.store, name)
+	p, err := loadProfile(ctx.store, name, f.str("store"))
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +343,7 @@ func scanProfile(f flags, d Deps) (any, error) {
 		return nil, err
 	}
 	ctx := d.context(f.str("store"))
-	p, err := loadProfile(ctx.store, name)
+	p, err := loadProfile(ctx.store, name, f.str("store"))
 	if err != nil {
 		return nil, err
 	}
@@ -343,10 +364,37 @@ func inWeekOrder(days []string) []string {
 	return slices.DeleteFunc(slices.Clone(weekdays), func(day string) bool { return !slices.Contains(days, day) })
 }
 
-// worseExit ranks exit codes 1 (error) over 2 (no matching departure) over 0.
+// worseExit ranks exit codes 2 (no matching or an ambiguous departure) over 1 (error) over 0.
 func worseExit(a, b int) int {
-	if a == 1 || b == 0 {
+	if a == 2 || b == 0 {
 		return a
 	}
 	return b
+}
+
+// legGroups reads --leg ID --from A --to B --dep HH:MM groups in command-line order: each --leg starts
+// a leg that takes exactly one of each.
+func legGroups(seq []KV) ([]profileLeg, error) {
+	malformed := usageError("profile add: give each leg as --leg ID --from STATION --to STATION --dep HH:MM")
+	var legs []profileLeg
+	for _, kv := range seq {
+		v := kv.Value.(string)
+		if kv.Key == "leg" {
+			legs = append(legs, profileLeg{ID: v})
+			continue
+		}
+		if len(legs) == 0 {
+			return nil, malformed
+		}
+		leg := &legs[len(legs)-1]
+		field := map[string]*string{"from": &leg.From, "to": &leg.To, "dep": &leg.Dep}[kv.Key]
+		if *field != "" {
+			return nil, malformed
+		}
+		*field = v
+	}
+	if len(legs) == 0 || slices.ContainsFunc(legs, func(l profileLeg) bool { return l.From == "" || l.To == "" || l.Dep == "" }) {
+		return nil, malformed
+	}
+	return legs, nil
 }

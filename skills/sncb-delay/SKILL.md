@@ -17,8 +17,10 @@ ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
 ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
      [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR] [--min-transfer MIN] [--store DIR]
-profile add --name NAME [--ticket T] [--price EUR] [--weekdays mon,...] --leg ID --from STATION --to STATION --dep HH:MM [--leg ...]... [--store DIR]
-profile list | show [--name NAME] | remove --name NAME [--store DIR]
+profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...] --leg ID --from STATION --to STATION --dep HH:MM [--leg ...]... [--store DIR]
+profile list [--store DIR]
+profile show [--name NAME] [--store DIR]
+profile remove --name NAME [--store DIR]
 check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
 scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--min-transfer MIN] [--store DIR]
 ```

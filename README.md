@@ -266,14 +266,16 @@ sncb-delay profile add --name work --ticket season --weekdays mon,tue,wed,thu,fr
   --leg home --from STATION_B --to STATION_A --dep 17:30
 sncb-delay check --profile work --date today
 sncb-delay scan  --profile work --since 2026-10-01 --until 2026-10-31
-sncb-delay profile list | show [--name NAME] | remove --name NAME
+sncb-delay profile list
+sncb-delay profile show --name work
+sncb-delay profile remove --name work
 ```
 
 - A profile is a local file, `profiles/NAME.json` in the [store](#store) (schema `sncb-delay/profile@1`): a name, `ticket`, optional `price` and `weekdays`, and one or more legs (`id`, `from`, `to`, `dep`). Names and leg ids are lowercase letters, digits, `-` and `_`. There is no built-in route: without a saved profile, `--profile` exits 1 with `profile_not_found` and a `nextStep` giving the `profile add` command.
-- `profile add` with an existing name replaces that profile (`replaced: true`). `profile show` without `--name` shows the only profile, and asks for `--name` when there are several.
+- `profile add` needs `--ticket`, and each `--leg ID` followed by exactly one `--from`, `--to` and `--dep`. With an existing name it replaces that profile (`replaced: true`). `profile show` without `--name` shows the only profile, and asks for `--name` when there are several.
 - `check --profile NAME` runs one `check` per leg, in profile order, on `--date` (default today in Europe/Brussels; `today` is accepted) and prints `sncb-delay/check-set@1`: `profile`, `date` and `legs[]`, each `{ "leg", "check" }` with the same `check@1` a direct `check` with that leg's flags prints, or `{ "leg", "error" }`. It takes `--min-transfer`, `--offline` and `--store`; route, ticket and price come from the profile, and per-trip observations (`--delay`, `--observed-arrival`, `--actuals`) need a direct `check`.
 - `scan --profile NAME` runs one `scan` per leg and prints `sncb-delay/scan-set@1` (`profile`, `since`, `until`, `legs[]` of `{ "leg", "scan" }` or `{ "leg", "error" }`). `--weekdays` overrides the profile's, which default to all seven days.
-- Exit code of a set: 1 if any leg failed with exit 1, else 2 if any leg has no matching or an ambiguous departure, else 0. The other legs are always in the document.
+- Exit code of a set: 2 if any leg has no matching or an ambiguous departure, else 1 if any leg failed with another error, else 0. The other legs are always in the document.
 
 ### Data sources
 

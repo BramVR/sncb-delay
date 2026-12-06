@@ -66,9 +66,11 @@ Usage:
   sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
                   [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
-  sncb-delay profile add --name NAME [--ticket T] [--price EUR] [--weekdays mon,...]
+  sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
                          --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
-  sncb-delay profile list | show [--name NAME] | remove --name NAME [--store DIR]
+  sncb-delay profile list [--store DIR]
+  sncb-delay profile show [--name NAME] [--store DIR]
+  sncb-delay profile remove --name NAME [--store DIR]
   sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
                   [--min-transfer MIN] [--store DIR]
@@ -88,6 +90,7 @@ type flags struct {
 	values map[string]*string
 	lists  map[string][]string
 	bools  map[string]bool
+	seq    []KV // multiple options in command-line order
 }
 
 func (f flags) str(name string) *string { return f.values[name] }
@@ -142,6 +145,7 @@ func parseFlags(args []string, options []option) (flags, error) {
 				f.bools[name] = true
 			case opt.multiple:
 				f.lists[name] = append(f.lists[name], *v)
+				f.seq = append(f.seq, KV{name, *v})
 			default:
 				f.values[name] = v
 			}
