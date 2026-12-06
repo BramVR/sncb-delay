@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { runCheck, runClaim } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
-import { connectionsUrl } from "../src/irail.ts";
-import { ACCEPTANCE, deps, fixtureFetch } from "./helpers.ts";
+import { ACCEPTANCE, AUTUMN_NIGHT, autumnNightDeps, deps } from "./helpers.ts";
 
 async function checkJson(extra: string[]): Promise<string> {
   return JSON.stringify((await runCheck([...ACCEPTANCE, "--ticket", "flex", ...extra], deps())).output);
@@ -129,31 +128,9 @@ describe("claim", () => {
   });
 
   // iRail times are epochs: arrival 02:02+01:00 on the autumn change is one instant, and check@1 at
-  // rulesVersion 2 needs no rerun. Synthetic Puurs -> Antwerpen-Berchem 01:40, 72 min late.
+  // rulesVersion 2 needs no rerun. 72 min late.
   it("claims a current check with iRail realtime in the repeated hour, and asks a legacy copy to rerun check", async () => {
-    const depMs = Date.parse("2026-10-25T01:40:00+02:00");
-    const end = (station: string, id: string, iso: string, delay: number) => ({
-      station,
-      stationinfo: { id, name: station },
-      time: String(Date.parse(iso) / 1000),
-      delay: String(delay),
-      canceled: "0",
-      vehicle: "BE.NMBS.S322599",
-      vehicleinfo: { shortname: "S32 2599" },
-    });
-    const connection = {
-      departure: end("Puurs", "BE.NMBS.008822715", "2026-10-25T01:40:00+02:00", 4320),
-      arrival: end("Antwerpen-Berchem", "BE.NMBS.008821121", "2026-10-25T01:50:00+02:00", 4320),
-    };
-    // The faster-route search asks by station id, at --dep and 30 min before: the same one train.
-    const body = { status: 200, body: JSON.stringify({ connection: [connection] }) };
-    const served = {
-      [connectionsUrl("Puurs", "Antwerpen-Berchem", depMs)]: body,
-      [connectionsUrl("BE.NMBS.008822715", "BE.NMBS.008821121", depMs)]: body,
-      [connectionsUrl("BE.NMBS.008822715", "BE.NMBS.008821121", depMs - 30 * 60_000)]: body,
-    };
-    const args = ["--date", "2026-10-25", "--from", "Puurs", "--to", "Antwerpen-Berchem", "--dep", "01:40", "--ticket", "flex"];
-    const result = await runCheck(args, { ...deps(), fetch: fixtureFetch(served, { irail: false }), now: () => Date.parse("2026-12-06T09:00:00+01:00") });
+    const result = await runCheck([...AUTUMN_NIGHT, "--ticket", "flex"], autumnNightDeps(4320));
     const check = result.output as any;
     assert.deepEqual([check.rulesVersion, check.planned.basis, check.actualArrival, check.delayMinutes, check.certainty.definite], [2, "irail", "2026-10-25T02:02:00+01:00", 72, true]);
 
