@@ -1,0 +1,113 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-10-25",
+    "from": "Puurs",
+    "to": "Antwerpen-Berchem",
+    "dep": "01:40",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": true
+  },
+  "planned": {
+    "basis": "irail",
+    "departure": "2026-10-25T01:40:00+02:00",
+    "arrival": "2026-10-25T01:50:00+02:00",
+    "legs": [
+      {
+        "train": "S32 2599",
+        "vehicleId": "BE.NMBS.S322599",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008822715",
+            "name": "Puurs"
+          },
+          "planned": "2026-10-25T01:40:00+02:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-10-25T01:50:00+02:00",
+          "delay": null,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "manual",
+        "label": "--delay/--observed-arrival flags"
+      }
+    ],
+    "tried": [
+      {
+        "source": "irail",
+        "result": "skipped realtime (--offline); timetable only"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008822715 at 01:10",
+        "result": "skipped realtime (--offline); timetable only"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008822715 at 01:40",
+        "result": "skipped realtime (--offline); timetable only"
+      },
+      {
+        "source": "manual",
+        "result": "matched no train"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": "2026-10-25T03:30:00+01:00",
+  "arrivalBasis": "observed",
+  "delayMinutes": 160,
+  "delaySeconds": 9600,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": null,
+  "trainsTaken": [],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-01-25",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    }
+  ],
+  "notes": [
+    "Actual arrival delay unknown for: S32 2599."
+  ]
+}

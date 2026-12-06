@@ -1,0 +1,25 @@
+exit 0
+{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "form": {
+    "travelDate": "2026-09-04",
+    "from": "Antoing",
+    "to": "Blaton",
+    "plannedDeparture": "09:33",
+    "plannedArrival": "09:46",
+    "trains": [
+      "L 4881"
+    ],
+    "trainsTaken": [
+      "L 4882"
+    ],
+    "actualArrival": "10:46",
+    "delayMinutes": 60,
+    "ticketType": "flex",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2026-12-04",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}

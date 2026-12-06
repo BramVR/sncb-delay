@@ -1,27 +1,15 @@
-exit 0
+exit 3
 {
-  "schema": "sncb-delay/claim@1",
-  "submit": "manual: log in to My NMBS and paste these values",
-  "form": {
-    "travelDate": "2026-12-04",
-    "from": "Puurs",
-    "to": "Turnhout",
-    "plannedDeparture": "17:06",
-    "plannedArrival": "18:38",
-    "trains": [
-      "S32 2567",
-      "IC 4238"
-    ],
-    "trainsTaken": [
-      "S32 2567",
-      "IC 4239"
-    ],
-    "actualArrival": "",
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: the result is not definite: observed arrival more than 12 h from the plan; rerun check; pass --force to print the values anyway",
+    "actualArrival": "2026-12",
     "delayMinutes": 60,
-    "ticketType": "flex",
-    "track": "occasional-long-delay",
-    "claimDeadline": "2027-03-04",
-    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
-    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+    "certainty": {
+      "definite": false,
+      "reasons": [
+        "observed arrival more than 12 h from the plan; rerun check"
+      ]
+    }
   }
 }

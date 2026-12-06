@@ -11,6 +11,12 @@ exit 0
   },
   "days": [
     {
+      "date": "2026-09-04",
+      "trains": 2,
+      "stops": 32,
+      "written": true
+    },
+    {
       "date": "2026-09-09",
       "trains": 2,
       "stops": 31,

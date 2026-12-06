@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_actuals",
+    "message": "observed arrival 02:30 does not exist in Belgium on that date (DST change)"
+  }
+}

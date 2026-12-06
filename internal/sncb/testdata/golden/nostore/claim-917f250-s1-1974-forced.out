@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
-  "warning": "forced: the result is not definite: official times in the repeated autumn hour cannot be placed (02:55:43+02:00, 02:09:26+01:00); rerun check",
+  "warning": "forced: the result is not definite: the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check",
   "form": {
     "travelDate": "2026-10-25",
     "from": "Hove",

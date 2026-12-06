@@ -11,7 +11,7 @@ import { main } from "../src/cli.ts";
 import { D1_URL, monthlyUrl, POINTS_URL } from "../src/infrabel.ts";
 import { connectionsUrl } from "../src/irail.ts";
 import { readDay, writeDay } from "../src/store.ts";
-import { brusselsToEpochSeconds, repeatedHour } from "../src/time.ts";
+import { brusselsToEpoch, brusselsToEpochSeconds, repeatedHour, toIso } from "../src/time.ts";
 import { chunked, monthlyRows, type SynthStop } from "../test/helpers.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -31,6 +31,8 @@ type Step = {
   served?: Served;
   stdin?: string;
   stdinFrom?: string;
+  // Edits the stdinFrom output (TS only); the edited text is stored as stdin.
+  stdinEdit?: (doc: any) => unknown;
   files?: Record<string, string>;
 };
 type Group = { name: string; steps: Step[] };
@@ -297,6 +299,108 @@ const oldNightStore = await (async () => {
   return files;
 })();
 
+// One synthetic S32 2599 Puurs -> Antwerpen-Berchem, nothing cached, iRail answering with the given delay in
+// seconds (0: no realtime), at --dep's instant and at the train's own departure and 30 min before.
+const oneTrainArgs = (departure: string) => check("--date", departure.slice(0, 10), "--from", "Puurs", "--to", "Antwerpen-Berchem", "--dep", departure.slice(11, 16));
+const oneTrainServed = (departure: string, arrival: string, delaySeconds: number): Served => {
+  const depMs = Date.parse(departure);
+  const end = (station: string, id: string, iso: string) => ({ ...ttEnd(station, id, iso, "S32 2599"), delay: String(delaySeconds) });
+  const body = { status: 200, body: JSON.stringify({ connection: [{ departure: end("Puurs", "BE.NMBS.008822715", departure), arrival: end("Antwerpen-Berchem", BERCHEM_ID, arrival) }] }) };
+  return {
+    [connectionsUrl("Puurs", "Antwerpen-Berchem", brusselsToEpoch(departure.slice(0, 10), departure.slice(11, 16)))]: body,
+    [connectionsUrl("BE.NMBS.008822715", BERCHEM_ID, depMs)]: body,
+    [connectionsUrl("BE.NMBS.008822715", BERCHEM_ID, depMs - 30 * 60_000)]: body,
+  };
+};
+const oneTrain = (name: string, departure: string, arrival: string, delaySeconds: number, ...extra: string[]): Step => ({
+  name,
+  irail: false,
+  served: oneTrainServed(departure, arrival, delaySeconds),
+  args: [...oneTrainArgs(departure), ...extra],
+});
+const AUTUMN_DEP = "2026-10-25T01:40:00+02:00";
+const AUTUMN_ARR = "2026-10-25T01:50:00+02:00";
+
+// Legacy documents edited from main's saved fixtures (claim.test.ts).
+const mainDoc = () => JSON.parse(savedMain);
+const directTrip = (date: string, departure: string, arrival: string, actualArrival: string) => {
+  const doc = mainDoc();
+  const [leg] = doc.planned.legs;
+  const legs = [{ ...leg, from: { ...leg.from, planned: departure }, to: { ...leg.to, planned: arrival } }];
+  return { ...doc, query: { ...doc.query, date }, planned: { ...doc.planned, departure, arrival, legs }, actualArrival, delayMinutes: 75, missedConnections: [], fastestAlternative: null };
+};
+const rolled = (() => {
+  const doc = mainDoc();
+  const [leg] = doc.planned.legs;
+  const legs = [{ ...leg, from: { ...leg.from, planned: "2026-12-04T17:10:00+01:00" }, to: { ...leg.to, planned: "2026-12-04T17:30:00+01:00" } }];
+  return {
+    ...doc,
+    planned: { ...doc.planned, departure: "2026-12-04T17:10:00+01:00", arrival: "2026-12-04T17:30:00+01:00", legs },
+    actualArrival: "2026-12-05T17:00:00+01:00",
+    arrivalBasis: "observed",
+    delayMinutes: 1410,
+    missedConnections: [],
+    fastestAlternative: null,
+    fasterIfOnTime: null,
+  };
+})();
+const moved = (() => {
+  const doc = JSON.parse(fixture("@check-917f250-puurs-2026-10-07.json"));
+  const shift = Date.parse("2026-10-25T03:00:00+01:00") - Date.parse(doc.planned.departure);
+  const out = JSON.parse(JSON.stringify(doc), (_, v) => (typeof v === "string" && /^2026-10-07T/.test(v) ? toIso(Date.parse(v) + shift) : v));
+  out.query.date = "2026-10-25";
+  return out;
+})();
+const movedInHour = (() => {
+  const out = JSON.parse(JSON.stringify(moved));
+  out.actuals.evidence[0].boarding.actual = "2026-10-25T02:55:00+02:00";
+  return out;
+})();
+const provenanceIso = (() => {
+  const doc = JSON.parse(fixture("@check-917f250-puurs-2026-10-07.json"));
+  doc.actuals.source = "2026-10-25T03:15:00+01:00";
+  return doc;
+})();
+
+// Real 2026-09-04: L 4881 due to leave Antoing 09:33 left 11:17:03; L 4882 reached Blaton 10:46:14.
+const antoing = ["--date", "2026-09-04", "--from", "Antoing", "--to", "Blaton", "--dep", "09:33", "--ticket", "flex"];
+const antoingServed = servedConns(
+  connectionsUrl("Antoing", "Blaton", Date.parse("2026-09-04T09:33:00+02:00")),
+  ttConn("L 4881", ["Antoing", "BE.NMBS.008885704", "2026-09-04T09:33:00+02:00"], ["Blaton", "BE.NMBS.008885001", "2026-09-04T09:46:00+02:00"]),
+);
+
+// Synthetic 2026-10-25 Antwerpen-Berchem -> Lier: S1 9501 leaves Berchem seconds early in the second
+// instance (02:59:50+01:00), 90 min late at Lier; 917f250's store put the traveller onto S 9503.
+type Times = [string | null, string | null];
+const autumnStop = (ptcar: number, name: string, planned: Times, real: Times): SynthStop => ({ ptcar, name, planned, real });
+const autumnSaved = (dep: string, arr: string, real: string, s9503: [string, string, string]): Group[] => {
+  const rows = [
+    ...monthlyRows("25OCT2026", "9501", "S 1", "SNCB/NMBS", [
+      autumnStop(977, "PUURS", [null, "01:50:00"], [null, "01:52:00"]),
+      autumnStop(139, "ANTWERPEN-BERCHEM", [`${dep}:00`, `${dep}:00`], ["02:59:50", "02:59:50"]),
+      autumnStop(732, "LIER", [`${arr}:00`, null], [`${real}:00`, null]),
+    ]),
+    ...monthlyRows("25OCT2026", "9503", "S 1", "SNCB/NMBS", [
+      autumnStop(139, "ANTWERPEN-BERCHEM", [null, s9503[0]], [null, s9503[1]]),
+      autumnStop(732, "LIER", ["03:40:00", null], [s9503[2], null]),
+    ]),
+  ];
+  const timetable = servedConns(
+    connectionsUrl("Antwerpen-Berchem", "Lier", Date.parse(`2026-10-25T${dep}:00+01:00`)),
+    ttConn("S1 9501", ["Antwerpen-Berchem", "test:Antwerpen-Berchem", `2026-10-25T${dep}:00+01:00`], ["Lier", "test:Lier", `2026-10-25T${arr}:00+01:00`]),
+  );
+  return [
+    {
+      name: `autumn-saved-${dep.replace(":", "")}`,
+      steps: [
+        ingestMonth("ingest", "2026-10", "$TMP/oct.csv", { files: { "oct.csv": csv(rows) } }),
+        { name: "check-fresh", irail: false, served: timetable, args: check("--date", "2026-10-25", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", dep, "--ticket", "flex") },
+        { name: "claim-fresh", args: ["claim", "--force"], stdinFrom: "check-fresh" },
+      ],
+    },
+  ];
+};
+
 const groups: Group[] = [
   {
     name: "nostore",
@@ -369,6 +473,33 @@ const groups: Group[] = [
       { name: "claim-iso-beyond-time-range", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), actualArrival: "+275760-09-13T00:00:00.001Z" }) },
       { name: "claim-iso-bad-month", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), actualArrival: "2026-13-04T19:38Z" }) },
       { name: "claim-iso-evidence-repeated-hour", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), actuals: { evidence: [{ boarding: { actual: "2026-10-25T00:30Z" }, alighting: null }] } }) },
+      oneTrain("observed-repeated-hour", AUTUMN_DEP, AUTUMN_ARR, 0, "--offline", "--observed-arrival", "02:30"),
+      oneTrain("observed-after-repeated-hour", AUTUMN_DEP, AUTUMN_ARR, 0, "--offline", "--observed-arrival", "03:30"),
+      oneTrain("observed-later-than-computed", "2026-10-25T00:10:00+02:00", "2026-10-25T00:20:00+02:00", 4200, "--ticket", "flex", "--observed-arrival", "02:10"),
+      { name: "claim-observed-later-than-computed", args: ["claim"], stdinFrom: "observed-later-than-computed" },
+      oneTrain("observed-nearest-plan", "2026-10-25T02:50:00+02:00", "2026-10-25T02:00:00+01:00", 0, "--offline", "--ticket", "flex", "--observed-arrival", "02:10"),
+      { name: "claim-observed-nearest-plan", args: ["claim"], stdinFrom: "observed-nearest-plan" },
+      oneTrain("observed-past-midnight", "2026-12-04T23:30:00+01:00", "2026-12-04T23:55:00+01:00", 0, "--offline", "--observed-arrival", "00:20"),
+      oneTrain("observed-departure-minute", "2026-12-04T17:10:20+01:00", "2026-12-04T17:30:00+01:00", 0, "--offline", "--ticket", "flex", "--observed-arrival", "17:10"),
+      { name: "claim-observed-departure-minute", args: ["claim"], stdinFrom: "observed-departure-minute" },
+      oneTrain("observed-before-due", "2026-12-04T17:10:20+01:00", "2026-12-04T17:30:00+01:00", 0, "--offline", "--observed-arrival", "17:00"),
+      oneTrain("observed-before-actual-departure", "2026-12-04T17:10:00+01:00", "2026-12-04T17:30:00+01:00", 1800, "--observed-arrival", "17:35"),
+      oneTrain("observed-over-12h", "2026-12-04T01:40:00+01:00", "2026-12-04T01:50:00+01:00", 0, "--offline", "--observed-arrival", "14:00"),
+      oneTrain("observed-spring-gap-next-day", "2026-03-28T23:40:00+01:00", "2026-03-28T23:55:00+01:00", 0, "--offline", "--observed-arrival", "02:30"),
+      oneTrain("autumn-realtime", AUTUMN_DEP, AUTUMN_ARR, 4320, "--ticket", "flex"),
+      { name: "claim-autumn-realtime", args: ["claim"], stdinFrom: "autumn-realtime" },
+      { name: "claim-autumn-realtime-legacy-copy", args: ["claim"], stdinFrom: "autumn-realtime", stdinEdit: ({ rulesVersion: _, ...doc }) => doc },
+      { name: "claim-legacy-over-12h", args: ["claim"], stdin: JSON.stringify(rolled) },
+      { name: "claim-legacy-12h-bound", args: ["claim"], stdin: JSON.stringify({ ...rolled, actualArrival: "2026-12-05T05:30:00+01:00", delayMinutes: 720 }) },
+      { name: "claim-v2-over-12h", args: ["claim"], stdin: JSON.stringify({ ...rolled, rulesVersion: 2, certainty: { definite: true, reasons: [], nextSteps: [] } }) },
+      { name: "claim-v1-over-12h", args: ["claim"], stdin: JSON.stringify({ ...rolled, rulesVersion: 1, certainty: { definite: true, reasons: ["kept"] } }) },
+      { name: "claim-legacy-window", args: ["claim"], stdin: JSON.stringify(directTrip("2026-10-25", "2026-10-25T01:40:00+02:00", "2026-10-25T01:50:00+02:00", "2026-10-25T03:05:00+01:00")) },
+      { name: "claim-legacy-day-before", args: ["claim"], stdin: JSON.stringify(directTrip("2026-10-24", "2026-10-24T01:40:00+02:00", "2026-10-24T01:50:00+02:00", "2026-10-24T03:05:00+02:00")) },
+      { name: "claim-legacy-moved", args: ["claim"], stdin: JSON.stringify(moved) },
+      { name: "claim-legacy-moved-boarding-in-hour", args: ["claim", "--force"], stdin: JSON.stringify(movedInHour) },
+      { name: "claim-provenance-iso", args: ["claim"], stdin: JSON.stringify(provenanceIso) },
+      { name: "claim-917f250-autumn-boarded-early", args: ["claim", "--check", "$FIX/check-917f250-autumn-boarded-early.json"] },
+      { name: "claim-917f250-autumn-left-early", args: ["claim", "--force", "--check", "$FIX/check-917f250-autumn-left-early.json"] },
       { name: "claim-negative-zero", args: ["claim", "--force"], stdin: savedMain.replace('"delayMinutes": 60', '"delayMinutes": -0') },
       { name: "check-canceled-manual", args: check(...ACCEPTANCE, "--actuals", "-", "--delay", "XYZ 1=5"), stdin: JSON.stringify({ canceled: ["IC 4238", "Q 9"] }) },
       { name: "check-no-match", args: check("--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:10") },
@@ -377,6 +508,10 @@ const groups: Group[] = [
       { name: "check-late-25-definite", args: check(...ACCEPTANCE, "--ticket", "flex", ...LATE_25) },
       { name: "claim-eligible", args: ["claim"], stdinFrom: "check-late-25-definite" },
       { name: "claim-text", args: ["claim", "--format", "text"], stdinFrom: "check-late-25-definite" },
+      { name: "claim-departure-not-instant", args: ["claim"], stdinFrom: "check-late-25-definite", stdinEdit: (d) => ({ ...d, planned: { ...d.planned, departure: "17:06" } }) },
+      { name: "claim-rules-version-string", args: ["claim"], stdinFrom: "check-late-25-definite", stdinEdit: (d) => ({ ...d, rulesVersion: "2" }) },
+      { name: "claim-rules-version-without-certainty", args: ["claim"], stdinFrom: "check-late-25-definite", stdinEdit: ({ certainty: _, ...d }) => d },
+      { name: "claim-rules-version-fraction", args: ["claim"], stdinFrom: "check-late-25-definite", stdinEdit: (d) => ({ ...d, rulesVersion: 2.5 }) },
       { name: "claim-not-definite", args: ["claim"], stdinFrom: "check-missed-transfer-25" },
       { name: "claim-not-definite-forced", args: ["claim", "--force"], stdinFrom: "check-missed-transfer-25" },
       { name: "claim-not-definite-forced-text", args: ["claim", "--force", "--format", "text"], stdinFrom: "check-missed-transfer-25" },
@@ -427,6 +562,11 @@ const groups: Group[] = [
       { name: "check-cached-no-departure", args: check(...trip("2026-10-10")) },
       { name: "check-station-exact", irail: false, args: check("--date", "2026-10-15", "--from", "antwerpen-berchem", "--to", "LIER", "--dep", "18:04") },
       { name: "check-station-french", irail: false, args: check("--date", "2026-10-15", "--from", "Anvers-Berchem", "--to", "Turnhout", "--dep", "17:52") },
+      { name: "check-antoing", irail: false, served: antoingServed, args: check(...antoing) },
+      { name: "claim-antoing", args: ["claim"], stdinFrom: "check-antoing" },
+      { name: "check-antoing-observed-1046", irail: false, served: antoingServed, args: check(...antoing, "--observed-arrival", "10:46") },
+      { name: "claim-antoing-observed-1046", args: ["claim"], stdinFrom: "check-antoing-observed-1046" },
+      { name: "check-antoing-observed-1045", irail: false, served: antoingServed, args: check(...antoing, "--observed-arrival", "10:45") },
       { name: "check-gent-infrabel-plan", irail: false, args: gent },
       { name: "check-gent-irail-ic2810-first", irail: false, served: servedConns(gentUrl, ic2810, ic2309), args: gent },
       { name: "check-gent-irail-ic2309-first", irail: false, served: servedConns(gentUrl, ic2309, ic2810), args: gent },
@@ -569,6 +709,8 @@ const groups: Group[] = [
       { name: "store-monthly", dump: true },
     ],
   },
+  ...autumnSaved("03:00", "03:30", "05:00", ["02:25:00", "02:30:00", "04:30:00"]),
+  ...autumnSaved("03:02", "03:32", "05:02", ["03:01:00", "03:01:00", "04:32:00"]),
   {
     name: "repeated-hour-old-file",
     steps: [
@@ -690,7 +832,10 @@ for (const group of groups) {
       mkdirSync(join(path, ".."), { recursive: true });
       writeFileSync(path, content.startsWith("@gzip:") ? gzipSync(content.slice(6)) : fixture(content));
     }
-    if (step.stdinFrom) step.stdin = unexpand(outputs.get(step.stdinFrom)!, tmp, store);
+    if (step.stdinFrom) {
+      const text = unexpand(outputs.get(step.stdinFrom)!, tmp, store);
+      step.stdin = step.stdinEdit ? JSON.stringify(step.stdinEdit(JSON.parse(text))) : text;
+    }
     let text: string;
     if (step.dump) text = unexpand(dumpStore(store), tmp, store);
     else {
@@ -700,7 +845,7 @@ for (const group of groups) {
       text = `exit ${code}\n${text}`;
     }
     writeFileSync(join(OUT, group.name, `${step.name}.out`), text);
-    const { stdinFrom: _, ...resolved } = step;
+    const { stdinFrom: _, stdinEdit: __, ...resolved } = step;
     steps.push(resolved);
   }
   spec.push({ name: group.name, steps });

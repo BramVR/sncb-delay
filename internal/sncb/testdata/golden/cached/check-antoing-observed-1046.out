@@ -1,0 +1,171 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
+  "query": {
+    "date": "2026-09-04",
+    "from": "Antoing",
+    "to": "Blaton",
+    "dep": "09:33",
+    "ticket": "flex",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-09-04T09:33:00+02:00",
+    "arrival": "2026-09-04T09:46:00+02:00",
+    "legs": [
+      {
+        "train": "L 4881",
+        "vehicleId": "BE.NMBS.L4881",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008885704",
+            "name": "Antoing"
+          },
+          "planned": "2026-09-04T09:33:00+02:00",
+          "delay": 104.05,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008885001",
+            "name": "Blaton"
+          },
+          "planned": "2026-09-04T09:46:00+02:00",
+          "delay": 102.61666666666666,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202609.csv",
+        "date": "2026-09-04",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202609.csv",
+        "license": "CC0 1.0"
+      },
+      {
+        "kind": "manual",
+        "label": "--delay/--observed-arrival flags"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202609.csv: 2 trains on 2026-09-04"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      },
+      {
+        "source": "manual",
+        "result": "matched no train"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "L 4882",
+        "boarding": {
+          "station": "Antoing",
+          "ptcar": 35,
+          "planned": "2026-09-04T10:33:00+02:00",
+          "actual": "2026-09-04T10:33:24+02:00",
+          "delaySeconds": 24
+        },
+        "alighting": {
+          "station": "Blaton",
+          "ptcar": 169,
+          "planned": "2026-09-04T10:46:00+02:00",
+          "actual": "2026-09-04T10:46:14+02:00",
+          "delaySeconds": 14,
+          "overriddenBy": "manual"
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-09-04T10:46:00+02:00",
+  "arrivalBasis": "min(observed, computed)",
+  "delayMinutes": 60,
+  "delaySeconds": 3600,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
+  "missedConnections": [],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "L 4882",
+        "vehicleId": "infrabel:4882",
+        "from": {
+          "station": {
+            "id": "ptcar:35",
+            "name": "Antoing"
+          },
+          "planned": "2026-09-04T10:33:00+02:00",
+          "delay": 0.4,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:169",
+            "name": "Blaton"
+          },
+          "planned": "2026-09-04T10:46:00+02:00",
+          "delay": 0.23333333333333334,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-09-04T10:46:14+02:00",
+    "assumedOnTime": []
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "L 4882"
+  ],
+  "compensation": {
+    "ticket": "flex",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2026-12-04",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv).",
+    "Manual actuals on a cached date only adjust trains the alternative search already found on official times; a train the official times rule out is never added back.",
+    "Observed arrival 10:46:00 (--delay/--observed-arrival flags) replaces the official 10:46:14 of L 4882 at Blaton.",
+    "Official arrival 10:46:00 against planned 09:46:00: 60 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+  ]
+}

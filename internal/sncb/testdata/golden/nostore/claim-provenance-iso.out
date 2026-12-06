@@ -1,0 +1,27 @@
+exit 0
+{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "form": {
+    "travelDate": "2026-10-07",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "plannedDeparture": "17:06",
+    "plannedArrival": "18:38",
+    "trains": [
+      "S32 2567",
+      "IC 4238"
+    ],
+    "trainsTaken": [
+      "S32 2367",
+      "IC 4239"
+    ],
+    "actualArrival": "19:38",
+    "delayMinutes": 60,
+    "ticketType": "season",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2027-01-07",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}
