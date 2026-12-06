@@ -13,8 +13,6 @@ import (
 	"strings"
 )
 
-// A profile is a saved commute: one or more legs checked together. It lives only in the local store,
-// one file per profile, so there is never a built-in route.
 const profileSchema = "sncb-delay/profile@1"
 
 type profileLeg struct {
@@ -29,45 +27,44 @@ type profile struct {
 	Name     string       `json:"name"`
 	Ticket   string       `json:"ticket"`
 	Price    *float64     `json:"price,omitempty"`
-	Weekdays []string     `json:"weekdays,omitempty"` // absent: scan's own default (every day)
+	Weekdays []string     `json:"weekdays,omitempty"`
 	Legs     []profileLeg `json:"legs"`
 }
 
 // Lowercase only, so names cannot collide on a case-insensitive file system; also safe as a file name.
 var profileNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
-// validate checks what a profile file holds; it returns "" when the profile is valid.
-func (p profile) validate() string {
+func (p profile) validate() error {
 	switch {
 	case p.Schema != profileSchema:
-		return fmt.Sprintf("schema must be %s", stringify(profileSchema))
+		return fmt.Errorf("schema must be %s", stringify(profileSchema))
 	case !profileNamePattern.MatchString(p.Name):
-		return fmt.Sprintf("name %s must match %s", stringify(p.Name), profileNamePattern)
+		return fmt.Errorf("name %s must match %s", stringify(p.Name), profileNamePattern)
 	case !slices.Contains(ticketTypes, p.Ticket):
-		return fmt.Sprintf("ticket must be one of %s", strings.Join(ticketTypes, ", "))
+		return fmt.Errorf("ticket must be one of %s", strings.Join(ticketTypes, ", "))
 	case p.Price != nil && !validPrice(*p.Price):
-		return "price must be a number of at least 0"
+		return errors.New("price must be a number of at least 0")
 	case len(p.Legs) == 0:
-		return "a profile needs at least one leg"
+		return errors.New("a profile needs at least one leg")
 	}
 	for _, day := range p.Weekdays {
 		if !slices.Contains(weekdays, day) {
-			return fmt.Sprintf("weekdays must be a list of %s", strings.Join(weekdays, ","))
+			return fmt.Errorf("weekdays must be a list of %s", strings.Join(weekdays, ","))
 		}
 	}
 	for i, leg := range p.Legs {
 		switch {
 		case !profileNamePattern.MatchString(leg.ID):
-			return fmt.Sprintf("leg id %s must match %s", stringify(leg.ID), profileNamePattern)
+			return fmt.Errorf("leg id %s must match %s", stringify(leg.ID), profileNamePattern)
 		case slices.ContainsFunc(p.Legs[:i], func(l profileLeg) bool { return l.ID == leg.ID }):
-			return fmt.Sprintf("leg id %s is used twice", stringify(leg.ID))
+			return fmt.Errorf("leg id %s is used twice", stringify(leg.ID))
 		case jsTrim(leg.From) == "" || jsTrim(leg.To) == "":
-			return fmt.Sprintf("leg %s needs a from and a to station", stringify(leg.ID))
+			return fmt.Errorf("leg %s needs a from and a to station", stringify(leg.ID))
 		case !hhmmPattern.MatchString(leg.Dep):
-			return fmt.Sprintf("leg %s: dep %s must be HH:MM", stringify(leg.ID), stringify(leg.Dep))
+			return fmt.Errorf("leg %s: dep %s must be HH:MM", stringify(leg.ID), stringify(leg.Dep))
 		}
 	}
-	return ""
+	return nil
 }
 
 func profilePath(store, name string) string { return filepath.Join(store, "profiles", name+".json") }
@@ -89,14 +86,14 @@ func loadProfile(store, name string) (profile, error) {
 	var p profile
 	dec := json.NewDecoder(bytes.NewReader(text))
 	dec.DisallowUnknownFields()
-	problem := ""
-	if err := dec.Decode(&p); err != nil {
-		problem = "not a profile@1 JSON document (" + err.Error() + ")"
-	} else if problem = p.validate(); problem == "" && p.Name != name {
-		problem = fmt.Sprintf("name %s does not match the file name", stringify(p.Name))
+	err = dec.Decode(&p)
+	if err != nil {
+		err = fmt.Errorf("not a profile@1 JSON document (%w)", err)
+	} else if err = p.validate(); err == nil && p.Name != name {
+		err = fmt.Errorf("name %s does not match the file name", stringify(p.Name))
 	}
-	if problem != "" {
-		return profile{}, cliError("invalid_profile", fmt.Sprintf("%s: %s; fix or re-add it with sncb-delay profile add", path, problem))
+	if err != nil {
+		return profile{}, cliError("invalid_profile", fmt.Sprintf("%s: %s; fix or re-add it with sncb-delay profile add", path, err))
 	}
 	return p, nil
 }
@@ -168,7 +165,6 @@ func runProfile(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Remove without reading, so a profile file that no longer validates can still be removed.
 	path := profilePath(store, name)
 	if err := os.Remove(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, profileNotFound(store, name)
@@ -178,7 +174,6 @@ func runProfile(args []string, d Deps) (any, error) {
 	return Obj{{"removed", name}}, nil
 }
 
-// onlyProfile is show without --name: unambiguous only when the store holds exactly one profile.
 func onlyProfile(store string) (any, error) {
 	profiles, err := listProfiles(store)
 	if err != nil {
@@ -213,8 +208,7 @@ func addProfile(f flags, store string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Stored once each, in week order, so re-adding the same days writes the same file.
-		days = slices.DeleteFunc(slices.Clone(weekdays), func(day string) bool { return !slices.Contains(given, day) })
+		days = inWeekOrder(given)
 	}
 	ids, from, to, dep := f.lists["leg"], f.lists["from"], f.lists["to"], f.lists["dep"]
 	if len(ids) == 0 || len(from) != len(ids) || len(to) != len(ids) || len(dep) != len(ids) {
@@ -224,8 +218,8 @@ func addProfile(f flags, store string) (any, error) {
 	for i, id := range ids {
 		p.Legs = append(p.Legs, profileLeg{id, from[i], to[i], dep[i]})
 	}
-	if problem := p.validate(); problem != "" {
-		return nil, usageError("profile add: %s", problem)
+	if err := p.validate(); err != nil {
+		return nil, usageError("profile add: %s", err)
 	}
 	path := profilePath(store, name)
 	_, statErr := os.Stat(path)
@@ -242,14 +236,11 @@ func addProfile(f flags, store string) (any, error) {
 	return Obj{{"saved", path}, {"replaced", statErr == nil}, {"profile", p}}, nil
 }
 
-// legSet is a check-set or scan-set document with its exit code: 1 if any leg failed with exit 1,
-// else 2 if any leg had no or an ambiguous departure, else 0.
 type legSet struct {
 	doc  Obj
 	exit int
 }
 
-// runLegs runs one leg at a time in profile order; a leg's CLI error goes into its entry.
 func runLegs(head Obj, key string, p profile, run func(profileLeg) (any, error)) (any, error) {
 	legs := []Obj{}
 	exit := 0
@@ -265,14 +256,11 @@ func runLegs(head Obj, key string, p profile, run func(profileLeg) (any, error))
 		}
 		inner, _ := ce.output().Get("error")
 		legs = append(legs, Obj{{"leg", leg.ID}, {"error", inner}})
-		if ce.Exit == 1 || exit == 0 {
-			exit = ce.Exit
-		}
+		exit = worseExit(exit, ce.Exit)
 	}
 	return legSet{append(head, KV{"legs", legs}), exit}, nil
 }
 
-// The profile owns route and ticket; per-trip observations belong to a single-leg check.
 func profileExclusive(f flags, command string, names ...string) error {
 	for _, name := range names {
 		if f.str(name) != nil || len(f.lists[name]) > 0 {
@@ -349,4 +337,16 @@ func scanProfile(f flags, d Deps) (any, error) {
 	return runLegs(head, "scan", p, func(leg profileLeg) (any, error) {
 		return scan(scanQuery{leg.From, leg.To, leg.Dep, since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
 	})
+}
+
+func inWeekOrder(days []string) []string {
+	return slices.DeleteFunc(slices.Clone(weekdays), func(day string) bool { return !slices.Contains(days, day) })
+}
+
+// worseExit ranks exit codes 1 (error) over 2 (no matching departure) over 0.
+func worseExit(a, b int) int {
+	if a == 1 || b == 0 {
+		return a
+	}
+	return b
 }

@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// The fixture route is only recorded data; profile and leg names stay generic.
 var twoLegs = []string{
 	"profile", "add", "--name", "p",
 	"--leg", "a", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06",
@@ -64,8 +63,11 @@ func TestCheckProfileMatchesDirectChecks(t *testing.T) {
 	if !reflect.DeepEqual(legs[1]["error"], noMatch["error"]) || errorCode(noMatch) != "no_matching_departure" {
 		t.Errorf("leg b differs from a direct check:\n%v\n%v", legs[1]["error"], noMatch)
 	}
+}
 
-	// Just after midnight on 4 December in Brussels, still the 3rd in UTC: no --date and --date today mean the 4th.
+func TestCheckProfileDefaultDateIsTodayInBrussels(t *testing.T) {
+	d := profileDeps(t, nil)
+	mustRun(t, twoLegs, d, 0)
 	d.Now = func() int64 { return epochMs(t, "2026-12-04T00:30:00+01:00") }
 	dated := mustRun(t, []string{"check", "--profile", "p", "--date", "2026-12-04"}, d, 2)
 	for _, args := range [][]string{{"check", "--profile", "p"}, {"check", "--profile", "p", "--date", "today"}} {
@@ -154,7 +156,6 @@ func TestScanProfileMatchesDirectScans(t *testing.T) {
 			t.Errorf("leg %v differs from a direct scan:\n%v\n%v", legs[i]["leg"], legs[i]["scan"], direct)
 		}
 	}
-	// --weekdays on the command line wins over the profile's.
 	fri := mustRun(t, []string{"scan", "--profile", "p", "--since", "2026-12-03", "--until", "2026-12-04", "--weekdays", "fri"}, d, 0)
 	if days := legEntries(t, fri)[0]["scan"].(map[string]any)["days"].([]any); len(days) != 1 {
 		t.Errorf("--weekdays fri: %v", days)
@@ -179,7 +180,6 @@ func TestProfileUsageErrors(t *testing.T) {
 			t.Errorf("%v: %v", args, doc)
 		}
 	}
-	// A rejected add leaves the saved profile as it was.
 	if show := mustRun(t, []string{"profile", "show", "--name", "p"}, d, 0); len(show["legs"].([]any)) != 2 {
 		t.Errorf("profile changed by a rejected add: %v", show)
 	}

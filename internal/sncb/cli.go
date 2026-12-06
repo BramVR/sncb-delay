@@ -202,7 +202,6 @@ func checkFlags(f flags) (commonFlags, error) {
 
 func validPrice(n float64) bool { return !math.IsInf(n, 0) && !math.IsNaN(n) && n >= 0 }
 
-// ticketFlags reads --ticket (single when absent) and --price.
 func ticketFlags(f flags) (string, *float64, error) {
 	ticket := "single"
 	if v := f.str("ticket"); v != nil {
@@ -387,7 +386,6 @@ func scanRange(f flags) (since, until string, err error) {
 	return since, until, nil
 }
 
-// parseWeekdays reads a --weekdays comma list as given: trimmed and lowercased, order and repeats kept.
 func parseWeekdays(list string) ([]string, error) {
 	days := strings.Split(list, ",")
 	for i, day := range days {
