@@ -38,8 +38,9 @@ var always = map[string]bool{"2567": true, "2568": true, "4238": true, "4239": t
 // Single real cases, kept whole: date -> trains. 2026-09-16: Veurne -> Antwerpen-Berchem 13:01 (IC 3035
 // leaves Veurne 5 s early; the reroute changes at Antwerpen-Zuid onto S32 2364). 2026-09-09: IC 2810
 // and IC 2309 both leave Gent-Sint-Pieters in the 11:41 minute (11:41:00, 11:41:24). 2026-10-25: S1 1974
-// runs through the hour repeated by the autumn clock change.
-var cases = map[string][]string{"16SEP2026": {"3035", "2364"}, "09SEP2026": {"2810", "2309"}, "25OCT2026": {"1974"}}
+// runs through the hour repeated by the autumn clock change. 2026-09-04: L 4881 (Antoing 09:33 -> Blaton
+// 09:46) left Antoing at 11:17; L 4882 behind it reached Blaton at 10:46:14.
+var cases = map[string][]string{"16SEP2026": {"3035", "2364"}, "09SEP2026": {"2810", "2309"}, "25OCT2026": {"1974"}, "04SEP2026": {"4881", "4882"}}
 
 func main() {
 	if len(os.Args) != 4 {
