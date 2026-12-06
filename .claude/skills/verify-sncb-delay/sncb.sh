@@ -22,7 +22,11 @@ grep -qs 'module github.com/BramVR/sncb-delay' go.mod || die "run from the sncb-
 # Commit plus a digest of uncommitted Go changes, untracked Go files included.
 stamp() {
   local digest
-  digest=$( { git diff HEAD -- '*.go' go.mod; git ls-files --others --exclude-standard -z -- '*.go' | xargs -0 cat; } | git hash-object --stdin)
+  digest=$( {
+    git diff HEAD -- '*.go' go.mod
+    git ls-files --others --exclude-standard -- '*.go'
+    git ls-files --others --exclude-standard -z -- '*.go' | xargs -0 cat
+  } | git hash-object --stdin)
   echo "$(git rev-parse HEAD) ${digest:0:12}"
 }
 
@@ -76,6 +80,7 @@ case ${1:-} in
     ;;
   replay)
     [ -x "$BIN" ] || die "no binary; run: $SKILL/sncb.sh build"
+    [ $# -eq 1 ] || { [ $# -eq 3 ] && [ "$2" = -group ]; } || die "usage: sncb.sh replay [-group REGEXP]"
     mkdir -p "$EVIDENCE"
     go run "./$SKILL/replay" -bin "$BIN" -out "$(mktemp -d "$EVIDENCE/replay-$(date +%Y%m%dT%H%M%S).XXXX")" "${@:2}"
     ;;

@@ -92,6 +92,9 @@ func main() {
 	fix, err := filepath.Abs("test/fixtures")
 	check(err)
 	points := seedPoints()
+	if entries, err := os.ReadDir(*out); err == nil && len(entries) > 0 {
+		fail(*out + " is not empty; give each replay a new evidence dir")
+	}
 	check(os.MkdirAll(*out, 0o755))
 
 	counts := map[string]int{}
@@ -117,7 +120,7 @@ func main() {
 				switch {
 				case wantN == gotN:
 					verdict, note = "PASS", ""
-				case hadHTTP(s) && triedNetwork(raw):
+				case hadHTTP(s) && triedNetwork(raw) && (firstLine(gotN) == firstLine(wantN) || firstLine(gotN) == "exit 1"):
 					verdict, note = "NEEDS-HTTP", "the golden run had a recorded HTTP response; go test covers it"
 				// Only `ingest --yesterday` takes its input date from the clock, so only there may a
 				// pinned clock change the exit code.
@@ -235,39 +238,49 @@ func firstLine(out string) string {
 	return line
 }
 
+const proxyRefused = "proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused"
+
 var (
-	ingestedAt  = regexp.MustCompile(`"ingestedAt":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"`)
+	ingestedAt  = regexp.MustCompile(`"ingestedAt":"([^"]*)"`)
 	goldenIrail = regexp.MustCompile(`unmapped iRail request in test: https://[^\s)"\\]+`)
 )
 
 // normalize masks what differs only because the golden run used a fixed clock and a fixture fetcher:
-// the ingest timestamp in day files, and the text of the iRail failure.
+// a valid ingest timestamp in day files, and the text of the iRail failure.
 func normalize(out string) string {
-	out = ingestedAt.ReplaceAllString(out, `"ingestedAt":"<now>"`)
+	out = ingestedAt.ReplaceAllStringFunc(out, func(m string) string {
+		if _, err := time.Parse("2006-01-02T15:04:05.000Z", ingestedAt.FindStringSubmatch(m)[1]); err != nil {
+			return m
+		}
+		return `"ingestedAt":"<now>"`
+	})
 	out = goldenIrail.ReplaceAllString(out, "<iRail unreachable>")
-	return strings.ReplaceAll(out, "proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused", "<iRail unreachable>")
+	return strings.ReplaceAll(out, proxyRefused, "<iRail unreachable>")
 }
 
 // The clock every golden step without "now" ran at (golden_test.go goldenNow).
 const goldenNow = "2026-12-06T09:00:00+01:00"
 
-// The values that read the wall clock: scan's deadlinePassed and the sentences of ingest advice in
-// notes and nextStep (check.go ingestAdvice).
+// What the wall clock decides (check.go ingestAdvice, scan.go deadlinePassed): whether a deadline
+// passed, whether to suggest --yesterday, and whether a month is published yet. The month itself
+// comes from the travel date, so it stays in the mask.
 var (
-	clockValue = regexp.MustCompile(`"deadlinePassed": (true|false)` +
-		"|Run `sncb-delay ingest --(yesterday|month \\d{4}-\\d{2})` to load official Infrabel actuals for (yesterday|this date), then rerun\\." +
-		"|Infrabel publishes \\d{4}-\\d{2} around \\d{4}-\\d{2}-\\d{2}; then `sncb-delay ingest --month \\d{4}-\\d{2}` covers this date\\.")
-	clockRun = regexp.MustCompile(`<clock>( <clock>)*`)
+	deadlinePassed  = regexp.MustCompile(`"deadlinePassed": (true|false)`)
+	adviceYesterday = regexp.MustCompile("Run `sncb-delay ingest --yesterday` to load official Infrabel actuals for yesterday, then rerun\\. ?")
+	adviceMonth     = regexp.MustCompile("Run `sncb-delay ingest --month (\\d{4}-\\d{2})` to load official Infrabel actuals for this date, then rerun\\." +
+		"|Infrabel publishes (\\d{4}-\\d{2}) around \\d{4}-\\d{2}-\\d{2}; then `sncb-delay ingest --month (\\d{4}-\\d{2})` covers this date\\.")
 )
 
-// clockDrift: the outputs are equal once every clock value is masked. Never on the golden date
+// clockDrift: the outputs are equal once every clock decision is masked. Never on the golden date
 // itself, where those values must match too.
 func clockDrift(want, got string) bool {
 	if time.Now().In(brussels()).Format("2006-01-02") == goldenNow[:10] {
 		return false
 	}
 	mask := func(s string) string {
-		return clockRun.ReplaceAllString(clockValue.ReplaceAllString(s, "<clock>"), "<clock>")
+		s = deadlinePassed.ReplaceAllString(s, `"deadlinePassed": <clock>`)
+		s = adviceYesterday.ReplaceAllString(s, "")
+		return adviceMonth.ReplaceAllString(s, "<ingest advice for $1$2>")
 	}
 	return mask(want) == mask(got)
 }
@@ -278,11 +291,11 @@ func brussels() *time.Location {
 	return loc
 }
 
-// triedNetwork: the binary's output shows a request that hit the dead proxy, directly or as the
-// reason an itinerary was derived from Infrabel data. A step that never reached the network and still
-// differs is a DIFF, whatever the golden run had available.
+// triedNetwork: the binary's output shows a request refused by the dead proxy, directly or as the
+// reason an itinerary was derived from Infrabel data. NEEDS-HTTP also needs the golden exit code or
+// the CLI's error exit 1; anything else is a DIFF, whatever the golden run had available.
 func triedNetwork(got string) bool {
-	return strings.Contains(got, "proxyconnect") || strings.Contains(got, "iRail timetable unavailable")
+	return strings.Contains(got, proxyRefused) || strings.Contains(got, "iRail timetable unavailable")
 }
 
 // hadHTTP: the golden harness served this step an HTTP response: a served URL other than the
