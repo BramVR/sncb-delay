@@ -102,3 +102,8 @@ export function compensation(
   });
   return { ticket, tracks };
 }
+
+export function trackRule(track: TrackId): { thresholdMinutes: number; rate: number; conditions: string[] } {
+  const { thresholdMinutes, rate, conditions } = TRACKS[track];
+  return { thresholdMinutes, rate, conditions };
+}

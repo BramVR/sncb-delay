@@ -1,32 +1,26 @@
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
-import {
-  type ActualsSource,
-  type ActualsStatus,
-  applyActuals,
-  mergeFlags,
-  parseActualsFile,
-  unmatchedTrains,
-} from "./actuals.ts";
+import { mergeFlags, parseActualsFile } from "./actuals.ts";
+import { type ClaimableCheck, checkContext, checkTrip, claimForm } from "./check.ts";
 import { CliError } from "./errors.ts";
-import { evaluate, type Journey, type Leg } from "./evaluate.ts";
-import { type Connections, createIrailClient, type FetchLike } from "./irail.ts";
-import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, TICKET_TYPES, type TicketType } from "./rules.ts";
-import { addDays, brusselsToEpoch, fromIso, isCalendarDate, localTime, toIso } from "./time.ts";
+import { type IngestSource, ingest } from "./ingest.ts";
+import { createIrailClient, type FetchLike } from "./irail.ts";
+import { TICKET_TYPES, type TicketType } from "./rules.ts";
+import { scan, WEEKDAYS, type Weekday } from "./scan.ts";
+import { defaultStoreDir } from "./store.ts";
+import { addDays, isCalendarDate } from "./time.ts";
 
 export type Deps = {
   fetch: FetchLike;
   readInput: (pathOrDash: string) => Promise<string>;
   minIntervalMs?: number;
   now?: () => number;
+  // Store used when --store is absent; defaults to SNCB_DELAY_STORE or the platform data dir.
+  storeDir?: string;
 };
 
 export type Result = { code: number; output: unknown };
-
-export const ATTRIBUTION = {
-  data: "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
-  license: "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
-};
 
 const SUBMIT = "manual: log in to My NMBS and paste these values";
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -38,8 +32,15 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
                    [--ticket ${TICKET_TYPES.join("|")}] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
-                   [--min-transfer MIN] [--offline]
+                   [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+  sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
+                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+                  [--min-transfer MIN] [--store DIR]
+
+Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `;
 
 function parse<const T extends ParseArgsOptionsConfig>(args: string[], options: T) {
@@ -63,15 +64,28 @@ function number(value: string | undefined, flag: string, isValid: (n: number) =>
   return n;
 }
 
-function trains(legs: Leg[]): string[] {
-  return legs.map((leg) => leg.train);
+function checkFlags(v: { ticket?: string; price?: string; "min-transfer"?: string }) {
+  const ticket = v.ticket as TicketType;
+  if (!TICKET_TYPES.includes(ticket)) throw new CliError("usage", `--ticket: expected one of ${TICKET_TYPES.join(", ")}`);
+  const price = number(v.price, "--price", (n) => Number.isFinite(n) && n >= 0);
+  const minTransfer = number(v["min-transfer"], "--min-transfer", (n) => Number.isInteger(n) && n >= 0) ?? 2;
+  return { ticket, ...(price === undefined ? {} : { price }), minTransfer };
 }
 
-function irailResult(c: Connections, offline: boolean): string {
-  if (offline) return "skipped realtime (--offline); timetable only";
-  return c.realtime
-    ? "realtime present"
-    : "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)";
+function calendarDate(value: string | undefined, flag: string): string {
+  const date = required(value, flag, DATE);
+  if (!isCalendarDate(date)) throw new CliError("usage", `${flag}: no such calendar date ${JSON.stringify(date)}`);
+  return date;
+}
+
+function context(deps: Deps, store: string | undefined) {
+  const now = deps.now ?? Date.now;
+  const irail = createIrailClient({ fetch: deps.fetch, minIntervalMs: deps.minIntervalMs, now });
+  return checkContext(irail, resolveStore(store, deps), now);
+}
+
+function resolveStore(flag: string | undefined, deps: Deps): string {
+  return flag ?? deps.storeDir ?? defaultStoreDir(process.env, process.platform, homedir());
 }
 
 export async function runCheck(args: string[], deps: Deps): Promise<Result> {
@@ -87,121 +101,66 @@ export async function runCheck(args: string[], deps: Deps): Promise<Result> {
     "observed-arrival": { type: "string" },
     "min-transfer": { type: "string", default: "2" },
     offline: { type: "boolean", default: false },
+    store: { type: "string" },
   });
-  const date = required(v.date, "--date", DATE);
-  if (!isCalendarDate(date)) throw new CliError("usage", `--date: no such calendar date ${JSON.stringify(date)}`);
+  const date = calendarDate(v.date, "--date");
   const from = required(v.from, "--from");
   const to = required(v.to, "--to");
   const dep = required(v.dep, "--dep", HHMM);
-  const ticket = v.ticket as TicketType;
-  if (!TICKET_TYPES.includes(ticket)) throw new CliError("usage", `--ticket: expected one of ${TICKET_TYPES.join(", ")}`);
-  const price = number(v.price, "--price", (n) => Number.isFinite(n) && n >= 0);
-  const minTransfer = number(v["min-transfer"], "--min-transfer", (n) => Number.isInteger(n) && n >= 0) ?? 2;
-  const offline = v.offline;
-
+  const flags = checkFlags(v);
   const fromFile = v.actuals === undefined ? null : parseActualsFile(await readOrFail(deps, v.actuals, "--actuals"));
   const manual = mergeFlags(fromFile, v.delay, v["observed-arrival"]);
-
-  const client = createIrailClient({ fetch: deps.fetch, useRealtime: !offline, minIntervalMs: deps.minIntervalMs, now: deps.now });
-  const depMs = brusselsToEpoch(date, dep);
-  if (localTime(depMs) !== dep) throw new CliError("usage", `--dep: ${dep} does not exist on ${date} in Belgium (DST change)`);
-  let observedArrival: string | null = null;
-  if (manual?.observedArrival) {
-    let ms = brusselsToEpoch(date, manual.observedArrival);
-    if (ms < depMs) ms = brusselsToEpoch(addDays(date, 1), manual.observedArrival);
-    if (localTime(ms) !== manual.observedArrival) {
-      throw new CliError("invalid_actuals", `observed arrival ${manual.observedArrival} does not exist in Belgium on that date (DST change)`);
-    }
-    observedArrival = toIso(ms);
-  }
-  const found = await client.connections(from, to, depMs);
-  const journey = found.journeys.find((j) => fromIso(j.legs[0]!.from.planned) === depMs);
-  if (!journey) {
-    throw new CliError("no_matching_departure", `no connection from ${from} to ${to} departs at ${dep} on ${date}`, 2, {
-      nearest: found.journeys.map((j) => ({ departure: localTime(fromIso(j.legs[0]!.from.planned)), trains: trains(j.legs) })),
-    });
-  }
-
-  const matched = new Map<string, string>();
-  const planned = applyActuals(journey, manual, matched);
-  const first = planned.legs[0]!;
-  const last = planned.legs.at(-1)!;
-  const responses: { label: string; connections: Connections }[] = [{ label: "irail", connections: found }];
-
-  async function findAlternatives(stationId: string, readyAt: number): Promise<Journey[]> {
-    const alt = await client.connections(stationId, last.to.station.id, readyAt);
-    responses.push({ label: `irail alternatives from ${stationId} at ${localTime(readyAt)}`, connections: alt });
-    return alt.journeys.map((j) => applyActuals(j, manual, matched));
-  }
-
-
-  const ev = await evaluate(planned, { minTransfer, observedArrival }, findAlternatives);
-
-  const sources: ActualsSource[] = responses
-    .filter((r) => r.connections.realtime)
-    .map((r) => ({ kind: "irail", url: r.connections.url }));
-  if (manual) sources.push({ kind: "manual", label: manual.label });
-  const tried = responses.map((r) => ({ source: r.label, result: irailResult(r.connections, offline) }));
-  if (manual) tried.push({ source: "manual", result: matched.size ? `applied to ${[...matched.values()].join(", ")}` : "matched no train" });
-  // A computed arrival still in the future rests on forecasts or timetable times, not actuals.
-  const finished = ev.actualArrival !== null && fromIso(ev.actualArrival) <= (deps.now ?? Date.now)();
-  const actuals: ActualsStatus = {
-    available: finished,
-    sources,
-    tried,
-  };
-
-  const notes: string[] = [];
-  if (ev.actualArrival !== null && !finished) {
-    notes.push(`The journey has not finished yet (forecast arrival ${localTime(fromIso(ev.actualArrival))}); rerun after arrival.`);
-  }
-  if (ev.unknownActuals.length) notes.push(`Actual arrival delay unknown for: ${ev.unknownActuals.join(", ")}.`);
-  if (!actuals.available) {
-    notes.push(
-      `Next steps: get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and rerun with --actuals FILE, --delay "TRAIN=MIN" or --observed-arrival HH:MM. Actuals are never guessed.`,
-    );
-  }
-  if (ev.fasterIfOnTime) {
-    notes.push(
-      `If ${ev.fasterIfOnTime.assumedOnTime.join(", ")} ran on time, ${trains(ev.fasterIfOnTime.legs).join(" + ")} would have arrived at ${localTime(fromIso(ev.fasterIfOnTime.arrival))}; their actuals are unknown, so the delay above does not assume it. Compensation does not apply if that train was catchable and under 60 minutes late.`,
-    );
-  }
-  if (ev.noAlternativeFrom) notes.push(`No catchable alternative found from ${ev.noAlternativeFrom.name}.`);
-  const unmatched = unmatchedTrains(manual, matched);
-  if (unmatched.length) notes.push(`Manual actuals matched no train on this journey or its alternatives: ${unmatched.join(", ")}.`);
-
-  return {
-    code: 0,
-    output: {
-      schema: "sncb-delay/check@1",
-      query: { date, from, to, dep, ticket, ...(price === undefined ? {} : { priceEur: price }), minTransfer, offline },
-      planned: { departure: first.from.planned, arrival: last.to.planned, legs: planned.legs },
-      actuals,
-      actualArrival: finished ? ev.actualArrival : null,
-      arrivalBasis: finished ? ev.arrivalBasis : null,
-      delayMinutes: finished ? ev.delayMinutes : null,
-      missedConnections: ev.missedConnections,
-      fastestAlternative: ev.fastestAlternative,
-      fasterIfOnTime: ev.fasterIfOnTime,
-      trainsTaken: ev.trainsTaken,
-      compensation: compensation(ticket, finished ? ev.delayMinutes : null, date, price),
-      attribution: ATTRIBUTION,
-      notes,
-    },
-  };
+  const output = await checkTrip({ date, from, to, dep, ...flags, offline: v.offline, manual }, context(deps, v.store));
+  return { code: 0, output };
 }
 
-type CheckOutput = {
-  schema: "sncb-delay/check@1";
-  query: { date: string; ticket: string };
-  planned: { departure: string; arrival: string; legs: Leg[] };
-  actualArrival: string | null;
-  delayMinutes: number | null;
-  trainsTaken: string[];
-  compensation: { ticket: string; tracks: { track: string; reached: boolean | null; claimDeadline?: string }[] };
-};
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-function parseCheck(text: string): CheckOutput {
+export async function runIngest(args: string[], deps: Deps): Promise<Result> {
+  const v = parse(args, {
+    month: { type: "string" },
+    yesterday: { type: "boolean", default: false },
+    file: { type: "string" },
+    store: { type: "string" },
+    "refresh-points": { type: "boolean", default: false },
+  });
+  if ((v.month === undefined) === !v.yesterday) throw new CliError("usage", "ingest: pass exactly one of --month YYYY-MM or --yesterday");
+  const file = v.file === undefined ? {} : { file: required(v.file, "--file") };
+  const source: IngestSource = v.yesterday ? { kind: "yesterday", ...file } : { kind: "month", month: required(v.month, "--month", MONTH), ...file };
+  const output = await ingest(source, resolveStore(v.store, deps), { fetch: deps.fetch, now: deps.now ?? Date.now }, v["refresh-points"]);
+  return { code: 0, output };
+}
+
+const MAX_SCAN_DAYS = 366;
+
+export async function runScan(args: string[], deps: Deps): Promise<Result> {
+  const v = parse(args, {
+    from: { type: "string" },
+    to: { type: "string" },
+    dep: { type: "string" },
+    since: { type: "string" },
+    until: { type: "string" },
+    weekdays: { type: "string", default: WEEKDAYS.join(",") },
+    ticket: { type: "string", default: "single" },
+    price: { type: "string" },
+    "min-transfer": { type: "string", default: "2" },
+    store: { type: "string" },
+  });
+  const from = required(v.from, "--from");
+  const to = required(v.to, "--to");
+  const dep = required(v.dep, "--dep", HHMM);
+  const since = calendarDate(v.since, "--since");
+  const until = calendarDate(v.until, "--until");
+  if (since > until) throw new CliError("usage", "--since must not be after --until");
+  if (addDays(since, MAX_SCAN_DAYS - 1) < until) throw new CliError("usage", `scan spans at most ${MAX_SCAN_DAYS} days`);
+  const weekdays = v.weekdays.split(",").map((d) => d.trim().toLowerCase());
+  const bad = weekdays.filter((d) => !(WEEKDAYS as readonly string[]).includes(d));
+  if (bad.length || weekdays.length === 0) throw new CliError("usage", `--weekdays: expected a comma list of ${WEEKDAYS.join(",")}`);
+  const output = await scan({ from, to, dep, since, until, weekdays: weekdays as Weekday[], ...checkFlags(v) }, context(deps, v.store));
+  return { code: 0, output };
+}
+
+function parseCheck(text: string): ClaimableCheck {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -221,7 +180,7 @@ const isNullable = <T>(v: unknown, is: (v: unknown) => v is T) => v === null || 
 const isNumber = (v: unknown): v is number => typeof v === "number";
 
 // Validates exactly the fields runClaim reads; the document comes from a file or stdin.
-function isCheck(c: any): c is CheckOutput {
+function isCheck(c: any): c is ClaimableCheck {
   const legs = c.planned?.legs;
   const tracks = c.compensation?.tracks;
   return (
@@ -240,8 +199,6 @@ function isCheck(c: any): c is CheckOutput {
     tracks.every((t: any) => isString(t?.track) && (t.reached === null || typeof t.reached === "boolean"))
   );
 }
-
-const hhmm = (iso: string) => iso.slice(11, 16);
 
 export async function runClaim(args: string[], deps: Pick<Deps, "readInput">): Promise<Result> {
   const v = parse(args, {
@@ -262,23 +219,7 @@ export async function runClaim(args: string[], deps: Pick<Deps, "readInput">): P
     });
   }
 
-  const legs = check.planned.legs;
-  const form = {
-    travelDate: check.query.date,
-    from: legs[0]!.from.station.name,
-    to: legs.at(-1)!.to.station.name,
-    plannedDeparture: hhmm(check.planned.departure),
-    plannedArrival: hhmm(check.planned.arrival),
-    trains: trains(legs),
-    trainsTaken: check.trainsTaken,
-    actualArrival: check.actualArrival && hhmm(check.actualArrival),
-    delayMinutes: check.delayMinutes,
-    ticketType: check.compensation.ticket,
-    track: "occasional-long-delay",
-    claimDeadline: track?.claimDeadline ?? null,
-    delayCertificateUrl: DELAY_CERTIFICATE_URL,
-    compensationInfoUrl: COMPENSATION_URL_NL,
-  };
+  const form = claimForm(check);
   const warning = eligible ? undefined : "forced: this trip does not meet the 60-minute threshold or lacks an actual arrival";
   const output = { schema: "sncb-delay/claim@1", submit: SUBMIT, ...(warning ? { warning } : {}), form };
   if (v.format === "json") return { code: 0, output };
@@ -315,6 +256,8 @@ export async function main(argv: string[], deps: Deps = defaultDeps): Promise<nu
   try {
     if (command === "check") result = await runCheck(rest, deps);
     else if (command === "claim") result = await runClaim(rest, deps);
+    else if (command === "ingest") result = await runIngest(rest, deps);
+    else if (command === "scan") result = await runScan(rest, deps);
     else if (command === undefined || command === "--help" || command === "-h" || command === "help") {
       process.stdout.write(USAGE);
       return command === undefined ? 1 : 0;

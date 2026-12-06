@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Deps } from "../src/cli.ts";
 import type { FetchLike } from "../src/irail.ts";
 
@@ -24,6 +26,8 @@ export function deps(inputs: Record<string, string> = {}): Deps & { fetch: FakeF
   return {
     fetch: fixtureFetch(),
     minIntervalMs: 0,
+    // Never the machine's real store: a path that does not exist reads as "nothing cached".
+    storeDir: join(tmpdir(), `sncb-delay-test-none-${process.pid}`),
     readInput: async (path) => {
       const text = inputs[path];
       if (text === undefined) throw new Error(`no test input for ${path}`);

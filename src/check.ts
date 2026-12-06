@@ -1,0 +1,277 @@
+import { type ActualsSource, type ActualsStatus, applyActuals, type ManualActuals, unmatchedTrains } from "./actuals.ts";
+import { CliError } from "./errors.ts";
+import { type Alternative, type ArrivalBasis, evaluate, type FindAlternatives, type Journey, type Leg, type MissedConnection } from "./evaluate.ts";
+import { type Day, day as dayModel } from "./history.ts";
+import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } from "./infrabel.ts";
+import type { Connections, IrailClient } from "./irail.ts";
+import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType } from "./rules.ts";
+import { readDay, readPoints } from "./store.ts";
+import { addDays, brusselsToEpoch, fromIso, localDate, localTime, toIso } from "./time.ts";
+
+export const IRAIL_ATTRIBUTION = {
+  data: "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+  license: "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+};
+
+export type CheckQuery = {
+  date: string;
+  from: string;
+  to: string;
+  dep: string;
+  ticket: TicketType;
+  price?: number;
+  minTransfer: number;
+  offline: boolean;
+  manual: ManualActuals | null;
+};
+
+export type PlannedBasis = "irail" | "irail-timetable" | "infrabel-planned";
+
+export type CheckOutput = {
+  schema: "sncb-delay/check@1";
+  query: Omit<CheckQuery, "manual" | "price"> & { priceEur?: number };
+  planned: { basis: PlannedBasis; departure: string; arrival: string; legs: Leg[] };
+  actuals: ActualsStatus;
+  actualArrival: string | null;
+  arrivalBasis: ArrivalBasis | null;
+  delayMinutes: number | null;
+  missedConnections: MissedConnection[];
+  fastestAlternative: Alternative | null;
+  fasterIfOnTime: Alternative | null;
+  trainsTaken: string[];
+  compensation: ReturnType<typeof compensation>;
+  attribution: { data: string; license: string }[];
+  notes: string[];
+};
+
+export type CheckContext = {
+  irail: IrailClient;
+  now: () => number;
+  day(date: string): Promise<Day | null>;
+};
+
+export function checkContext(irail: IrailClient, store: string, now: () => number): CheckContext {
+  let places: Promise<Stations> | undefined;
+  return {
+    irail,
+    now,
+    async day(date) {
+      const data = await readDay(store, date);
+      if (!data) return null;
+      places ??= readPoints(store).then((points) => {
+        if (!points) throw new CliError("store_error", `${store} has day files but no points.json; run sncb-delay ingest with --refresh-points`);
+        return stations(points);
+      });
+      return dayModel(data, await places);
+    },
+  };
+}
+
+const trains = (legs: Leg[]) => legs.map((leg) => leg.train);
+
+function irailResult(c: Connections, offline: boolean): string {
+  if (offline) return "skipped realtime (--offline); timetable only";
+  return c.realtime
+    ? "realtime present"
+    : "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)";
+}
+
+function noMatch(q: CheckQuery, nearest: Journey[]): CliError {
+  return new CliError("no_matching_departure", `no connection from ${q.from} to ${q.to} departs at ${q.dep} on ${q.date}`, 2, {
+    nearest: nearest.map((j) => ({ departure: localTime(fromIso(j.legs[0]!.from.planned)), trains: trains(j.legs) })),
+  });
+}
+
+// Where official actuals for a past date come from, when the store does not have it yet.
+export function ingestAdvice(date: string, nowMs: number): string | null {
+  const today = localDate(nowMs);
+  if (date >= today) return null;
+  const month = date.slice(0, 7);
+  const expected = expectedPublication(month);
+  const advice: string[] = [];
+  if (date === addDays(today, -1)) advice.push("Run `sncb-delay ingest --yesterday` to load official Infrabel actuals for yesterday, then rerun.");
+  advice.push(
+    today < expected
+      ? `Infrabel publishes ${month} around ${expected}; then \`sncb-delay ingest --month ${month}\` covers this date.`
+      : `Run \`sncb-delay ingest --month ${month}\` to load official Infrabel actuals for this date, then rerun.`,
+  );
+  return advice.join(" ");
+}
+
+// Legs behind trainsTaken: the planned legs up to the reroute, then the alternative's legs.
+function legsTaken(planned: Journey, trainsTaken: string[], alternative: Alternative | null): Leg[] {
+  if (trainsTaken.length === 0) return [];
+  const alt = alternative?.legs ?? [];
+  return [...planned.legs.slice(0, trainsTaken.length - alt.length), ...alt];
+}
+
+export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<CheckOutput> {
+  const depMs = brusselsToEpoch(q.date, q.dep);
+  if (localTime(depMs) !== q.dep) throw new CliError("usage", `--dep: ${q.dep} does not exist on ${q.date} in Belgium (DST change)`);
+  let observedArrival: string | null = null;
+  if (q.manual?.observedArrival) {
+    let ms = brusselsToEpoch(q.date, q.manual.observedArrival);
+    if (ms < depMs) ms = brusselsToEpoch(addDays(q.date, 1), q.manual.observedArrival);
+    if (localTime(ms) !== q.manual.observedArrival) {
+      throw new CliError("invalid_actuals", `observed arrival ${q.manual.observedArrival} does not exist in Belgium on that date (DST change)`);
+    }
+    observedArrival = toIso(ms);
+  }
+  const matches = (c: Connections) => c.journeys.find((j) => fromIso(j.legs[0]!.from.planned) === depMs) ?? null;
+
+  const matched = new Map<string, string>();
+  const notes: string[] = [];
+  const sources: ActualsSource[] = [];
+  const tried: ActualsStatus["tried"] = [];
+  const responses: { label: string; connections: Connections }[] = [];
+  const day = await ctx.day(q.date);
+  let basis: PlannedBasis;
+  let planned: Journey;
+  let findAlternatives: FindAlternatives;
+
+  if (day) {
+    // Official actuals beat iRail realtime; iRail only supplies the timetable itinerary.
+    let found: Connections | null = null;
+    let journey: Journey | null = null;
+    let irailFailure: string | null = null;
+    try {
+      found = await ctx.irail.connections(q.from, q.to, depMs, false);
+      journey = matches(found);
+    } catch (err) {
+      if (!(err instanceof CliError) || err.code !== "irail_error") throw err;
+      irailFailure = err.message;
+    }
+    tried.push({ source: "infrabel", result: `${day.data.dataset}: ${day.data.trains.length} trains on ${q.date}` });
+    tried.push({ source: "irail timetable", result: irailFailure ?? (journey ? "planned itinerary found" : `no connection departs at ${q.dep}`) });
+    if (found) responses.push({ label: "irail timetable", connections: found });
+    if (journey) {
+      basis = "irail-timetable";
+      notes.push(`Planned itinerary from the iRail timetable; actuals from Infrabel (${day.data.dataset}).`);
+    } else {
+      const from = day.places.resolve(q.from, "--from");
+      const to = day.places.resolve(q.to, "--to");
+      journey = day.planned(from.ptcar, to.ptcar, depMs, q.minTransfer);
+      if (!journey) throw noMatch(q, found?.journeys.length ? found.journeys : day.nearest(from.ptcar, to.ptcar, depMs, q.minTransfer));
+      basis = "infrabel-planned";
+      const why = irailFailure ? `iRail failed (${irailFailure})` : `iRail has no connection departing at ${q.dep}`;
+      notes.push(`Planned itinerary derived from Infrabel planned times because ${why}; actuals from Infrabel (${day.data.dataset}).`);
+    }
+    const overlaid = day.overlay(journey);
+    notes.push(...overlaid.notes);
+    planned = applyActuals(overlaid.journey, q.manual, matched);
+    const dest = day.ptcarOf(planned.legs.at(-1)!.to.station);
+    findAlternatives = async (stationId, readyAt) =>
+      dest === null ? [] : day.alternatives(stationId, readyAt, dest, q.minTransfer).map((j) => applyActuals(j, q.manual, matched));
+    sources.push(day.source());
+  } else {
+    const found = await ctx.irail.connections(q.from, q.to, depMs, !q.offline);
+    const journey = matches(found);
+    if (!journey) throw noMatch(q, found.journeys);
+    basis = "irail";
+    responses.push({ label: "irail", connections: found });
+    planned = applyActuals(journey, q.manual, matched);
+    const destination = planned.legs.at(-1)!.to.station.id;
+    findAlternatives = async (stationId, readyAt) => {
+      const alt = await ctx.irail.connections(stationId, destination, readyAt, !q.offline);
+      responses.push({ label: `irail alternatives from ${stationId} at ${localTime(readyAt)}`, connections: alt });
+      return alt.journeys.map((j) => applyActuals(j, q.manual, matched));
+    };
+  }
+
+  const first = planned.legs[0]!;
+  const last = planned.legs.at(-1)!;
+
+  const ev = await evaluate(planned, { minTransfer: q.minTransfer, observedArrival }, findAlternatives);
+
+  if (!day) {
+    sources.push(...responses.filter((r) => r.connections.realtime).map((r): ActualsSource => ({ kind: "irail", url: r.connections.url })));
+    tried.push(...responses.map((r) => ({ source: r.label, result: irailResult(r.connections, q.offline) })));
+  }
+  if (q.manual) {
+    sources.push({ kind: "manual", label: q.manual.label });
+    tried.push({ source: "manual", result: matched.size ? `applied to ${[...matched.values()].join(", ")}` : "matched no train" });
+  }
+  // A computed arrival still in the future rests on forecasts or timetable times, not actuals.
+  const finished = ev.actualArrival !== null && fromIso(ev.actualArrival) <= ctx.now();
+  const evidence = day ? day.evidence(legsTaken(planned, ev.trainsTaken, ev.fastestAlternative)) : [];
+  const actuals: ActualsStatus = { available: finished, sources, tried, evidence };
+
+  if (ev.actualArrival !== null && !finished) {
+    notes.push(`The journey has not finished yet (forecast arrival ${localTime(fromIso(ev.actualArrival))}); rerun after arrival.`);
+  }
+  if (ev.unknownActuals.length) notes.push(`Actual arrival delay unknown for: ${ev.unknownActuals.join(", ")}.`);
+  if (!actuals.available) {
+    const advice = day ? null : ingestAdvice(q.date, ctx.now());
+    if (advice) notes.push(advice);
+    notes.push(
+      `Next steps: get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and rerun with --actuals FILE, --delay "TRAIN=MIN" or --observed-arrival HH:MM. Actuals are never guessed.`,
+    );
+  }
+  if (ev.fasterIfOnTime) {
+    notes.push(
+      `If ${ev.fasterIfOnTime.assumedOnTime.join(", ")} ran on time, ${trains(ev.fasterIfOnTime.legs).join(" + ")} would have arrived at ${localTime(fromIso(ev.fasterIfOnTime.arrival))}; their actuals are unknown, so the delay above does not assume it. Compensation does not apply if that train was catchable and under 60 minutes late.`,
+    );
+  }
+  if (ev.noAlternativeFrom) notes.push(`No catchable alternative found from ${ev.noAlternativeFrom.name}.`);
+  const unmatched = unmatchedTrains(q.manual, matched);
+  if (unmatched.length) notes.push(`Manual actuals matched no train on this journey or its alternatives: ${unmatched.join(", ")}.`);
+
+  return {
+    schema: "sncb-delay/check@1",
+    query: {
+      date: q.date,
+      from: q.from,
+      to: q.to,
+      dep: q.dep,
+      ticket: q.ticket,
+      ...(q.price === undefined ? {} : { priceEur: q.price }),
+      minTransfer: q.minTransfer,
+      offline: q.offline,
+    },
+    planned: { basis, departure: first.from.planned, arrival: last.to.planned, legs: planned.legs },
+    actuals,
+    actualArrival: finished ? ev.actualArrival : null,
+    arrivalBasis: finished ? ev.arrivalBasis : null,
+    delayMinutes: finished ? ev.delayMinutes : null,
+    missedConnections: ev.missedConnections,
+    fastestAlternative: ev.fastestAlternative,
+    fasterIfOnTime: ev.fasterIfOnTime,
+    trainsTaken: ev.trainsTaken,
+    compensation: compensation(q.ticket, finished ? ev.delayMinutes : null, q.date, q.price),
+    attribution: [...(responses.length ? [IRAIL_ATTRIBUTION] : []), ...(day ? [INFRABEL_ATTRIBUTION] : [])],
+    notes,
+  };
+}
+
+// The subset of a check result the claim form needs; `claim` validates exactly these fields.
+export type ClaimableCheck = {
+  query: { date: string };
+  planned: { departure: string; arrival: string; legs: Leg[] };
+  actualArrival: string | null;
+  delayMinutes: number | null;
+  trainsTaken: string[];
+  compensation: { ticket: string; tracks: { track: string; reached: boolean | null; claimDeadline?: string }[] };
+};
+
+const hhmm = (iso: string) => iso.slice(11, 16);
+
+export function claimForm(check: ClaimableCheck) {
+  const legs = check.planned.legs;
+  const track = check.compensation.tracks.find((t) => t.track === "occasional-long-delay");
+  return {
+    travelDate: check.query.date,
+    from: legs[0]!.from.station.name,
+    to: legs.at(-1)!.to.station.name,
+    plannedDeparture: hhmm(check.planned.departure),
+    plannedArrival: hhmm(check.planned.arrival),
+    trains: trains(legs),
+    trainsTaken: check.trainsTaken,
+    actualArrival: check.actualArrival && hhmm(check.actualArrival),
+    delayMinutes: check.delayMinutes,
+    ticketType: check.compensation.ticket,
+    track: "occasional-long-delay",
+    claimDeadline: track?.claimDeadline ?? null,
+    delayCertificateUrl: DELAY_CERTIFICATE_URL,
+    compensationInfoUrl: COMPENSATION_URL_NL,
+  };
+}
