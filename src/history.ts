@@ -27,8 +27,8 @@ const minutes = (seconds: number) => seconds / 60;
 const official = (s: Stop, delay: number | null, canceled: boolean): Stop => ({ station: s.station, planned: s.planned, delay, canceled });
 
 // Actual mode boards and alights only on official times, never estimates. A stop with a planned time
-// and no official one (1 of ~3.7 million stop rows, Sep-Nov 2026) is skipped, and the search names it
-// so check can say the result is not definite.
+// and no official one is skipped, and the search names it so check can say the result is not definite
+// (Sep-Nov 2026: none in 3.7 million stored stops, besides one run's last stop; see missingDepartures).
 const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : s.actualDep);
 const arrives = (s: StopRecord, mode: Mode) => (s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : s.actualArr);
 
@@ -39,6 +39,8 @@ export function day(data: DayData, places: Stations) {
   const byNumber = new Map(runs.map((r) => [r.number, r]));
   const indexes = new Map<Mode, Map<number, Departure[]>>();
   // Departures with a planned time and no official one, by PTCAR: actual mode cannot board them.
+  // A run's last stored stop is no gap: past it the data has no stop, so no route could use the
+  // departure (2026-10-12: IC 2131 ended at Namen, planned on to Brussel-Zuid).
   let gaps: Map<number, Departure[]> | undefined;
   const ptcarById = new Map<string, number | null>();
   // The itinerary's label per train number, so a train reads the same in planned legs and alternatives
@@ -67,7 +69,9 @@ export function day(data: DayData, places: Stations) {
       gaps = new Map();
       for (const [r, run] of runs.entries()) {
         if (!domesticTicketValid(run)) continue;
-        for (const [i, s] of run.stops.entries()) if (s.plannedDep !== null && s.actualDep === null) push(gaps, s.ptcar, { time: s.plannedDep, run: r, stop: i });
+        run.stops.forEach((s, i) => {
+          if (s.plannedDep !== null && s.actualDep === null && i < run.stops.length - 1) push(gaps!, s.ptcar, { time: s.plannedDep, run: r, stop: i });
+        });
       }
     }
     return gaps.get(ptcar) ?? [];

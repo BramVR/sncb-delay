@@ -507,6 +507,9 @@ describe("a cached stop with a planned time and no official one", () => {
   //   of planned 10:18 + 25 = 10:43 hid it and read a definite 65.
   // 2026-12-03: L 9002 (10:05 -> Lier 10:30) has no official arrival at Lier.
   // 2026-12-04: L 9002 has no official departure from Antwerpen-Berchem.
+  // 2026-12-05: L 9010 (10:05, Boechout 10:10, Lier 10:30) is verified; L 9012 from Duffel ends short at
+  //   Boechout, its planned 10:13 departure on to Lier without an official time (like IC 2131 at Namen
+  //   on 2026-10-12): past its last stop no route exists, so that is no gap.
   const store = tempStore();
   const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
   const BERCHEM = { ptcar: 139, name: "ANTWERPEN-BERCHEM" };
@@ -531,6 +534,13 @@ describe("a cached stop with a planned time and no official one", () => {
     ...monthlyRows("03DEC2026", "9002", "L 23", "SNCB/NMBS", [at(BERCHEM, [null, "10:05:00"], [null, "10:05:00"]), at(LIER, ["10:30:00", null], [null, null])]),
     ...ic9001("04DEC2026"),
     ...monthlyRows("04DEC2026", "9002", "L 23", "SNCB/NMBS", [at(BERCHEM, [null, "10:05:00"], [null, null]), at(LIER, ["10:30:00", null], ["10:30:00", null])]),
+    ...ic9001("05DEC2026"),
+    ...monthlyRows("05DEC2026", "9010", "L 23", "SNCB/NMBS", [
+      at(BERCHEM, [null, "10:05:00"], [null, "10:05:00"]),
+      at(BOECHOUT, ["10:10:00", "10:11:00"], ["10:10:00", "10:11:00"]),
+      at(LIER, ["10:30:00", null], ["10:30:00", null]),
+    ]),
+    ...monthlyRows("05DEC2026", "9012", "L 23", "SNCB/NMBS", [at({ ptcar: 336, name: "DUFFEL" }, [null, "10:00:00"], [null, "10:00:00"]), at(BOECHOUT, ["10:12:00", "10:13:00"], ["10:12:00", null])]),
   ];
   const file = join(store, "dec.csv");
   writeFileSync(file, `${[header, ...rows].join("\n")}\n`);
@@ -548,7 +558,7 @@ describe("a cached stop with a planned time and no official one", () => {
     status: 200,
     body: JSON.stringify({ connection: [{ departure: end(date, "Antwerpen-Berchem", "BE.NMBS.008821121", "10:00"), arrival: end(date, "Lier", "BE.NMBS.008821311", "10:15") }] }),
   });
-  const dates = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"];
+  const dates = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"];
   const served = Object.fromEntries(dates.map((date) => [connectionsUrl("Antwerpen-Berchem", "Lier", time(date, "10:00")), timetable(date)]));
   const d = () => ({ ...cached(), fetch: fixtureFetch(served, { irail: false }) });
   const route = ["--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00", "--store", store];
@@ -579,10 +589,15 @@ describe("a cached stop with a planned time and no official one", () => {
     assert.match(departure.certainty.reasons[0], /L 9002 at Antwerpen-Berchem \(planned departure 10:05:00, no official time\)/);
 
     const scanned: any = (await runScan([...route, "--since", "2026-12-01", "--until", "2026-12-04"], d())).output;
-    assert.deepEqual(scanned.days.map((day: any) => [day.date, day.status]), dates.map((date) => [date, "unknown"]));
+    assert.deepEqual(scanned.days.map((day: any) => [day.date, day.status]), dates.slice(0, 4).map((date) => [date, "unknown"]));
     assert.match(scanned.days[2].reason, /L 9002 at Lier \(planned arrival 10:30:00, no official time\)/);
     assert.match(scanned.days[2].nextStep, /delay-certificate/);
     assert.deepEqual([scanned.claims, scanned.summary.delayed60], [[], 0]);
+  });
+
+  it("takes a train that ended short as ending there, not as a gap (2026-12-05)", async () => {
+    const out = await check(["--date", "2026-12-05", ...route], d());
+    assert.deepEqual([out.trainsTaken, out.delayMinutes, out.certainty], [["L 9010"], 15, { definite: true, reasons: [], nextSteps: [] }]);
   });
 });
 
