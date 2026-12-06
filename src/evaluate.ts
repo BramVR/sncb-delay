@@ -242,7 +242,9 @@ export async function evaluate(
   const start = Math.min(fromIso(first.from.planned), departureTime(first));
   let trip = await travel(planned.legs, start, true, 0, walk);
   let unverified: Trip | null = null;
-  const baseline = combine(trip.arrival, observed).actual;
+  // An HH:MM observation is some instant in that minute: an alternative arriving any time in it explains
+  // the observation, so the cutoff for adopting one is the minute's last ms, not HH:MM:00.
+  const baseline = combine(trip.arrival, observed === null ? null : observed + MINUTE - 1).actual;
   if (baseline !== null && baseline > plannedArrival) {
     ({ trip, unverified } = await fasterFromBoardings(planned, trip, baseline, walk));
   }

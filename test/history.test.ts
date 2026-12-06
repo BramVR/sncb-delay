@@ -414,10 +414,17 @@ describe("observed arrival on a later train than the selected one (2026-09-04 An
     assert.equal((await claimOf(out)).delayMinutes, 60);
   });
 
-  it("accepts --observed-arrival 10:46, before L 4881 left, and claims 60 min", async () => {
+  // 10:46 names an instant in [10:46:00, 10:47:00): L 4882's 10:46:14 explains it; L 4881, still at Antoing, cannot.
+  it("accepts --observed-arrival 10:46, before L 4881 left, and claims 60 min on L 4882", async () => {
     const out = await check([...trip, "--observed-arrival", "10:46"], d());
-    assert.deepEqual([out.actualArrival, out.arrivalBasis, out.delayMinutes, out.certainty.definite], ["2026-09-04T10:46:00+02:00", "min(observed, computed)", 60, true]);
-    assert.equal((await claimOf(out)).delayMinutes, 60);
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.arrivalBasis, out.delayMinutes, out.certainty.definite], [["L 4882"], "2026-09-04T10:46:00+02:00", "min(observed, computed)", 60, true]);
+    const form = await claimOf(out);
+    assert.deepEqual([form.trainsTaken, form.delayMinutes], [["L 4882"], 60]);
+  });
+
+  it("does not take L 4882 for --observed-arrival 10:45, the minute before it arrived", async () => {
+    const out = await check([...trip, "--observed-arrival", "10:45"], d());
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.delayMinutes], [["L 4881"], "2026-09-04T10:45:00+02:00", 59]);
   });
 });
 
