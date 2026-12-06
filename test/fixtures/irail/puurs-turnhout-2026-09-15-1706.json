@@ -1,0 +1,2598 @@
+{
+  "version": "1.4",
+  "timestamp": "1796583171",
+  "connection": [
+    {
+      "id": "0",
+      "departure": {
+        "delay": "0",
+        "station": "Puurs",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008822715",
+          "id": "BE.NMBS.008822715",
+          "name": "Puurs",
+          "locationX": "4.282703",
+          "locationY": "51.07722",
+          "standardname": "Puurs"
+        },
+        "time": "1789484760",
+        "vehicle": "BE.NMBS.S322567",
+        "vehicleinfo": {
+          "name": "BE.NMBS.S322567",
+          "shortname": "S32 2567",
+          "number": "2567",
+          "type": "S32",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/S322567"
+        },
+        "platform": "3",
+        "platforminfo": {
+          "name": "3",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "stops": {
+          "number": "7",
+          "stop": [
+            {
+              "id": "0",
+              "station": "Ruisbroek-Sauvegarde",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822848",
+                "id": "BE.NMBS.008822848",
+                "name": "Ruisbroek-Sauvegarde",
+                "locationX": "4.324998",
+                "locationY": "51.081022",
+                "standardname": "Ruisbroek-Sauvegarde"
+              },
+              "scheduledArrivalTime": "1789485000",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789485000",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "1",
+              "station": "Boom",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822814",
+                "id": "BE.NMBS.008822814",
+                "name": "Boom",
+                "locationX": "4.360694",
+                "locationY": "51.090713",
+                "standardname": "Boom"
+              },
+              "scheduledArrivalTime": "1789485240",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789485360",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "2",
+              "station": "Niel",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824240",
+                "id": "BE.NMBS.008824240",
+                "name": "Niel",
+                "locationX": "4.338589",
+                "locationY": "51.111595",
+                "standardname": "Niel"
+              },
+              "scheduledArrivalTime": "1789485600",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789485600",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "3",
+              "station": "Schelle",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824232",
+                "id": "BE.NMBS.008824232",
+                "name": "Schelle",
+                "locationX": "4.340261",
+                "locationY": "51.12551",
+                "standardname": "Schelle"
+              },
+              "scheduledArrivalTime": "1789485780",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789485780",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "4",
+              "station": "Hemiksem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824224",
+                "id": "BE.NMBS.008824224",
+                "name": "Hemiksem",
+                "locationX": "4.338293",
+                "locationY": "51.136243",
+                "standardname": "Hemiksem"
+              },
+              "scheduledArrivalTime": "1789485960",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789485960",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "5",
+              "station": "Hoboken-Polder",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824158",
+                "id": "BE.NMBS.008824158",
+                "name": "Hoboken-Polder",
+                "locationX": "4.347785",
+                "locationY": "51.182699",
+                "standardname": "Hoboken-Polder"
+              },
+              "scheduledArrivalTime": "1789486320",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789486320",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "6",
+              "station": "Antwerpen-Zuid",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821196",
+                "id": "BE.NMBS.008821196",
+                "name": "Antwerpen-Zuid",
+                "locationX": "4.390259",
+                "locationY": "51.197828",
+                "standardname": "Antwerpen-Zuid"
+              },
+              "scheduledArrivalTime": "1789486560",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789486620",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            }
+          ]
+        },
+        "departureConnection": "http://irail.be/connections/8822715/20260915/S322567",
+        "direction": {
+          "name": "Roosendaal"
+        },
+        "left": "0",
+        "walking": "0",
+        "occupancy": {
+          "@id": "http://api.irail.be/terms/unknown",
+          "name": "unknown"
+        }
+      },
+      "arrival": {
+        "delay": "0",
+        "station": "Turnhout",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008821907",
+          "id": "BE.NMBS.008821907",
+          "name": "Turnhout",
+          "locationX": "4.937415",
+          "locationY": "51.322032",
+          "standardname": "Turnhout"
+        },
+        "time": "1789490280",
+        "vehicle": "BE.NMBS.IC4238",
+        "vehicleinfo": {
+          "name": "BE.NMBS.IC4238",
+          "shortname": "IC 4238",
+          "number": "4238",
+          "type": "IC",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/IC4238"
+        },
+        "platform": "2",
+        "platforminfo": {
+          "name": "2",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "direction": {
+          "name": "Turnhout"
+        },
+        "arrived": "0",
+        "walking": "0",
+        "departureConnection": "http://irail.be/connections/8821907/20260915/IC4238"
+      },
+      "vias": {
+        "number": "1",
+        "via": [
+          {
+            "id": "0",
+            "arrival": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789486920",
+              "vehicle": "BE.NMBS.S322567",
+              "vehicleinfo": {
+                "name": "BE.NMBS.S322567",
+                "shortname": "S32 2567",
+                "number": "2567",
+                "type": "S32",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/S322567"
+              },
+              "platform": "7",
+              "platforminfo": {
+                "name": "7",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "direction": {
+                "name": "Roosendaal"
+              },
+              "arrived": "0",
+              "walking": "0",
+              "departureConnection": "http://irail.be/connections/8821121/20260915/S322567"
+            },
+            "departure": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789487520",
+              "vehicle": "BE.NMBS.IC4238",
+              "vehicleinfo": {
+                "name": "BE.NMBS.IC4238",
+                "shortname": "IC 4238",
+                "number": "4238",
+                "type": "IC",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/IC4238"
+              },
+              "platform": "5",
+              "platforminfo": {
+                "name": "5",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "stops": {
+                "number": "3",
+                "stop": [
+                  {
+                    "id": "0",
+                    "station": "Lier",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821600",
+                      "id": "BE.NMBS.008821600",
+                      "name": "Lier",
+                      "locationX": "4.560614",
+                      "locationY": "51.135758",
+                      "standardname": "Lier"
+                    },
+                    "scheduledArrivalTime": "1789488120",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789488180",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "1",
+                    "station": "Herentals",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821717",
+                      "id": "BE.NMBS.008821717",
+                      "name": "Herentals",
+                      "locationX": "4.829535",
+                      "locationY": "51.181513",
+                      "standardname": "Herentals"
+                    },
+                    "scheduledArrivalTime": "1789489080",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789489320",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "2",
+                    "station": "Tielen",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821964",
+                      "id": "BE.NMBS.008821964",
+                      "name": "Tielen",
+                      "locationX": "4.893089",
+                      "locationY": "51.241021",
+                      "standardname": "Tielen"
+                    },
+                    "scheduledArrivalTime": "1789489740",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789489860",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  }
+                ]
+              },
+              "departureConnection": "http://irail.be/connections/8821121/20260915/IC4238",
+              "direction": {
+                "name": "Turnhout"
+              },
+              "left": "0",
+              "walking": "0",
+              "occupancy": {
+                "@id": "http://api.irail.be/terms/unknown",
+                "name": "unknown"
+              }
+            },
+            "timebetween": "600",
+            "station": "Antwerpen-Berchem",
+            "stationinfo": {
+              "@id": "http://irail.be/stations/NMBS/008821121",
+              "id": "BE.NMBS.008821121",
+              "name": "Antwerpen-Berchem",
+              "locationX": "4.432221",
+              "locationY": "51.19923",
+              "standardname": "Antwerpen-Berchem"
+            },
+            "vehicle": "BE.NMBS.IC4238",
+            "vehicleinfo": {
+              "name": "BE.NMBS.IC4238",
+              "shortname": "IC 4238",
+              "number": "4238",
+              "type": "IC",
+              "locationX": "0",
+              "locationY": "0",
+              "@id": "http://irail.be/vehicle/IC4238"
+            }
+          }
+        ]
+      },
+      "duration": "5520",
+      "remarks": {
+        "number": "0",
+        "remark": []
+      },
+      "alerts": {
+        "number": "0",
+        "alert": []
+      }
+    },
+    {
+      "id": "1",
+      "departure": {
+        "delay": "0",
+        "station": "Puurs",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008822715",
+          "id": "BE.NMBS.008822715",
+          "name": "Puurs",
+          "locationX": "4.282703",
+          "locationY": "51.07722",
+          "standardname": "Puurs"
+        },
+        "time": "1789488360",
+        "vehicle": "BE.NMBS.S322568",
+        "vehicleinfo": {
+          "name": "BE.NMBS.S322568",
+          "shortname": "S32 2568",
+          "number": "2568",
+          "type": "S32",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/S322568"
+        },
+        "platform": "3",
+        "platforminfo": {
+          "name": "3",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "stops": {
+          "number": "7",
+          "stop": [
+            {
+              "id": "0",
+              "station": "Ruisbroek-Sauvegarde",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822848",
+                "id": "BE.NMBS.008822848",
+                "name": "Ruisbroek-Sauvegarde",
+                "locationX": "4.324998",
+                "locationY": "51.081022",
+                "standardname": "Ruisbroek-Sauvegarde"
+              },
+              "scheduledArrivalTime": "1789488600",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789488600",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "1",
+              "station": "Boom",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822814",
+                "id": "BE.NMBS.008822814",
+                "name": "Boom",
+                "locationX": "4.360694",
+                "locationY": "51.090713",
+                "standardname": "Boom"
+              },
+              "scheduledArrivalTime": "1789488840",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789488960",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "2",
+              "station": "Niel",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824240",
+                "id": "BE.NMBS.008824240",
+                "name": "Niel",
+                "locationX": "4.338589",
+                "locationY": "51.111595",
+                "standardname": "Niel"
+              },
+              "scheduledArrivalTime": "1789489200",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789489200",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "3",
+              "station": "Schelle",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824232",
+                "id": "BE.NMBS.008824232",
+                "name": "Schelle",
+                "locationX": "4.340261",
+                "locationY": "51.12551",
+                "standardname": "Schelle"
+              },
+              "scheduledArrivalTime": "1789489380",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789489380",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "4",
+              "station": "Hemiksem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824224",
+                "id": "BE.NMBS.008824224",
+                "name": "Hemiksem",
+                "locationX": "4.338293",
+                "locationY": "51.136243",
+                "standardname": "Hemiksem"
+              },
+              "scheduledArrivalTime": "1789489560",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789489560",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "5",
+              "station": "Hoboken-Polder",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824158",
+                "id": "BE.NMBS.008824158",
+                "name": "Hoboken-Polder",
+                "locationX": "4.347785",
+                "locationY": "51.182699",
+                "standardname": "Hoboken-Polder"
+              },
+              "scheduledArrivalTime": "1789489920",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789489920",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "6",
+              "station": "Antwerpen-Zuid",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821196",
+                "id": "BE.NMBS.008821196",
+                "name": "Antwerpen-Zuid",
+                "locationX": "4.390259",
+                "locationY": "51.197828",
+                "standardname": "Antwerpen-Zuid"
+              },
+              "scheduledArrivalTime": "1789490160",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789490220",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            }
+          ]
+        },
+        "departureConnection": "http://irail.be/connections/8822715/20260915/S322568",
+        "direction": {
+          "name": "Roosendaal"
+        },
+        "left": "0",
+        "walking": "0",
+        "occupancy": {
+          "@id": "http://api.irail.be/terms/unknown",
+          "name": "unknown"
+        }
+      },
+      "arrival": {
+        "delay": "0",
+        "station": "Turnhout",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008821907",
+          "id": "BE.NMBS.008821907",
+          "name": "Turnhout",
+          "locationX": "4.937415",
+          "locationY": "51.322032",
+          "standardname": "Turnhout"
+        },
+        "time": "1789493880",
+        "vehicle": "BE.NMBS.IC4239",
+        "vehicleinfo": {
+          "name": "BE.NMBS.IC4239",
+          "shortname": "IC 4239",
+          "number": "4239",
+          "type": "IC",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/IC4239"
+        },
+        "platform": "1",
+        "platforminfo": {
+          "name": "1",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "direction": {
+          "name": "Turnhout"
+        },
+        "arrived": "0",
+        "walking": "0",
+        "departureConnection": "http://irail.be/connections/8821907/20260915/IC4239"
+      },
+      "vias": {
+        "number": "1",
+        "via": [
+          {
+            "id": "0",
+            "arrival": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789490520",
+              "vehicle": "BE.NMBS.S322568",
+              "vehicleinfo": {
+                "name": "BE.NMBS.S322568",
+                "shortname": "S32 2568",
+                "number": "2568",
+                "type": "S32",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/S322568"
+              },
+              "platform": "7",
+              "platforminfo": {
+                "name": "7",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "direction": {
+                "name": "Roosendaal"
+              },
+              "arrived": "0",
+              "walking": "0",
+              "departureConnection": "http://irail.be/connections/8821121/20260915/S322568"
+            },
+            "departure": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789491120",
+              "vehicle": "BE.NMBS.IC4239",
+              "vehicleinfo": {
+                "name": "BE.NMBS.IC4239",
+                "shortname": "IC 4239",
+                "number": "4239",
+                "type": "IC",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/IC4239"
+              },
+              "platform": "5",
+              "platforminfo": {
+                "name": "5",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "stops": {
+                "number": "3",
+                "stop": [
+                  {
+                    "id": "0",
+                    "station": "Lier",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821600",
+                      "id": "BE.NMBS.008821600",
+                      "name": "Lier",
+                      "locationX": "4.560614",
+                      "locationY": "51.135758",
+                      "standardname": "Lier"
+                    },
+                    "scheduledArrivalTime": "1789491720",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789491780",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "1",
+                    "station": "Herentals",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821717",
+                      "id": "BE.NMBS.008821717",
+                      "name": "Herentals",
+                      "locationX": "4.829535",
+                      "locationY": "51.181513",
+                      "standardname": "Herentals"
+                    },
+                    "scheduledArrivalTime": "1789492620",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789492920",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "2",
+                    "station": "Tielen",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821964",
+                      "id": "BE.NMBS.008821964",
+                      "name": "Tielen",
+                      "locationX": "4.893089",
+                      "locationY": "51.241021",
+                      "standardname": "Tielen"
+                    },
+                    "scheduledArrivalTime": "1789493340",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789493460",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  }
+                ]
+              },
+              "departureConnection": "http://irail.be/connections/8821121/20260915/IC4239",
+              "direction": {
+                "name": "Turnhout"
+              },
+              "left": "0",
+              "walking": "0",
+              "occupancy": {
+                "@id": "http://api.irail.be/terms/unknown",
+                "name": "unknown"
+              }
+            },
+            "timebetween": "600",
+            "station": "Antwerpen-Berchem",
+            "stationinfo": {
+              "@id": "http://irail.be/stations/NMBS/008821121",
+              "id": "BE.NMBS.008821121",
+              "name": "Antwerpen-Berchem",
+              "locationX": "4.432221",
+              "locationY": "51.19923",
+              "standardname": "Antwerpen-Berchem"
+            },
+            "vehicle": "BE.NMBS.IC4239",
+            "vehicleinfo": {
+              "name": "BE.NMBS.IC4239",
+              "shortname": "IC 4239",
+              "number": "4239",
+              "type": "IC",
+              "locationX": "0",
+              "locationY": "0",
+              "@id": "http://irail.be/vehicle/IC4239"
+            }
+          }
+        ]
+      },
+      "duration": "5520",
+      "remarks": {
+        "number": "0",
+        "remark": []
+      },
+      "alerts": {
+        "number": "0",
+        "alert": []
+      }
+    },
+    {
+      "id": "2",
+      "departure": {
+        "delay": "0",
+        "station": "Puurs",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008822715",
+          "id": "BE.NMBS.008822715",
+          "name": "Puurs",
+          "locationX": "4.282703",
+          "locationY": "51.07722",
+          "standardname": "Puurs"
+        },
+        "time": "1789491960",
+        "vehicle": "BE.NMBS.S322569",
+        "vehicleinfo": {
+          "name": "BE.NMBS.S322569",
+          "shortname": "S32 2569",
+          "number": "2569",
+          "type": "S32",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/S322569"
+        },
+        "platform": "3",
+        "platforminfo": {
+          "name": "3",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "stops": {
+          "number": "7",
+          "stop": [
+            {
+              "id": "0",
+              "station": "Ruisbroek-Sauvegarde",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822848",
+                "id": "BE.NMBS.008822848",
+                "name": "Ruisbroek-Sauvegarde",
+                "locationX": "4.324998",
+                "locationY": "51.081022",
+                "standardname": "Ruisbroek-Sauvegarde"
+              },
+              "scheduledArrivalTime": "1789492200",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789492200",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "1",
+              "station": "Boom",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822814",
+                "id": "BE.NMBS.008822814",
+                "name": "Boom",
+                "locationX": "4.360694",
+                "locationY": "51.090713",
+                "standardname": "Boom"
+              },
+              "scheduledArrivalTime": "1789492440",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789492560",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "2",
+              "station": "Niel",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824240",
+                "id": "BE.NMBS.008824240",
+                "name": "Niel",
+                "locationX": "4.338589",
+                "locationY": "51.111595",
+                "standardname": "Niel"
+              },
+              "scheduledArrivalTime": "1789492800",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789492800",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "3",
+              "station": "Schelle",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824232",
+                "id": "BE.NMBS.008824232",
+                "name": "Schelle",
+                "locationX": "4.340261",
+                "locationY": "51.12551",
+                "standardname": "Schelle"
+              },
+              "scheduledArrivalTime": "1789492980",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789492980",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "4",
+              "station": "Hemiksem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824224",
+                "id": "BE.NMBS.008824224",
+                "name": "Hemiksem",
+                "locationX": "4.338293",
+                "locationY": "51.136243",
+                "standardname": "Hemiksem"
+              },
+              "scheduledArrivalTime": "1789493160",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789493160",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "5",
+              "station": "Hoboken-Polder",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824158",
+                "id": "BE.NMBS.008824158",
+                "name": "Hoboken-Polder",
+                "locationX": "4.347785",
+                "locationY": "51.182699",
+                "standardname": "Hoboken-Polder"
+              },
+              "scheduledArrivalTime": "1789493520",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789493520",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "6",
+              "station": "Antwerpen-Zuid",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821196",
+                "id": "BE.NMBS.008821196",
+                "name": "Antwerpen-Zuid",
+                "locationX": "4.390259",
+                "locationY": "51.197828",
+                "standardname": "Antwerpen-Zuid"
+              },
+              "scheduledArrivalTime": "1789493760",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789493820",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            }
+          ]
+        },
+        "departureConnection": "http://irail.be/connections/8822715/20260915/S322569",
+        "direction": {
+          "name": "Roosendaal"
+        },
+        "left": "0",
+        "walking": "0",
+        "occupancy": {
+          "@id": "http://api.irail.be/terms/unknown",
+          "name": "unknown"
+        }
+      },
+      "arrival": {
+        "delay": "0",
+        "station": "Turnhout",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008821907",
+          "id": "BE.NMBS.008821907",
+          "name": "Turnhout",
+          "locationX": "4.937415",
+          "locationY": "51.322032",
+          "standardname": "Turnhout"
+        },
+        "time": "1789497480",
+        "vehicle": "BE.NMBS.IC4240",
+        "vehicleinfo": {
+          "name": "BE.NMBS.IC4240",
+          "shortname": "IC 4240",
+          "number": "4240",
+          "type": "IC",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/IC4240"
+        },
+        "platform": "2",
+        "platforminfo": {
+          "name": "2",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "direction": {
+          "name": "Turnhout"
+        },
+        "arrived": "0",
+        "walking": "0",
+        "departureConnection": "http://irail.be/connections/8821907/20260915/IC4240"
+      },
+      "vias": {
+        "number": "1",
+        "via": [
+          {
+            "id": "0",
+            "arrival": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789494120",
+              "vehicle": "BE.NMBS.S322569",
+              "vehicleinfo": {
+                "name": "BE.NMBS.S322569",
+                "shortname": "S32 2569",
+                "number": "2569",
+                "type": "S32",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/S322569"
+              },
+              "platform": "7",
+              "platforminfo": {
+                "name": "7",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "direction": {
+                "name": "Roosendaal"
+              },
+              "arrived": "0",
+              "walking": "0",
+              "departureConnection": "http://irail.be/connections/8821121/20260915/S322569"
+            },
+            "departure": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789494720",
+              "vehicle": "BE.NMBS.IC4240",
+              "vehicleinfo": {
+                "name": "BE.NMBS.IC4240",
+                "shortname": "IC 4240",
+                "number": "4240",
+                "type": "IC",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/IC4240"
+              },
+              "platform": "5",
+              "platforminfo": {
+                "name": "5",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "stops": {
+                "number": "3",
+                "stop": [
+                  {
+                    "id": "0",
+                    "station": "Lier",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821600",
+                      "id": "BE.NMBS.008821600",
+                      "name": "Lier",
+                      "locationX": "4.560614",
+                      "locationY": "51.135758",
+                      "standardname": "Lier"
+                    },
+                    "scheduledArrivalTime": "1789495320",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789495380",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "1",
+                    "station": "Herentals",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821717",
+                      "id": "BE.NMBS.008821717",
+                      "name": "Herentals",
+                      "locationX": "4.829535",
+                      "locationY": "51.181513",
+                      "standardname": "Herentals"
+                    },
+                    "scheduledArrivalTime": "1789496220",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789496520",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "2",
+                    "station": "Tielen",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821964",
+                      "id": "BE.NMBS.008821964",
+                      "name": "Tielen",
+                      "locationX": "4.893089",
+                      "locationY": "51.241021",
+                      "standardname": "Tielen"
+                    },
+                    "scheduledArrivalTime": "1789496940",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789497060",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  }
+                ]
+              },
+              "departureConnection": "http://irail.be/connections/8821121/20260915/IC4240",
+              "direction": {
+                "name": "Turnhout"
+              },
+              "left": "0",
+              "walking": "0",
+              "occupancy": {
+                "@id": "http://api.irail.be/terms/unknown",
+                "name": "unknown"
+              }
+            },
+            "timebetween": "600",
+            "station": "Antwerpen-Berchem",
+            "stationinfo": {
+              "@id": "http://irail.be/stations/NMBS/008821121",
+              "id": "BE.NMBS.008821121",
+              "name": "Antwerpen-Berchem",
+              "locationX": "4.432221",
+              "locationY": "51.19923",
+              "standardname": "Antwerpen-Berchem"
+            },
+            "vehicle": "BE.NMBS.IC4240",
+            "vehicleinfo": {
+              "name": "BE.NMBS.IC4240",
+              "shortname": "IC 4240",
+              "number": "4240",
+              "type": "IC",
+              "locationX": "0",
+              "locationY": "0",
+              "@id": "http://irail.be/vehicle/IC4240"
+            }
+          }
+        ]
+      },
+      "duration": "5520",
+      "remarks": {
+        "number": "0",
+        "remark": []
+      },
+      "alerts": {
+        "number": "0",
+        "alert": []
+      }
+    },
+    {
+      "id": "3",
+      "departure": {
+        "delay": "0",
+        "station": "Puurs",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008822715",
+          "id": "BE.NMBS.008822715",
+          "name": "Puurs",
+          "locationX": "4.282703",
+          "locationY": "51.07722",
+          "standardname": "Puurs"
+        },
+        "time": "1789495560",
+        "vehicle": "BE.NMBS.S322570",
+        "vehicleinfo": {
+          "name": "BE.NMBS.S322570",
+          "shortname": "S32 2570",
+          "number": "2570",
+          "type": "S32",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/S322570"
+        },
+        "platform": "3",
+        "platforminfo": {
+          "name": "3",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "stops": {
+          "number": "7",
+          "stop": [
+            {
+              "id": "0",
+              "station": "Ruisbroek-Sauvegarde",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822848",
+                "id": "BE.NMBS.008822848",
+                "name": "Ruisbroek-Sauvegarde",
+                "locationX": "4.324998",
+                "locationY": "51.081022",
+                "standardname": "Ruisbroek-Sauvegarde"
+              },
+              "scheduledArrivalTime": "1789495800",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789495800",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "1",
+              "station": "Boom",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822814",
+                "id": "BE.NMBS.008822814",
+                "name": "Boom",
+                "locationX": "4.360694",
+                "locationY": "51.090713",
+                "standardname": "Boom"
+              },
+              "scheduledArrivalTime": "1789496040",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789496160",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "2",
+              "station": "Niel",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824240",
+                "id": "BE.NMBS.008824240",
+                "name": "Niel",
+                "locationX": "4.338589",
+                "locationY": "51.111595",
+                "standardname": "Niel"
+              },
+              "scheduledArrivalTime": "1789496400",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789496400",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "3",
+              "station": "Schelle",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824232",
+                "id": "BE.NMBS.008824232",
+                "name": "Schelle",
+                "locationX": "4.340261",
+                "locationY": "51.12551",
+                "standardname": "Schelle"
+              },
+              "scheduledArrivalTime": "1789496580",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789496580",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "4",
+              "station": "Hemiksem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824224",
+                "id": "BE.NMBS.008824224",
+                "name": "Hemiksem",
+                "locationX": "4.338293",
+                "locationY": "51.136243",
+                "standardname": "Hemiksem"
+              },
+              "scheduledArrivalTime": "1789496760",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789496760",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "5",
+              "station": "Hoboken-Polder",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824158",
+                "id": "BE.NMBS.008824158",
+                "name": "Hoboken-Polder",
+                "locationX": "4.347785",
+                "locationY": "51.182699",
+                "standardname": "Hoboken-Polder"
+              },
+              "scheduledArrivalTime": "1789497120",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789497120",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "6",
+              "station": "Antwerpen-Zuid",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821196",
+                "id": "BE.NMBS.008821196",
+                "name": "Antwerpen-Zuid",
+                "locationX": "4.390259",
+                "locationY": "51.197828",
+                "standardname": "Antwerpen-Zuid"
+              },
+              "scheduledArrivalTime": "1789497360",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789497420",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            }
+          ]
+        },
+        "departureConnection": "http://irail.be/connections/8822715/20260915/S322570",
+        "direction": {
+          "name": "Roosendaal"
+        },
+        "left": "0",
+        "walking": "0",
+        "occupancy": {
+          "@id": "http://api.irail.be/terms/unknown",
+          "name": "unknown"
+        }
+      },
+      "arrival": {
+        "delay": "0",
+        "station": "Turnhout",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008821907",
+          "id": "BE.NMBS.008821907",
+          "name": "Turnhout",
+          "locationX": "4.937415",
+          "locationY": "51.322032",
+          "standardname": "Turnhout"
+        },
+        "time": "1789501080",
+        "vehicle": "BE.NMBS.IC4241",
+        "vehicleinfo": {
+          "name": "BE.NMBS.IC4241",
+          "shortname": "IC 4241",
+          "number": "4241",
+          "type": "IC",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/IC4241"
+        },
+        "platform": "2",
+        "platforminfo": {
+          "name": "2",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "direction": {
+          "name": "Turnhout"
+        },
+        "arrived": "0",
+        "walking": "0",
+        "departureConnection": "http://irail.be/connections/8821907/20260915/IC4241"
+      },
+      "vias": {
+        "number": "1",
+        "via": [
+          {
+            "id": "0",
+            "arrival": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789497720",
+              "vehicle": "BE.NMBS.S322570",
+              "vehicleinfo": {
+                "name": "BE.NMBS.S322570",
+                "shortname": "S32 2570",
+                "number": "2570",
+                "type": "S32",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/S322570"
+              },
+              "platform": "7",
+              "platforminfo": {
+                "name": "7",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "direction": {
+                "name": "Roosendaal"
+              },
+              "arrived": "0",
+              "walking": "0",
+              "departureConnection": "http://irail.be/connections/8821121/20260915/S322570"
+            },
+            "departure": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789498320",
+              "vehicle": "BE.NMBS.IC4241",
+              "vehicleinfo": {
+                "name": "BE.NMBS.IC4241",
+                "shortname": "IC 4241",
+                "number": "4241",
+                "type": "IC",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/IC4241"
+              },
+              "platform": "5",
+              "platforminfo": {
+                "name": "5",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "stops": {
+                "number": "3",
+                "stop": [
+                  {
+                    "id": "0",
+                    "station": "Lier",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821600",
+                      "id": "BE.NMBS.008821600",
+                      "name": "Lier",
+                      "locationX": "4.560614",
+                      "locationY": "51.135758",
+                      "standardname": "Lier"
+                    },
+                    "scheduledArrivalTime": "1789498920",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789498980",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "1",
+                    "station": "Herentals",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821717",
+                      "id": "BE.NMBS.008821717",
+                      "name": "Herentals",
+                      "locationX": "4.829535",
+                      "locationY": "51.181513",
+                      "standardname": "Herentals"
+                    },
+                    "scheduledArrivalTime": "1789499820",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789500120",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "2",
+                    "station": "Tielen",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821964",
+                      "id": "BE.NMBS.008821964",
+                      "name": "Tielen",
+                      "locationX": "4.893089",
+                      "locationY": "51.241021",
+                      "standardname": "Tielen"
+                    },
+                    "scheduledArrivalTime": "1789500540",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789500660",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  }
+                ]
+              },
+              "departureConnection": "http://irail.be/connections/8821121/20260915/IC4241",
+              "direction": {
+                "name": "Turnhout"
+              },
+              "left": "0",
+              "walking": "0",
+              "occupancy": {
+                "@id": "http://api.irail.be/terms/unknown",
+                "name": "unknown"
+              }
+            },
+            "timebetween": "600",
+            "station": "Antwerpen-Berchem",
+            "stationinfo": {
+              "@id": "http://irail.be/stations/NMBS/008821121",
+              "id": "BE.NMBS.008821121",
+              "name": "Antwerpen-Berchem",
+              "locationX": "4.432221",
+              "locationY": "51.19923",
+              "standardname": "Antwerpen-Berchem"
+            },
+            "vehicle": "BE.NMBS.IC4241",
+            "vehicleinfo": {
+              "name": "BE.NMBS.IC4241",
+              "shortname": "IC 4241",
+              "number": "4241",
+              "type": "IC",
+              "locationX": "0",
+              "locationY": "0",
+              "@id": "http://irail.be/vehicle/IC4241"
+            }
+          }
+        ]
+      },
+      "duration": "5520",
+      "remarks": {
+        "number": "0",
+        "remark": []
+      },
+      "alerts": {
+        "number": "0",
+        "alert": []
+      }
+    },
+    {
+      "id": "4",
+      "departure": {
+        "delay": "0",
+        "station": "Puurs",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008822715",
+          "id": "BE.NMBS.008822715",
+          "name": "Puurs",
+          "locationX": "4.282703",
+          "locationY": "51.07722",
+          "standardname": "Puurs"
+        },
+        "time": "1789499160",
+        "vehicle": "BE.NMBS.S322571",
+        "vehicleinfo": {
+          "name": "BE.NMBS.S322571",
+          "shortname": "S32 2571",
+          "number": "2571",
+          "type": "S32",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/S322571"
+        },
+        "platform": "3",
+        "platforminfo": {
+          "name": "3",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "stops": {
+          "number": "7",
+          "stop": [
+            {
+              "id": "0",
+              "station": "Ruisbroek-Sauvegarde",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822848",
+                "id": "BE.NMBS.008822848",
+                "name": "Ruisbroek-Sauvegarde",
+                "locationX": "4.324998",
+                "locationY": "51.081022",
+                "standardname": "Ruisbroek-Sauvegarde"
+              },
+              "scheduledArrivalTime": "1789499400",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789499400",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "1",
+              "station": "Boom",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822814",
+                "id": "BE.NMBS.008822814",
+                "name": "Boom",
+                "locationX": "4.360694",
+                "locationY": "51.090713",
+                "standardname": "Boom"
+              },
+              "scheduledArrivalTime": "1789499640",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789499760",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "2",
+              "station": "Niel",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824240",
+                "id": "BE.NMBS.008824240",
+                "name": "Niel",
+                "locationX": "4.338589",
+                "locationY": "51.111595",
+                "standardname": "Niel"
+              },
+              "scheduledArrivalTime": "1789500000",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789500000",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "3",
+              "station": "Schelle",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824232",
+                "id": "BE.NMBS.008824232",
+                "name": "Schelle",
+                "locationX": "4.340261",
+                "locationY": "51.12551",
+                "standardname": "Schelle"
+              },
+              "scheduledArrivalTime": "1789500180",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789500180",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "4",
+              "station": "Hemiksem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824224",
+                "id": "BE.NMBS.008824224",
+                "name": "Hemiksem",
+                "locationX": "4.338293",
+                "locationY": "51.136243",
+                "standardname": "Hemiksem"
+              },
+              "scheduledArrivalTime": "1789500360",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789500360",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "5",
+              "station": "Hoboken-Polder",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008824158",
+                "id": "BE.NMBS.008824158",
+                "name": "Hoboken-Polder",
+                "locationX": "4.347785",
+                "locationY": "51.182699",
+                "standardname": "Hoboken-Polder"
+              },
+              "scheduledArrivalTime": "1789500720",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789500720",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            },
+            {
+              "id": "6",
+              "station": "Antwerpen-Zuid",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821196",
+                "id": "BE.NMBS.008821196",
+                "name": "Antwerpen-Zuid",
+                "locationX": "4.390259",
+                "locationY": "51.197828",
+                "standardname": "Antwerpen-Zuid"
+              },
+              "scheduledArrivalTime": "1789500960",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789501020",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            }
+          ]
+        },
+        "departureConnection": "http://irail.be/connections/8822715/20260915/S322571",
+        "direction": {
+          "name": "Roosendaal"
+        },
+        "left": "0",
+        "walking": "0",
+        "occupancy": {
+          "@id": "http://api.irail.be/terms/unknown",
+          "name": "unknown"
+        }
+      },
+      "arrival": {
+        "delay": "0",
+        "station": "Turnhout",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008821907",
+          "id": "BE.NMBS.008821907",
+          "name": "Turnhout",
+          "locationX": "4.937415",
+          "locationY": "51.322032",
+          "standardname": "Turnhout"
+        },
+        "time": "1789504680",
+        "vehicle": "BE.NMBS.IC4242",
+        "vehicleinfo": {
+          "name": "BE.NMBS.IC4242",
+          "shortname": "IC 4242",
+          "number": "4242",
+          "type": "IC",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/IC4242"
+        },
+        "platform": "2",
+        "platforminfo": {
+          "name": "2",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "direction": {
+          "name": "Turnhout"
+        },
+        "arrived": "0",
+        "walking": "0",
+        "departureConnection": "http://irail.be/connections/8821907/20260915/IC4242"
+      },
+      "vias": {
+        "number": "1",
+        "via": [
+          {
+            "id": "0",
+            "arrival": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789501320",
+              "vehicle": "BE.NMBS.S322571",
+              "vehicleinfo": {
+                "name": "BE.NMBS.S322571",
+                "shortname": "S32 2571",
+                "number": "2571",
+                "type": "S32",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/S322571"
+              },
+              "platform": "7",
+              "platforminfo": {
+                "name": "7",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "direction": {
+                "name": "Roosendaal"
+              },
+              "arrived": "0",
+              "walking": "0",
+              "departureConnection": "http://irail.be/connections/8821121/20260915/S322571"
+            },
+            "departure": {
+              "delay": "0",
+              "station": "Antwerpen-Berchem",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008821121",
+                "id": "BE.NMBS.008821121",
+                "name": "Antwerpen-Berchem",
+                "locationX": "4.432221",
+                "locationY": "51.19923",
+                "standardname": "Antwerpen-Berchem"
+              },
+              "time": "1789501980",
+              "vehicle": "BE.NMBS.IC4242",
+              "vehicleinfo": {
+                "name": "BE.NMBS.IC4242",
+                "shortname": "IC 4242",
+                "number": "4242",
+                "type": "IC",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/IC4242"
+              },
+              "platform": "5",
+              "platforminfo": {
+                "name": "5",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "stops": {
+                "number": "3",
+                "stop": [
+                  {
+                    "id": "0",
+                    "station": "Lier",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821600",
+                      "id": "BE.NMBS.008821600",
+                      "name": "Lier",
+                      "locationX": "4.560614",
+                      "locationY": "51.135758",
+                      "standardname": "Lier"
+                    },
+                    "scheduledArrivalTime": "1789502580",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789502640",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "1",
+                    "station": "Herentals",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821717",
+                      "id": "BE.NMBS.008821717",
+                      "name": "Herentals",
+                      "locationX": "4.829535",
+                      "locationY": "51.181513",
+                      "standardname": "Herentals"
+                    },
+                    "scheduledArrivalTime": "1789503480",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789503720",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "2",
+                    "station": "Tielen",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821964",
+                      "id": "BE.NMBS.008821964",
+                      "name": "Tielen",
+                      "locationX": "4.893089",
+                      "locationY": "51.241021",
+                      "standardname": "Tielen"
+                    },
+                    "scheduledArrivalTime": "1789504140",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789504260",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  }
+                ]
+              },
+              "departureConnection": "http://irail.be/connections/8821121/20260915/IC4242",
+              "direction": {
+                "name": "Turnhout"
+              },
+              "left": "0",
+              "walking": "0",
+              "occupancy": {
+                "@id": "http://api.irail.be/terms/unknown",
+                "name": "unknown"
+              }
+            },
+            "timebetween": "660",
+            "station": "Antwerpen-Berchem",
+            "stationinfo": {
+              "@id": "http://irail.be/stations/NMBS/008821121",
+              "id": "BE.NMBS.008821121",
+              "name": "Antwerpen-Berchem",
+              "locationX": "4.432221",
+              "locationY": "51.19923",
+              "standardname": "Antwerpen-Berchem"
+            },
+            "vehicle": "BE.NMBS.IC4242",
+            "vehicleinfo": {
+              "name": "BE.NMBS.IC4242",
+              "shortname": "IC 4242",
+              "number": "4242",
+              "type": "IC",
+              "locationX": "0",
+              "locationY": "0",
+              "@id": "http://irail.be/vehicle/IC4242"
+            }
+          }
+        ]
+      },
+      "duration": "5520",
+      "remarks": {
+        "number": "0",
+        "remark": []
+      },
+      "alerts": {
+        "number": "0",
+        "alert": []
+      }
+    },
+    {
+      "id": "5",
+      "departure": {
+        "delay": "0",
+        "station": "Puurs",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008822715",
+          "id": "BE.NMBS.008822715",
+          "name": "Puurs",
+          "locationX": "4.282703",
+          "locationY": "51.07722",
+          "standardname": "Puurs"
+        },
+        "time": "1789502460",
+        "vehicle": "BE.NMBS.L2792",
+        "vehicleinfo": {
+          "name": "BE.NMBS.L2792",
+          "shortname": "L 2792",
+          "number": "2792",
+          "type": "L",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/L2792"
+        },
+        "platform": "2",
+        "platforminfo": {
+          "name": "2",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "stops": {
+          "number": "1",
+          "stop": [
+            {
+              "id": "0",
+              "station": "Willebroek",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822608",
+                "id": "BE.NMBS.008822608",
+                "name": "Willebroek",
+                "locationX": "4.356019",
+                "locationY": "51.066343",
+                "standardname": "Willebroek"
+              },
+              "scheduledArrivalTime": "1789502820",
+              "arrivalCanceled": "0",
+              "scheduledDepartureTime": "1789502880",
+              "arrivalDelay": "0",
+              "departureDelay": "0",
+              "departureCanceled": "0",
+              "left": "0",
+              "arrived": "0",
+              "isExtraStop": "0",
+              "platform": "?",
+              "platforminfo": {
+                "name": "?",
+                "normal": "1"
+              }
+            }
+          ]
+        },
+        "departureConnection": "http://irail.be/connections/8822715/20260915/L2792",
+        "direction": {
+          "name": "Leuven"
+        },
+        "left": "0",
+        "walking": "0",
+        "occupancy": {
+          "@id": "http://api.irail.be/terms/unknown",
+          "name": "unknown"
+        }
+      },
+      "arrival": {
+        "delay": "0",
+        "station": "Turnhout",
+        "stationinfo": {
+          "@id": "http://irail.be/stations/NMBS/008821907",
+          "id": "BE.NMBS.008821907",
+          "name": "Turnhout",
+          "locationX": "4.937415",
+          "locationY": "51.322032",
+          "standardname": "Turnhout"
+        },
+        "time": "1789509180",
+        "vehicle": "BE.NMBS.IC3421",
+        "vehicleinfo": {
+          "name": "BE.NMBS.IC3421",
+          "shortname": "IC 3421",
+          "number": "3421",
+          "type": "IC",
+          "locationX": "0",
+          "locationY": "0",
+          "@id": "http://irail.be/vehicle/IC3421"
+        },
+        "platform": "1",
+        "platforminfo": {
+          "name": "1",
+          "normal": "1"
+        },
+        "canceled": "0",
+        "direction": {
+          "name": "Turnhout"
+        },
+        "arrived": "0",
+        "walking": "0",
+        "departureConnection": "http://irail.be/connections/8821907/20260915/IC3421"
+      },
+      "vias": {
+        "number": "1",
+        "via": [
+          {
+            "id": "0",
+            "arrival": {
+              "delay": "0",
+              "station": "Mechelen",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822004",
+                "id": "BE.NMBS.008822004",
+                "name": "Mechelen",
+                "locationX": "4.482785",
+                "locationY": "51.017648",
+                "standardname": "Mechelen"
+              },
+              "time": "1789503600",
+              "vehicle": "BE.NMBS.L2792",
+              "vehicleinfo": {
+                "name": "BE.NMBS.L2792",
+                "shortname": "L 2792",
+                "number": "2792",
+                "type": "L",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/L2792"
+              },
+              "platform": "1",
+              "platforminfo": {
+                "name": "1",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "direction": {
+                "name": "Leuven"
+              },
+              "arrived": "0",
+              "walking": "0",
+              "departureConnection": "http://irail.be/connections/8822004/20260915/L2792"
+            },
+            "departure": {
+              "delay": "0",
+              "station": "Mechelen",
+              "stationinfo": {
+                "@id": "http://irail.be/stations/NMBS/008822004",
+                "id": "BE.NMBS.008822004",
+                "name": "Mechelen",
+                "locationX": "4.482785",
+                "locationY": "51.017648",
+                "standardname": "Mechelen"
+              },
+              "time": "1789506300",
+              "vehicle": "BE.NMBS.IC3421",
+              "vehicleinfo": {
+                "name": "BE.NMBS.IC3421",
+                "shortname": "IC 3421",
+                "number": "3421",
+                "type": "IC",
+                "locationX": "0",
+                "locationY": "0",
+                "@id": "http://irail.be/vehicle/IC3421"
+              },
+              "platform": "3",
+              "platforminfo": {
+                "name": "3",
+                "normal": "1"
+              },
+              "canceled": "0",
+              "stops": {
+                "number": "3",
+                "stop": [
+                  {
+                    "id": "0",
+                    "station": "Lier",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821600",
+                      "id": "BE.NMBS.008821600",
+                      "name": "Lier",
+                      "locationX": "4.560614",
+                      "locationY": "51.135758",
+                      "standardname": "Lier"
+                    },
+                    "scheduledArrivalTime": "1789507260",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789507320",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "1",
+                    "station": "Herentals",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821717",
+                      "id": "BE.NMBS.008821717",
+                      "name": "Herentals",
+                      "locationX": "4.829535",
+                      "locationY": "51.181513",
+                      "standardname": "Herentals"
+                    },
+                    "scheduledArrivalTime": "1789508160",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789508280",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  },
+                  {
+                    "id": "2",
+                    "station": "Tielen",
+                    "stationinfo": {
+                      "@id": "http://irail.be/stations/NMBS/008821964",
+                      "id": "BE.NMBS.008821964",
+                      "name": "Tielen",
+                      "locationX": "4.893089",
+                      "locationY": "51.241021",
+                      "standardname": "Tielen"
+                    },
+                    "scheduledArrivalTime": "1789508700",
+                    "arrivalCanceled": "0",
+                    "scheduledDepartureTime": "1789508760",
+                    "arrivalDelay": "0",
+                    "departureDelay": "0",
+                    "departureCanceled": "0",
+                    "left": "0",
+                    "arrived": "0",
+                    "isExtraStop": "0",
+                    "platform": "?",
+                    "platforminfo": {
+                      "name": "?",
+                      "normal": "1"
+                    }
+                  }
+                ]
+              },
+              "departureConnection": "http://irail.be/connections/8822004/20260915/IC3421",
+              "direction": {
+                "name": "Turnhout"
+              },
+              "left": "0",
+              "walking": "0",
+              "occupancy": {
+                "@id": "http://api.irail.be/terms/unknown",
+                "name": "unknown"
+              }
+            },
+            "timebetween": "2700",
+            "station": "Mechelen",
+            "stationinfo": {
+              "@id": "http://irail.be/stations/NMBS/008822004",
+              "id": "BE.NMBS.008822004",
+              "name": "Mechelen",
+              "locationX": "4.482785",
+              "locationY": "51.017648",
+              "standardname": "Mechelen"
+            },
+            "vehicle": "BE.NMBS.IC3421",
+            "vehicleinfo": {
+              "name": "BE.NMBS.IC3421",
+              "shortname": "IC 3421",
+              "number": "3421",
+              "type": "IC",
+              "locationX": "0",
+              "locationY": "0",
+              "@id": "http://irail.be/vehicle/IC3421"
+            }
+          }
+        ]
+      },
+      "duration": "6720",
+      "remarks": {
+        "number": "0",
+        "remark": []
+      },
+      "alerts": {
+        "number": "0",
+        "alert": []
+      }
+    }
+  ]
+}
