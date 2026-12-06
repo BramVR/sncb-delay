@@ -1,0 +1,17 @@
+{
+  "puurs-turnhout-2026-12-04-1706": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=041226&time=1706&timesel=departure&results=6&format=json&lang=nl",
+  "puurs-turnhout-2026-12-06-0906": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=061226&time=0906&timesel=departure&results=6&format=json&lang=nl",
+  "puurs-turnhout-2026-12-04-1710": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=041226&time=1710&timesel=departure&results=6&format=json&lang=nl",
+  "puurs-turnhout-2026-12-04-1636": "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821907&date=041226&time=1636&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1714": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1714&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1729": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1729&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1739": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1739&timesel=departure&results=6&format=json&lang=nl",
+  "puurs-turnhout-2026-12-06-0836": "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821907&date=061226&time=0836&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-06-0915": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=061226&time=0915&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1759": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1759&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1809": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1809&timesel=departure&results=6&format=json&lang=nl",
+  "puurs-id-turnhout-2026-12-04-1706": "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821907&date=041226&time=1706&timesel=departure&results=6&format=json&lang=nl",
+  "puurs-id-turnhout-2026-12-06-0906": "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821907&date=061226&time=0906&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-06-0945": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=061226&time=0945&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1744": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1744&timesel=departure&results=6&format=json&lang=nl"
+}

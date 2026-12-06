@@ -1,0 +1,23 @@
+{
+  "name": "sncb-delay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Check SNCB/NMBS train delays and prepare compensation claims. JSON-first CLI for agents.",
+  "type": "module",
+  "bin": {
+    "sncb-delay": "bin/sncb-delay.js"
+  },
+  "scripts": {
+    "check:types": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "gate": "npm run check:types && npm test",
+    "record-fixtures": "node scripts/record-fixtures.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

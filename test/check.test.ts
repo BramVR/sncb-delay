@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { runCheck } from "../src/cli.ts";
+import { CliError } from "../src/errors.ts";
+import { ACCEPTANCE, deps, keysDeep } from "./helpers.ts";
+
+type Check = any;
+
+async function check(args: string[], inputs: Record<string, string> = {}): Promise<Check> {
+  const result = await runCheck(args, deps(inputs));
+  assert.equal(result.code, 0);
+  return result.output;
+}
+
+const legSummary = (legs: any[]) =>
+  legs.map((l) => `${l.train} ${l.from.station.name} ${l.from.planned.slice(11, 16)} -> ${l.to.station.name} ${l.to.planned.slice(11, 16)}`);
+
+describe("check", () => {
+  it("returns the planned itinerary and refuses to invent actuals when iRail has no realtime", async () => {
+    const d = deps();
+    const out: Check = (await runCheck([...ACCEPTANCE, "--ticket", "flex"], d)).output;
+
+    assert.deepEqual(legSummary(out.planned.legs), [
+      "S32 2567 Puurs 17:06 -> Antwerpen-Berchem 17:42",
+      "IC 4238 Antwerpen-Berchem 17:52 -> Turnhout 18:38",
+    ]);
+    assert.equal(out.planned.departure, "2026-12-04T17:06:00+01:00");
+    assert.equal(out.planned.arrival, "2026-12-04T18:38:00+01:00");
+    assert.equal(out.actuals.available, false);
+    assert.deepEqual(out.actuals.sources, []);
+    assert.equal(out.actuals.tried[0].source, "irail");
+    assert.equal(out.actualArrival, null);
+    assert.equal(out.delayMinutes, null);
+    assert.equal(out.compensation.tracks[0].reached, null);
+    assert.ok(out.notes.some((n: string) => n.includes("delay-certificate")));
+    assert.ok(!keysDeep(out).some((k) => k.startsWith("amount") || k === "priceEur"));
+    assert.match(d.fetch.calls[0]!.userAgent!, /^sncb-delay\/\S+ \(\+https:\/\/github\.com\/BramVR\/sncb-delay\)$/);
+  });
+
+  it("finds the fastest catchable alternative after a missed transfer (25 min late)", async () => {
+    const out = await check([...ACCEPTANCE, "--ticket", "flex", "--delay", "S32 2567=25"]);
+
+    assert.equal(out.actuals.available, true);
+    assert.deepEqual(out.actuals.sources, [{ kind: "manual", label: "--delay/--observed-arrival flags" }]);
+    assert.deepEqual(
+      out.missedConnections.map((m: any) => [m.atStation.name, m.train, m.arrivedAt, m.reason]),
+      [["Antwerpen-Berchem", "IC 4238", "2026-12-04T18:07:00+01:00", "missed"]],
+    );
+    assert.deepEqual(legSummary(out.fastestAlternative.legs), ["IC 4239 Antwerpen-Berchem 18:52 -> Turnhout 19:38"]);
+    assert.deepEqual(out.fastestAlternative.assumedOnTime, ["IC 4239"]);
+    assert.equal(out.actualArrival, "2026-12-04T19:38:00+01:00");
+    assert.equal(out.arrivalBasis, "computed");
+    assert.equal(out.delayMinutes, 60);
+    assert.deepEqual(
+      out.compensation.tracks.map((t: any) => [t.track, t.reached, t.claimDeadline]),
+      [["occasional-long-delay", true, "2027-03-04"]],
+    );
+  });
+
+  it("catches the L train via Lier when only 15 min late", async () => {
+    const out = await check([...ACCEPTANCE, "--ticket", "flex", "--delay", "S32 2567=15"]);
+
+    assert.deepEqual(legSummary(out.fastestAlternative.legs), [
+      "L 2867 Antwerpen-Berchem 18:04 -> Lier 18:17",
+      "IC 3416 Lier 18:22 -> Turnhout 18:53",
+    ]);
+    assert.equal(out.actualArrival, "2026-12-04T18:53:00+01:00");
+    assert.equal(out.delayMinutes, 15);
+    assert.equal(out.compensation.tracks[0].reached, false);
+  });
+
+  it("uses iRail realtime when the response carries it", async () => {
+    const out = await check(["--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06"]);
+
+    assert.equal(out.actuals.available, true);
+    assert.equal(out.actuals.sources[0].kind, "irail");
+    assert.deepEqual(out.planned.legs.map((l: any) => [l.train, l.to.delay]), [["S32 2559", 1], ["IC 4230", 2]]);
+    assert.equal(out.actualArrival, "2026-12-06T10:49:00+01:00");
+    assert.equal(out.delayMinutes, 2);
+  });
+
+  it("treats realtime for stops that have not happened yet as unknown", async () => {
+    const beforeArrival = Date.parse("2026-12-06T10:00:00+01:00");
+    const out: Check = (
+      await runCheck(["--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06"], {
+        ...deps(),
+        now: () => beforeArrival,
+      })
+    ).output;
+
+    assert.equal(out.actuals.available, false);
+    assert.equal(out.actualArrival, null);
+    assert.equal(out.planned.legs[0].to.delay, 1);
+    assert.equal(out.planned.legs[0].to.forecast, undefined);
+    assert.equal(out.planned.legs[1].to.forecast, true);
+  });
+
+  it("does not report an arrival that is still in the future", async () => {
+    const beforeArrival = Date.parse("2026-12-06T10:00:00+01:00");
+    const out: Check = (
+      await runCheck(["--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06", "--delay", "IC 4230=70"], {
+        ...deps(),
+        now: () => beforeArrival,
+      })
+    ).output;
+
+    assert.equal(out.actuals.available, false);
+    assert.equal(out.actualArrival, null);
+    assert.equal(out.delayMinutes, null);
+    assert.equal(out.compensation.tracks[0].reached, null);
+    assert.ok(out.notes.some((n: string) => n.includes("not finished")));
+  });
+
+  it("ignores iRail realtime with --offline", async () => {
+    const out = await check(["--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06", "--offline"]);
+    assert.equal(out.actuals.available, false);
+    assert.equal(out.actualArrival, null);
+  });
+
+  describe("season ticket with a 35 min delay", () => {
+    const actuals = JSON.stringify({
+      source: "delay certificate",
+      trains: { S322567: { arrivalDelay: 0 }, "IC 4238": { departureDelay: 0, arrivalDelay: 35 } },
+    });
+
+    it("counts the trip toward frequent delays and prints no money without --price", async () => {
+      const out = await check([...ACCEPTANCE, "--ticket", "season", "--actuals", "cert.json"], { "cert.json": actuals });
+      assert.equal(out.delayMinutes, 35);
+      assert.deepEqual(out.actuals.sources, [{ kind: "manual", label: "delay certificate" }]);
+      assert.deepEqual(
+        out.compensation.tracks.map((t: any) => [t.track, t.reached]),
+        [["occasional-long-delay", false], ["frequent-delays", true]],
+      );
+      const frequent = out.compensation.tracks[1];
+      assert.deepEqual(frequent.filingWindow, { opens: "2027-06-04", closes: "2027-09-04", basis: "if this trip is the first qualifying delay" });
+      assert.ok(!keysDeep(out).some((k) => k.startsWith("amount")));
+    });
+
+    it("adds amounts with --price", async () => {
+      const out = await check([...ACCEPTANCE, "--ticket", "season", "--price", "10", "--actuals", "-"], { "-": actuals });
+      assert.equal(out.compensation.tracks[0].amountEur, 0);
+      assert.equal(out.compensation.tracks[1].amountEurPerQualifyingDelay, 5);
+    });
+  });
+
+  it("takes min(observed, computed) when an observed arrival is given", async () => {
+    const out = await check([...ACCEPTANCE, "--delay", "S32 2567=25", "--observed-arrival", "19:30"]);
+    assert.equal(out.actualArrival, "2026-12-04T19:30:00+01:00");
+    assert.equal(out.arrivalBasis, "min(observed, computed)");
+    assert.equal(out.delayMinutes, 52);
+  });
+
+  it("uses the observed arrival alone when nothing can be computed", async () => {
+    const out = await check([...ACCEPTANCE, "--observed-arrival", "19:45"]);
+    assert.equal(out.actuals.available, true);
+    assert.equal(out.arrivalBasis, "observed");
+    assert.equal(out.delayMinutes, 67);
+  });
+
+  it("does not depend on the machine time zone", async () => {
+    const original = process.env.TZ;
+    const outputs: string[] = [];
+    try {
+      for (const tz of ["UTC", "Asia/Tokyo", "America/Los_Angeles"]) {
+        process.env.TZ = tz;
+        outputs.push(JSON.stringify(await check([...ACCEPTANCE, "--delay", "S32 2567=25"])));
+      }
+    } finally {
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
+    }
+    assert.equal(new Set(outputs).size, 1);
+    assert.equal(JSON.parse(outputs[0]!).planned.departure, "2026-12-04T17:06:00+01:00");
+  });
+
+  it("exits 2 and lists nearest departures when none matches --dep", async () => {
+    await assert.rejects(runCheck(["--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:10"], deps()), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.equal(err.code, "no_matching_departure");
+      assert.equal(err.exitCode, 2);
+      assert.deepEqual((err.details!.nearest as any[])[0], { departure: "18:06", trains: ["S32 2568", "IC 4239"] });
+      return true;
+    });
+  });
+
+  it("rejects a date that does not exist", async () => {
+    await assert.rejects(
+      runCheck(["--date", "2026-02-30", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"], deps()),
+      (err: unknown) => err instanceof CliError && err.code === "usage",
+    );
+  });
+
+  it("reports an unreadable actuals file as an input error", async () => {
+    await assert.rejects(
+      runCheck([...ACCEPTANCE, "--actuals", "missing.json"], deps()),
+      (err: unknown) => err instanceof CliError && err.code === "input_error",
+    );
+  });
+
+  it("rejects a departure time inside the spring DST gap", async () => {
+    await assert.rejects(
+      runCheck(["--date", "2026-03-29", "--from", "Puurs", "--to", "Turnhout", "--dep", "02:30"], deps()),
+      (err: unknown) => err instanceof CliError && err.code === "usage",
+    );
+  });
+
+  it("rejects an observed arrival inside the spring DST gap", async () => {
+    await assert.rejects(
+      runCheck(["--date", "2026-03-29", "--from", "Puurs", "--to", "Turnhout", "--dep", "01:00", "--observed-arrival", "02:30"], deps()),
+      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals",
+    );
+  });
+
+  it("rejects delays too large to be real", async () => {
+    await assert.rejects(
+      runCheck([...ACCEPTANCE, "--delay", "S32 2567=1000000000000"], deps()),
+      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals",
+    );
+  });
+
+  it("rejects unknown keys in the actuals file", async () => {
+    const bad = JSON.stringify({ trains: { "IC 4238": { arrivalDelai: 5 } } });
+    await assert.rejects(runCheck([...ACCEPTANCE, "--actuals", "x"], deps({ x: bad })), (err) => {
+      assert.ok(err instanceof CliError);
+      assert.equal(err.code, "invalid_actuals");
+      return true;
+    });
+  });
+});
