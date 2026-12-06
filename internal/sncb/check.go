@@ -62,8 +62,13 @@ type ActualsStatus struct {
 	Evidence []Evidence `json:"evidence"`
 }
 
+// rulesVersion says which rules computed a check@1 document, so claim can trust its certainty. 2: the
+// store reads actual times in the repeated autumn hour as missing. Documents without it predate that.
+const rulesVersion = 2
+
 type CheckOutput struct {
 	Schema             string             `json:"schema"`
+	RulesVersion       int                `json:"rulesVersion"`
 	Query              QueryOut           `json:"query"`
 	Planned            PlannedOut         `json:"planned"`
 	Actuals            ActualsStatus      `json:"actuals"`
@@ -260,7 +265,10 @@ type measured struct {
 	fastestAlternative          *Alternative
 	fasterIfOnTime              *Alternative
 	unusable                    []string
+	observed                    *observation
 }
+
+type observation struct{ arrival, label string }
 
 // certaintyOf is the one place that decides whether a result is proof; scan and claim only read it.
 func certaintyOf(m measured) Certainty {
@@ -299,6 +307,12 @@ func certaintyOf(m measured) Certainty {
 	if len(m.unusable) > 0 {
 		reasons = append(reasons, "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: "+strings.Join(m.unusable, "; "))
 		steps.add(certificateStep)
+	}
+	// A typed wall time in the repeated autumn hour names two instants an hour apart; check had to pick
+	// one. Only one that decided the arrival counts. iRail and stored times are instants and need no such rule.
+	if o := m.observed; o != nil && inRepeatedHour(floorDiv(fromIso(o.arrival), 1000)) {
+		reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart", o.arrival[11:16], o.label))
+		steps.add(fmt.Sprintf(`Get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" instead of an observed arrival.`, delayCertificateURL))
 	}
 	return Certainty{len(reasons) == 0, reasons, steps.values()}
 }
@@ -339,6 +353,49 @@ func markOverrides(evidence []Evidence, legs []Leg, manual *ManualActuals) []str
 	return notes
 }
 
+// observedCandidates are the instants an observed wall time may name: on the travel date (both in the
+// repeated autumn hour) and the next day. Checked before any request: a time in the spring gap on the
+// day the trip reaches it (the travel date from --dep on, else the next day) does not exist.
+func observedCandidates(q checkQuery, wall string) ([]int64, error) {
+	sameDay := brusselsInstants(q.date, wall)
+	nextDay := brusselsInstants(addDays(q.date, 1), wall)
+	reached := nextDay
+	if wall >= q.dep {
+		reached = sameDay
+	}
+	if len(reached) == 0 {
+		return nil, cliError("invalid_actuals", fmt.Sprintf("observed arrival %s does not exist in Belgium on that date (DST change)", wall))
+	}
+	return append(sameDay, nextDay...), nil
+}
+
+const maxObservedOffPlanMs = 12 * 3_600_000
+
+// observedInstant is the candidate nearest the selected journey's planned arrival. Never ordered from a
+// departure: --dep may name another instant than the train's (02:50+01:00 for 02:50+02:00), and an HH:MM
+// read against a departure with seconds (17:10:20) rolled 17:10 to the next day. It cannot precede the
+// planned departure's minute, but may precede the train's actual one: the traveller could take any later
+// train instead.
+func observedInstant(wall string, candidates []int64, journey Journey) (string, error) {
+	first := journey.Legs[0]
+	plannedArrival := fromIso(journey.last().To.Planned)
+	off := func(ms int64) int64 { return abs64(ms - plannedArrival) }
+	at := candidates[0]
+	for _, ms := range candidates[1:] {
+		if off(ms) < off(at) {
+			at = ms
+		}
+	}
+	if off(at) > maxObservedOffPlanMs {
+		return "", cliError("invalid_actuals", fmt.Sprintf("observed arrival %s is not within 12 hours of the planned arrival %s", wall, toIso(plannedArrival)[11:]))
+	}
+	due := floorDiv(fromIso(first.From.Planned), minuteMs) * minuteMs
+	if at < due {
+		return "", cliError("invalid_actuals", fmt.Sprintf("observed arrival %s (%s, nearest the planned arrival) is before the train was due to leave %s at %s", wall, toIso(at)[11:], first.From.Station.Name, toIso(due)[11:]))
+	}
+	return toIso(at), nil
+}
+
 type labeledConnections struct {
 	label       string
 	connections Connections
@@ -349,16 +406,14 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if localTime(depMs) != q.dep {
 		return nil, cliError("usage", fmt.Sprintf("--dep: %s does not exist on %s in Belgium (DST change)", q.dep, q.date))
 	}
-	var observedArrival *string
+	observedWall := ""
+	var candidates []int64
 	if q.manual != nil && q.manual.ObservedArrival != "" {
-		ms := brusselsToEpoch(q.date, q.manual.ObservedArrival)
-		if ms < depMs {
-			ms = brusselsToEpoch(addDays(q.date, 1), q.manual.ObservedArrival)
+		observedWall = q.manual.ObservedArrival
+		var err error
+		if candidates, err = observedCandidates(q, observedWall); err != nil {
+			return nil, err
 		}
-		if localTime(ms) != q.manual.ObservedArrival {
-			return nil, cliError("invalid_actuals", fmt.Sprintf("observed arrival %s does not exist in Belgium on that date (DST change)", q.manual.ObservedArrival))
-		}
-		observedArrival = ptr(toIso(ms))
 	}
 	// By wall-clock minute, like the Infrabel plan: per UTC offset, the earliest planned arrival among
 	// the journeys leaving in that minute, never response order.
@@ -512,6 +567,14 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 
 	first := planned.Legs[0]
 	last := planned.last()
+	var observedArrival *string
+	if observedWall != "" {
+		at, err := observedInstant(observedWall, candidates, planned)
+		if err != nil {
+			return nil, err
+		}
+		observedArrival = &at
+	}
 
 	ev, err := evaluate(planned, minTransfer, observedArrival, findAlternatives)
 	if err != nil {
@@ -600,6 +663,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 
 	out := &CheckOutput{
 		Schema:             "sncb-delay/check@1",
+		RulesVersion:       rulesVersion,
 		Query:              QueryOut{q.date, q.from, q.to, q.dep, q.ticket, q.price, q.minTransfer, q.offline},
 		Planned:            PlannedOut{basis, first.From.Planned, last.To.Planned, planned.Legs},
 		Actuals:            actuals,
@@ -615,7 +679,13 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		out.ActualArrival, out.ArrivalBasis, out.DelayMinutes, out.DelaySeconds = ev.ActualArrival, ev.ArrivalBasis, ev.DelayMinutes, ev.DelaySeconds
 		delayMinutes = ev.DelayMinutes
 	}
-	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values()})
+	// An observed arrival later than the computed one decided nothing, whichever instant it names. A tie
+	// counts as deciding: the wall time's other instant could be the earlier one.
+	var deciding *observation
+	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
+		deciding = &observation{*observedArrival, q.manual.Label}
+	}
+	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

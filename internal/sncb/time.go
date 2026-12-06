@@ -42,6 +42,20 @@ func brusselsToEpoch(date, hhmm string) int64 {
 	return wall - offsetMinutes(first)*minuteMs
 }
 
+// brusselsInstants is every instant the wall clock reads hhmm on date, ascending: none in the spring
+// gap, two in the hour repeated on the autumn change. Offsets move by one hour, so the instants lie
+// within an hour of brusselsToEpoch's.
+func brusselsInstants(date, hhmm string) []int64 {
+	near := brusselsToEpoch(date, hhmm)
+	var out []int64
+	for _, ms := range []int64{near - 3_600_000, near, near + 3_600_000} {
+		if localDate(ms) == date && localTime(ms) == hhmm {
+			out = append(out, ms)
+		}
+	}
+	return out
+}
+
 // Ingest converts millions of Infrabel timestamps: cache each local hour's start, since Belgian
 // offsets only change on the hour. Accepts "H:MM:SS" or "HH:MM:SS" (Infrabel drops leading zeros).
 // The wall hour repeated on the autumn change (02:00-02:59) maps to its first instance; ingest

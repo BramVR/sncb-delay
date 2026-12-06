@@ -354,7 +354,13 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		return Evaluation{}, err
 	}
 	var unverified *trip
-	if baseline, _ := combine(t.arrival, observed); baseline != nil && *baseline > plannedArrival {
+	// An HH:MM observation is some instant in that minute: an alternative arriving any time in it explains
+	// the observation, so the cutoff for adopting one is the minute's last ms, not HH:MM:00.
+	var observedCutoff *int64
+	if observed != nil {
+		observedCutoff = ptr(*observed + minuteMs - 1)
+	}
+	if baseline, _ := combine(t.arrival, observedCutoff); baseline != nil && *baseline > plannedArrival {
 		if t, unverified, err = fasterFromBoardings(planned, t, *baseline, w); err != nil {
 			return Evaluation{}, err
 		}

@@ -355,18 +355,76 @@ func runScan(args []string, d Deps) (any, error) {
 
 // savedCheck holds what claim needs to judge a saved check's certainty.
 type savedCheck struct {
-	basis     *string
-	certainty any // as saved, nil when the check predates certainty
-	definite  bool
-	reasons   []string
-	times     []string // actualArrival, then each evidence record's actual time
+	raw          any // the whole document, for a legacy one's trip times
+	rulesVersion *float64
+	basis        *string
+	certainty    any // as saved, nil when the check predates certainty
+	definite     bool
+	reasons      []string
+	departure    string
+	arrival      string
+	actual       *string
 }
 
-// certaintyOf: a document without certainty is definite only on a timetable itinerary (main's check@1
-// at 349f23c has no basis and always used iRail). A check saved before the store read actual times in
-// the repeated autumn hour as missing may rest on them and still say definite (S1 1974, 2026-10-25:
-// 67 min by route order, 446 s by Infrabel's DELAY_ARR): the store's rule, applied to the saved times.
+var isoInstant = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$`)
+
+// tripInstants are the trip's own times in a legacy document, in epoch ms, read field by field: free
+// text such as a provenance label may hold an ISO string too. A missing or malformed field is skipped.
+func tripInstants(doc any) []int64 {
+	get := func(v any, keys ...string) any { got, _ := field(v, keys...); return got }
+	each := func(v any) []any { l, _ := v.([]any); return l }
+	var times []any
+	legs := func(v any) {
+		for _, leg := range each(v) {
+			times = append(times, get(leg, "from", "planned"), get(leg, "to", "planned"))
+		}
+	}
+	times = append(times, get(doc, "planned", "departure"), get(doc, "planned", "arrival"))
+	legs(get(doc, "planned", "legs"))
+	times = append(times, get(doc, "actualArrival"))
+	for _, m := range each(get(doc, "missedConnections")) {
+		times = append(times, get(m, "plannedDeparture"), get(m, "actualDeparture"), get(m, "arrivedAt"))
+	}
+	for _, key := range []string{"fastestAlternative", "fasterIfOnTime"} {
+		alt := get(doc, key)
+		times = append(times, get(alt, "arrival"))
+		legs(get(alt, "legs"))
+	}
+	for _, e := range each(get(doc, "actuals", "evidence")) {
+		times = append(times, get(e, "boarding", "planned"), get(e, "boarding", "actual"), get(e, "alighting", "planned"), get(e, "alighting", "actual"))
+	}
+	var out []int64
+	for _, t := range times {
+		if s, ok := t.(string); ok && isoInstant.MatchString(s) {
+			if ms, ok := parseInstant(s); ok {
+				out = append(out, ms)
+			}
+		}
+	}
+	return out
+}
+
+// touchesRepeatedHour: whether [fromMs, toMs] touches either instance of the repeated autumn hour.
+// Offsets change on the UTC hour, so testing each UTC hour the window touches is exact.
+func touchesRepeatedHour(fromMs, toMs int64) bool {
+	for hour := floorDiv(fromMs, 3_600_000) * 3_600_000; hour <= toMs; hour += 3_600_000 {
+		if inRepeatedHour(hour / 1000) {
+			return true
+		}
+	}
+	return false
+}
+
+// certaintyOf: a current document (rulesVersion 2+) is judged exactly as check computed it. Without
+// certainty a document is definite only on a timetable itinerary (main's check@1 at 349f23c has no
+// basis and always used iRail). A legacy one through the repeated autumn hour may rest on a train the
+// old store ruled out by misplacing its times, which no field shows: the window spans every time of the
+// trip and starts no later than the departure's day. main (349f23c) read an observed HH:MM as the first
+// instant after --dep, so a fresh check rejects anything over 12 h from the plan.
 func (s savedCheck) certaintyOf() (any, bool, []string) {
+	if s.rulesVersion != nil && *s.rulesVersion >= rulesVersion {
+		return s.certainty, s.definite, s.reasons
+	}
 	certainty, definite, reasons := s.certainty, s.definite, s.reasons
 	if certainty == nil {
 		definite, reasons = true, []string{}
@@ -376,27 +434,25 @@ func (s savedCheck) certaintyOf() (any, bool, []string) {
 		}
 		certainty = Obj{{"definite", definite}, {"reasons", reasons}}
 	}
-	unplaced := newSet()
-	for _, t := range s.times {
-		if ms, _ := parseInstant(t); inRepeatedHour(floorDiv(ms, 1000)) {
-			unplaced.add(t)
+	added := slices.Clone(reasons)
+	arrival, _ := parseInstant(s.arrival)
+	if s.actual != nil {
+		if actual, _ := parseInstant(*s.actual); abs64(actual-arrival) > maxObservedOffPlanMs {
+			added = append(added, "observed arrival more than 12 h from the plan; rerun check")
 		}
 	}
-	if unplaced.size() == 0 {
+	departure, _ := parseInstant(s.departure)
+	start, end := brusselsToEpoch(localDate(departure), "00:00"), int64(math.MinInt64)
+	for _, t := range tripInstants(s.raw) {
+		start, end = min(start, t), max(end, t)
+	}
+	if touchesRepeatedHour(start, end) {
+		added = append(added, "the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check")
+	}
+	if len(added) == len(reasons) {
 		return certainty, definite, reasons
 	}
-	times := unplaced.values()
-	slices.SortStableFunc(times, func(a, b string) int {
-		x, _ := parseInstant(a)
-		y, _ := parseInstant(b)
-		return cmpInt64(x, y)
-	})
-	listed := make([]string, len(times))
-	for i, t := range times {
-		listed[i] = t[min(11, len(t)):]
-	}
-	reasons = append(slices.Clone(reasons), fmt.Sprintf("official times in the repeated autumn hour cannot be placed (%s); rerun check", strings.Join(listed, ", ")))
-	return Obj{{"definite", false}, {"reasons", reasons}}, false, reasons
+	return Obj{{"definite", false}, {"reasons", added}}, false, added
 }
 
 var esDateTime = regexp.MustCompile(`^(\d{4}|[+-]\d{6})(?:-(\d{2})(?:-(\d{2}))?)?(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$`)
@@ -446,6 +502,11 @@ func parseInstant(s string) (int64, bool) {
 	return t, t >= -8_640_000_000_000_000 && t <= 8_640_000_000_000_000
 }
 
+func isInstantString(s string) bool {
+	_, ok := parseInstant(s)
+	return ok
+}
+
 // parseCheck validates exactly the fields claim reads; the document comes from a file or stdin.
 func parseCheck(text string) (claimable, error) {
 	raw, err := parseJSON(text)
@@ -468,36 +529,20 @@ func parseCheck(text string) (claimable, error) {
 	}
 	c := claimable{trains: []string{}, trainsTaken: []string{}}
 	// basis, certainty and evidence are optional: a check@1 saved before them must still be read.
-	saved := savedCheck{reasons: []string{}}
+	saved := savedCheck{raw: raw, reasons: []string{}}
+	if version, has := field(raw, "rulesVersion"); has {
+		n, isNumber := version.(float64)
+		if _, hasCertainty := field(raw, "certainty"); !isNumber || !isInteger(n) || !hasCertainty {
+			return claimable{}, invalid
+		}
+		saved.rulesVersion = &n
+	}
 	if basis, has := field(raw, "planned", "basis"); has {
 		s, isString := basis.(string)
 		if !isString {
 			return claimable{}, invalid
 		}
 		saved.basis = &s
-	}
-	if evidence, has := field(raw, "actuals", "evidence"); has {
-		list, isList := evidence.([]any)
-		if !isList {
-			return claimable{}, invalid
-		}
-		for _, e := range list {
-			for _, side := range []string{"boarding", "alighting"} {
-				record, _ := field(e, side)
-				if record == nil {
-					if _, present := field(e, side); present {
-						continue
-					}
-					return claimable{}, invalid
-				}
-				actual, _ := field(record, "actual")
-				s, isString := actual.(string)
-				if _, ok := parseInstant(s); !isString || !ok {
-					return claimable{}, invalid
-				}
-				saved.times = append(saved.times, s)
-			}
-		}
 	}
 	if certainty, has := field(raw, "certainty"); has {
 		definite, isBool := field(certainty, "definite")
@@ -529,12 +574,13 @@ func parseCheck(text string) (claimable, error) {
 	if c.date, ok = str(raw, "query", "date"); !ok {
 		return claimable{}, invalid
 	}
-	if c.departure, ok = str(planned, "departure"); !ok {
+	if c.departure, ok = str(planned, "departure"); !ok || !isInstantString(c.departure) {
 		return claimable{}, invalid
 	}
-	if c.arrival, ok = str(planned, "arrival"); !ok || !isList || len(legList) == 0 {
+	if c.arrival, ok = str(planned, "arrival"); !ok || !isInstantString(c.arrival) || !isList || len(legList) == 0 {
 		return claimable{}, invalid
 	}
+	saved.departure, saved.arrival = c.departure, c.arrival
 	for i, l := range legList {
 		train, ok1 := str(l, "train")
 		from, ok2 := str(l, "from", "station", "name")
@@ -553,7 +599,7 @@ func parseCheck(text string) (claimable, error) {
 			return claimable{}, invalid
 		}
 		c.actualArrival = &s
-		saved.times = append([]string{s}, saved.times...)
+		saved.actual = &s
 	} else if !hasActual || actual != nil {
 		return claimable{}, invalid
 	}
