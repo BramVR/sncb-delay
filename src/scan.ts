@@ -41,6 +41,10 @@ const FREQUENT_WINDOW_MONTHS = 6;
 const hhmm = (iso: string) => iso.slice(11, 16);
 const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
 
+// Infrabel data shows when the train ran late, never who was on it.
+export const TRAVEL_CAVEAT =
+  "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming.";
+
 const CERTIFICATE_STEP = `Get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and run check with manual actuals.`;
 
 // 0: under 30 minutes, 1: 30-59, 2: 60 or more.
@@ -160,6 +164,7 @@ export async function scan(q: ScanQuery, ctx: CheckContext) {
   return {
     schema: "sncb-delay/scan@1",
     query: q,
+    caveat: TRAVEL_CAVEAT,
     summary: {
       dates: days.length,
       delayed: count("delayed"),

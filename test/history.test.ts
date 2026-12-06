@@ -389,6 +389,7 @@ describe("scan", () => {
     const out: any = result.output;
 
     assert.equal(out.schema, "sncb-delay/scan@1");
+    assert.match(out.caveat, /not proof you rode it.*valid ticket.*confirm each date before claiming/);
     assert.deepEqual(
       out.days.map((d: any) => [d.date, d.weekday, d.status, d.delayMinutes ?? null]),
       [
