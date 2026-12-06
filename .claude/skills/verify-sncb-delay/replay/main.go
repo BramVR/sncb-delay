@@ -112,7 +112,7 @@ func main() {
 					verdict, note = "PASS", ""
 				case clockDrift(wantN, gotN):
 					verdict, note = "CLOCK", "only clock-derived lines differ (golden clock "+goldenNow+"); go test covers it"
-				case hadHTTP(s):
+				case hadHTTP(s) && triedNetwork(got):
 					verdict, note = "NEEDS-HTTP", "the golden run had a recorded HTTP response; go test covers it"
 				default:
 					verdict, note = "DIFF", firstDifference(wantN, gotN)
@@ -255,6 +255,13 @@ func brussels() *time.Location {
 	loc, err := time.LoadLocation("Europe/Brussels")
 	check(err)
 	return loc
+}
+
+// triedNetwork: the binary's output shows a request that hit the dead proxy, directly or as the
+// reason an itinerary was derived from Infrabel data. A step that never reached the network and still
+// differs is a DIFF, whatever the golden run had available.
+func triedNetwork(got string) bool {
+	return strings.Contains(got, "proxyconnect") || strings.Contains(got, "iRail timetable unavailable")
 }
 
 // hadHTTP: the golden harness served this step an HTTP response: a served URL other than the

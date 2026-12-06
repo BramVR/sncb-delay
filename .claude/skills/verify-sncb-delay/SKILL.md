@@ -42,7 +42,7 @@ Pick the feature file in [`features/`](features/README.md) and follow its recipe
   - `PASS`: byte-identical after masking the day files' `ingestedAt` and the wording of the iRail failure.
   - `DIFF`: a real difference. The command exits 1, and `.out` (binary) and `.want` (golden) sit side by side in the evidence dir.
   - `CLOCK`: only lines that read the wall clock differ (`deadlinePassed`, ingest advice), on a date after the golden clock 2026-12-06. Confirm with `go test ./internal/sncb -run TestGolden`.
-  - `NEEDS-HTTP`: the golden run had a recorded iRail or Infrabel response. Covered by `go test`; drive the live path when the change touches it.
+  - `NEEDS-HTTP`: the golden run had a recorded iRail or Infrabel response, and the binary's output shows its request hit the dead proxy. Covered by `go test`; drive the live path when the change touches it. A step that differs without reaching the network is `DIFF`.
   - `PINNED-NOW`: recorded at a fixed clock and the output differs at today's clock. `go test` covers it.
   - `BLOCKED`: an earlier store-writing step in the group needed HTTP, so the store differs from the recorded one.
 - **Offline journeys**: `sncb.sh seed-points`, then `sncb.sh offline ingest --month YYYY-MM --file test/fixtures/infrabel/monthly-YYYYMM.csv`, then `offline check|scan|claim`. A cached date with iRail blocked takes the documented iRail-down path: itinerary derived from Infrabel (`planned.basis: infrabel-planned`), never definite.
