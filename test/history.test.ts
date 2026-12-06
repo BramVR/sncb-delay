@@ -429,6 +429,67 @@ describe("ticket validity on cached alternatives", () => {
   });
 });
 
+describe("a cached alternative missing an official time", () => {
+  // Synthetic Antwerpen-Berchem -> Lier 10:00, timetable train IC 9001 (planned 10:15), which arrives
+  // 11:20, 65 min late. L 9002 leaves 10:05, planned at Lier 10:30: on 2026-12-03 its arrival at Lier
+  // has no official time, on 2026-12-04 its departure from Antwerpen-Berchem has none.
+  const store = tempStore();
+  const header = readFileSync(infrabelFixture("monthly-202610.csv"), "utf8").split("\n")[0];
+  const pair = (date: string, l9002: { dep: string | null; arr: string | null }) => [
+    ...monthlyRows(date, "9001", "IC 30", "SNCB/NMBS", [
+      { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "10:00:00"], real: [null, "10:00:00"] },
+      { ptcar: 732, name: "LIER", planned: ["10:15:00", null], real: ["11:20:00", null] },
+    ]),
+    ...monthlyRows(date, "9002", "L 23", "SNCB/NMBS", [
+      { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "10:05:00"], real: [null, l9002.dep] },
+      { ptcar: 732, name: "LIER", planned: ["10:30:00", null], real: [l9002.arr, null] },
+    ]),
+  ];
+  const file = join(store, "dec.csv");
+  writeFileSync(file, `${[header, ...pair("03DEC2026", { dep: "10:05:00", arr: null }), ...pair("04DEC2026", { dep: null, arr: "10:30:00" })].join("\n")}\n`);
+  const at = (date: string, hhmm: string) => Date.parse(`${date}T${hhmm}:00+01:00`);
+  const end = (date: string, station: string, id: string, hhmm: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(at(date, hhmm) / 1000),
+    delay: "0",
+    canceled: "0",
+    vehicle: "BE.NMBS.IC9001",
+    vehicleinfo: { shortname: "IC 9001" },
+  });
+  const timetable = (date: string) => ({
+    status: 200,
+    body: JSON.stringify({ connection: [{ departure: end(date, "Antwerpen-Berchem", "BE.NMBS.008821121", "10:00"), arrival: end(date, "Lier", "BE.NMBS.008821311", "10:15") }] }),
+  });
+  const served = Object.fromEntries(["2026-12-03", "2026-12-04"].map((date) => [connectionsUrl("Antwerpen-Berchem", "Lier", at(date, "10:00")), timetable(date)]));
+  const d = () => ({ ...cached(), fetch: fixtureFetch(served, { irail: false }) });
+  const route = ["--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00", "--store", store];
+
+  before(async () => {
+    await runIngest(["--month", "2026-12", "--file", file, "--store", store], { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW });
+  });
+
+  it("estimates a missing arrival and lists it as assumed, so scan reports unknown, not a 65-min claim (2026-12-03)", async () => {
+    const out = await check(["--date", "2026-12-03", ...route], d());
+    assert.equal(out.planned.basis, "irail-timetable");
+    assert.equal(out.delayMinutes, 65);
+    assert.deepEqual(out.fasterIfOnTime.legs.map((l: any) => [l.train, l.to.delay]), [["L 9002", null]]);
+    assert.deepEqual([out.fasterIfOnTime.arrival, out.fasterIfOnTime.assumedOnTime], ["2026-12-03T10:30:00+01:00", ["L 9002"]]);
+
+    const scanned: any = (await runScan([...route, "--since", "2026-12-03", "--until", "2026-12-03"], d())).output;
+    assert.deepEqual(scanned.days.map((day: any) => day.status), ["unknown"]);
+    assert.match(scanned.days[0].reason, /assumes L 9002 ran on time/);
+    assert.deepEqual(scanned.claims, []);
+  });
+
+  it("takes a missing departure as on time, as for any unknown departure (2026-12-04)", async () => {
+    const out = await check(["--date", "2026-12-04", ...route], d());
+    assert.deepEqual([out.trainsTaken, out.actualArrival, out.delayMinutes], [["L 9002"], "2026-12-04T10:30:00+01:00", 15]);
+    assert.equal(out.fastestAlternative.legs[0].from.delay, null);
+    assert.deepEqual(out.fastestAlternative.assumedOnTime, []);
+  });
+});
+
 describe("scan never counts a timetable assumption as a measured day", () => {
   // Synthetic iRail realtime for 2026-12-05 (no Infrabel day cached): IC 9101 reaches Lier 20 min late,
   // L 9102 left on time, so the traveller reroutes onto L 9104, whose response carries no realtime.

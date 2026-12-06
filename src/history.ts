@@ -26,8 +26,13 @@ const minutes = (seconds: number) => seconds / 60;
 // An overlaid stop carries only the official outcome: never an iRail forecast flag.
 const official = (s: Stop, delay: number | null, canceled: boolean): Stop => ({ station: s.station, planned: s.planned, delay, canceled });
 
-const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : s.actualDep);
-const arrives = (s: StopRecord, mode: Mode) => (s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : s.actualArr);
+// A stop missing its actual time still counts in actual mode, estimated the way evaluate reads the leg
+// built from it (delay null): a departure as on time, an arrival as planned plus the boarding delay.
+// evaluate then lists that arrival as assumed, so a result resting on it is never definite.
+const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : (s.actualDep ?? s.plannedDep));
+const arrives = (s: StopRecord, mode: Mode, carried: number) =>
+  s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : (s.actualArr ?? s.plannedArr + carried);
+const boardingDelay = (s: StopRecord, mode: Mode) => (mode === "actual" && s.actualDep !== null && s.plannedDep !== null ? s.actualDep - s.plannedDep : 0);
 
 export type Day = ReturnType<typeof day>;
 
@@ -96,8 +101,9 @@ export function day(data: DayData, places: Stations) {
     const bound = () => best.get(dest)?.time ?? Infinity;
     const ride = (before: Ride[], r: number, board: number, out: Map<number, Label>) => {
       const stops = runs[r]!.stops;
+      const carried = boardingDelay(stops[board]!, mode);
       for (let j = board + 1; j < stops.length; j++) {
-        const time = arrives(stops[j]!, mode);
+        const time = arrives(stops[j]!, mode, carried);
         if (time === null || time > horizon || time >= bound()) continue;
         const p = stops[j]!.ptcar;
         if ((best.get(p)?.time ?? Infinity) <= time) continue;
