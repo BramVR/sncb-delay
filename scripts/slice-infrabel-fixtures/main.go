@@ -35,6 +35,10 @@ var d1Trains = map[string]bool{"4238": true, "2567": true, "13861": true}
 // Trains the tests name, kept whole on every fixture date even when they skip key stations.
 var always = map[string]bool{"2567": true, "2568": true, "4238": true, "4239": true, "2867": true, "3416": true}
 
+// Single real cases, kept whole: date -> trains. 2026-09-16: Veurne -> Antwerpen-Berchem 13:01 (IC 3035
+// leaves Veurne 5 s early; the reroute changes at Antwerpen-Zuid onto S32 2364).
+var cases = map[string][]string{"16SEP2026": {"3035", "2364"}}
+
 func main() {
 	if len(os.Args) != 4 {
 		fmt.Fprintln(os.Stderr, "usage: go run ./scripts/slice-infrabel-fixtures MONTHLY_DIR POINTS_JSON D1_CSV")
@@ -67,7 +71,7 @@ func run(monthlyDir, pointsPath, d1Path string) error {
 		if err != nil {
 			return err
 		}
-		var order []string
+		var order, caseRows []string
 		rows := map[string][]string{}
 		keyStops := map[string]map[string]bool{}
 		header := ""
@@ -80,10 +84,13 @@ func run(monthlyDir, pointsPath, d1Path string) error {
 				continue
 			}
 			f := strings.Split(line, ",")
+			train := f[0] + "," + at(f, 2)
+			if slices.Contains(cases[f[0]], at(f, 2)) {
+				caseRows = append(caseRows, line)
+			}
 			if !slices.Contains(m.days, f[0]) {
 				continue
 			}
-			train := f[0] + "," + at(f, 2)
 			if _, ok := rows[train]; !ok {
 				order = append(order, train)
 			}
@@ -112,16 +119,17 @@ func run(monthlyDir, pointsPath, d1Path string) error {
 				continue
 			}
 			kept++
-			for _, l := range rows[train] {
-				p, _ := strconv.Atoi(at(strings.Split(l, ","), 7))
-				ptcars[p] = true
-				lines = append(lines, l)
-			}
+			lines = append(lines, rows[train]...)
+		}
+		lines = append(lines, caseRows...)
+		for _, l := range lines[1:] {
+			p, _ := strconv.Atoi(at(strings.Split(l, ","), 7))
+			ptcars[p] = true
 		}
 		if err := os.WriteFile(filepath.Join(out, "monthly-"+m.month+".csv"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 			return err
 		}
-		fmt.Printf("monthly-%s.csv: %d trains\n", m.month, kept)
+		fmt.Printf("monthly-%s.csv: %d trains, %d case rows\n", m.month, kept, len(caseRows))
 	}
 
 	d1, err := os.ReadFile(d1Path)
