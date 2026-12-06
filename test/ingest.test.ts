@@ -6,7 +6,7 @@ import { runIngest } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
 import { D1_URL, monthlyUrl, POINTS_URL } from "../src/infrabel.ts";
 import { readDay } from "../src/store.ts";
-import { deps, fixtureFetch, infrabelFixture, type Served, tempStore } from "./helpers.ts";
+import { deps, fixtureFetch, infrabelFixture, monthlyRows, type Served, type SynthStop, tempStore } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-06T09:00:00+01:00");
 const points = readFileSync(infrabelFixture("points.json"), "utf8");
@@ -126,6 +126,57 @@ describe("ingest", () => {
     assert.equal(again.days[0].written, false);
     assert.match(again.days[0].skipped, /monthly data/);
     assert.deepEqual(await readDay(store, "2026-12-05"), monthly);
+  });
+
+  // Shaped on S1 1974, 2026-10-25 (real file): it runs through the repeated 02:00-02:59 and reaches
+  // Mortsel at 02:02:17 in the second instance after leaving Hove at 02:55:43 in the first.
+  const night: SynthStop[] = [
+    { ptcar: 977, name: "PUURS", planned: [null, "0:49:00"], real: [null, "2:01:14"] },
+    { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: ["1:46:00", "1:47:00"], real: ["2:54:17", "2:55:43"] },
+    { ptcar: 863, name: "MORTSEL", planned: ["1:53:10", "1:54:00"], real: ["2:02:17", "2:03:03"] },
+    { ptcar: 37, name: "ANTWERPEN-CENTRAAL", planned: ["2:02:00", null], real: ["2:09:26", null] },
+  ];
+  // A train that starts after the clocks went back: its 02:xx times are the second instance.
+  const late: SynthStop[] = [
+    { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "2:30:00"], real: [null, "2:31:00"] },
+    { ptcar: 732, name: "LIER", planned: ["3:00:00", null], real: ["3:01:00", null] },
+  ];
+  const expectNight = async (store: string) => {
+    const day = (await readDay(store, "2026-10-25"))!;
+    const iso = (t: number | null) => t && new Date(t * 1000).toISOString();
+    const times = (n: string) => day.trains.find((t) => t.number === n)!.stops.map((s) => [s.ptcar, iso(s.plannedArr), iso(s.plannedDep), iso(s.actualArr), iso(s.actualDep)]);
+    assert.deepEqual(times("1974"), [
+      [977, null, "2026-10-24T22:49:00.000Z", null, "2026-10-25T00:01:14.000Z"],
+      [139, "2026-10-24T23:46:00.000Z", "2026-10-24T23:47:00.000Z", "2026-10-25T00:54:17.000Z", "2026-10-25T00:55:43.000Z"],
+      [863, "2026-10-24T23:53:10.000Z", "2026-10-24T23:54:00.000Z", "2026-10-25T01:02:17.000Z", "2026-10-25T01:03:03.000Z"],
+      [37, "2026-10-25T00:02:00.000Z", null, "2026-10-25T01:09:26.000Z", null],
+    ]);
+    assert.deepEqual(times("9999"), [
+      [139, null, "2026-10-25T01:30:00.000Z", null, "2026-10-25T01:31:00.000Z"],
+      [732, "2026-10-25T02:00:00.000Z", null, "2026-10-25T02:01:00.000Z", null],
+    ]);
+  };
+
+  it("places times in the repeated autumn hour by the train's order (monthly, 2026-10-25)", async () => {
+    const store = tempStore();
+    const rows = [...monthlyRows("25OCT2026", "1974", "S1", "SNCB/NMBS", night), ...monthlyRows("25OCT2026", "9999", "L 23", "SNCB/NMBS", late)];
+    await ingest(["--month", "2026-10", "--file", csvFile(store, rows), "--store", store]);
+    await expectNight(store);
+  });
+
+  it("places times in the repeated autumn hour by the train's order (D-1, 2026-10-25)", async () => {
+    const store = tempStore();
+    const header = d1.slice(0, d1.indexOf("\n"));
+    const pad = (t: string | null) => (t ? t.padStart(8, "0") : "");
+    const d1Rows = (train: string, relation: string, stops: SynthStop[]) =>
+      stops.map(({ name, planned: [pa, pd], real: [ra, rd] }) => {
+        const d = (t: string | null) => (t ? "2026-10-25" : "");
+        return [`2026-10-25`, train, relation, "SNCB/NMBS", "", pad(ra), pad(rd), pad(pa), pad(pd), "", "", `${relation}: X -> Y`, name, "", d(pa), d(pd), d(ra), d(rd)].join(",");
+      });
+    const path = join(store, "d1.csv");
+    writeFileSync(path, `${[header, ...d1Rows("1974", "S1", night), ...d1Rows("9999", "L 23", late)].join("\n")}\n`);
+    await ingest(["--yesterday", "--file", path, "--store", store], ingestDeps({}, Date.parse("2026-10-26T09:00:00+01:00")));
+    await expectNight(store);
   });
 
   it("merges a service date that comes back after it was flushed", async () => {
