@@ -98,10 +98,7 @@ async function travel(
   for (const [i, leg] of legs.entries()) {
     const transfer = i === 0 && atOrigin ? 0 : walk.minTransfer;
     const canceled = leg.from.canceled || leg.to.canceled;
-    // The traveller's own first train needs no departure actual: they board it whenever it leaves,
-    // even when the official record has it leaving seconds early.
-    const own = depth === 0 && i === 0;
-    if (own ? canceled : !catchable(leg, readyAt, transfer)) {
+    if (!catchable(leg, readyAt, transfer)) {
       trip.missed.push({
         atStation: leg.from.station,
         train: leg.train,
@@ -240,7 +237,10 @@ export async function evaluate(
   const plannedArrival = fromIso(last.to.planned);
   const walk: Walk = { findAlternatives, minTransfer: options.minTransfer };
   const observed = options.observedArrival === null ? null : fromIso(options.observedArrival);
-  let trip = await travel(planned.legs, fromIso(first.from.planned), true, 0, walk);
+  // At the origin the traveller is on the platform for their own train, even when it leaves early
+  // (the official record has trains leaving seconds early): every reroute from there starts no later.
+  const start = Math.min(fromIso(first.from.planned), departureTime(first));
+  let trip = await travel(planned.legs, start, true, 0, walk);
   let unverified: Trip | null = null;
   const baseline = combine(trip.arrival, observed).actual;
   if (baseline !== null && baseline > plannedArrival) {

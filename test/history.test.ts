@@ -223,6 +223,37 @@ describe("check on a date with cached Infrabel data", () => {
   });
 });
 
+describe("a traveller whose own train leaves seconds early", () => {
+  // Real 2026-09-16 (fixture rows): IC 3035 left Veurne 13:00:55, 5 s early, and sat at Antwerpen-Zuid
+  // from 15:06:18 to 16:27:17, reaching Antwerpen-Berchem 16:32:07 (85 min late). S32 2364 left
+  // Antwerpen-Zuid 15:49:56 and reached Antwerpen-Berchem 15:53:38: changing there is the true best.
+  const at = (hhmm: string) => Date.parse(`2026-09-16T${hhmm}:00+02:00`);
+  const end = (station: string, id: string, hhmm: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(at(hhmm) / 1000),
+    delay: "0",
+    canceled: "0",
+    vehicle: "BE.NMBS.IC3035",
+    vehicleinfo: { shortname: "IC 3035" },
+  });
+  const timetable = { departure: end("Veurne", "BE.NMBS.008892338", "13:01"), arrival: end("Antwerpen-Berchem", "BE.NMBS.008821121", "15:07") };
+  const served = { [connectionsUrl("Veurne", "Antwerpen-Berchem", at("13:01"))]: { status: 200, body: JSON.stringify({ connection: [timetable] }) } };
+
+  it("still reroutes from the train they boarded (2026-09-16 Veurne -> Antwerpen-Berchem 13:01)", async () => {
+    const out = await check(["--date", "2026-09-16", "--from", "Veurne", "--to", "Antwerpen-Berchem", "--dep", "13:01"], { ...cached(), fetch: fixtureFetch(served, { irail: false }) });
+    assert.equal(out.planned.basis, "irail-timetable");
+    assert.deepEqual(out.trainsTaken, ["IC 3035", "S32 2364"]);
+    assert.deepEqual(legSummary(out.fastestAlternative.legs), [
+      "IC 3035 Veurne 13:01-0:05 -> Antwerpen-Zuid 15:01+5:18",
+      "S32 2364 Antwerpen-Zuid 15:07+42:56 -> Antwerpen-Berchem 15:12+41:38",
+    ]);
+    assert.deepEqual(out.fastestAlternative.assumedOnTime, []);
+    assert.equal(out.actualArrival, "2026-09-16T15:53:38+02:00");
+    assert.deepEqual([out.delayMinutes, out.delaySeconds], [46, 2798]);
+  });
+});
+
 describe("an itinerary derived from Infrabel data", () => {
   // Synthetic Antwerpen-Berchem -> Lier 10:00 with iRail down: IC 9201 arrives 65 min late on
   // 2026-12-03 and 35 min late on 2026-12-04, with no other train. A canceled earlier connection would

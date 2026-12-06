@@ -20,6 +20,9 @@ const LOOKALIKES = [1085, 733, 243, 1302, 2279];
 const D1_TRAINS = new Set(["4238", "2567", "13861"]);
 // Trains the tests name, kept whole on every fixture date even when they skip key stations.
 const ALWAYS = new Set(["2567", "2568", "4238", "4239", "2867", "3416"]);
+// Single real cases, kept whole: date -> trains. 2026-09-16: Veurne -> Antwerpen-Berchem 13:01 (IC 3035
+// leaves Veurne 5 s early; the reroute changes at Antwerpen-Zuid onto S32 2364).
+const CASES: Record<string, string[]> = { "16SEP2026": ["3035", "2364"] };
 
 const out = new URL("../test/fixtures/infrabel/", import.meta.url);
 await mkdir(out, { recursive: true });
@@ -27,6 +30,7 @@ const ptcars = new Set<number>(LOOKALIKES);
 
 for (const [month, dates] of Object.entries(DATES)) {
   const rows = new Map<string, string[]>();
+  const cases: string[] = [];
   const keyStops = new Map<string, Set<string>>();
   let header = "";
   for await (const line of createInterface({ input: createReadStream(join(monthlyDir, `Data_raw_punctuality_${month}.csv`)) })) {
@@ -35,8 +39,9 @@ for (const [month, dates] of Object.entries(DATES)) {
       continue;
     }
     const f = line.split(",");
-    if (!dates.includes(f[0]!)) continue;
     const train = `${f[0]},${f[2]}`;
+    if (CASES[f[0]!]?.includes(f[2]!)) cases.push(line);
+    if (!dates.includes(f[0]!)) continue;
     rows.set(train, [...(rows.get(train) ?? []), line]);
     const time = f[16] || f[15] || "";
     const hour = Number(time.split(":")[0]);
@@ -44,9 +49,10 @@ for (const [month, dates] of Object.entries(DATES)) {
     if (stop && KEY.has(f[7]!) && hour >= FROM_H && hour < TO_H) keyStops.set(train, (keyStops.get(train) ?? new Set()).add(f[7]!));
   }
   const kept = [...rows].filter(([train]) => (keyStops.get(train)?.size ?? 0) >= 2 || ALWAYS.has(train.split(",")[1]!));
-  for (const [, lines] of kept) for (const l of lines) ptcars.add(Number(l.split(",")[7]));
-  await writeFile(new URL(`monthly-${month}.csv`, out), `${[header, ...kept.flatMap(([, lines]) => lines)].join("\n")}\n`);
-  console.log(`monthly-${month}.csv: ${kept.length} trains`);
+  const lines = [...kept.flatMap(([, l]) => l), ...cases];
+  for (const l of lines) ptcars.add(Number(l.split(",")[7]));
+  await writeFile(new URL(`monthly-${month}.csv`, out), `${[header, ...lines].join("\n")}\n`);
+  console.log(`monthly-${month}.csv: ${kept.length} trains, ${cases.length} case rows`);
 }
 
 const d1 = readFileSync(d1Path, "utf8").split("\n");
