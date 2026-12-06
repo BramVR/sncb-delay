@@ -75,6 +75,7 @@ Excerpt: a few top-level fields of the output
 ```json
 {
   "schema": "sncb-delay/check@1",
+  "rulesVersion": 2,
   "query": {
     "date": "2026-10-07",
     "from": "Puurs",

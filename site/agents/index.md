@@ -65,6 +65,7 @@ Every top-level field of each schema. The build checks these lists against the r
 | Field | Meaning |
 | --- | --- |
 | `schema` | `"sncb-delay/check@1"` |
+| `rulesVersion` | Integer, currently 2: the rules that computed the document, so `claim` can trust its `certainty`. Older documents have none and are judged by the legacy rules. |
 | `query` | The trip as asked: date, stations, departure, ticket, minimum transfer, offline flag. |
 | `planned` | The planned itinerary and its legs; `basis` is `irail`, `irail-timetable` or `infrabel-planned`. |
 | `actuals` | Whether actual times are available, their sources, what was tried, and the official evidence per train. |
