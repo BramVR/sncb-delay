@@ -52,6 +52,7 @@ describe("ingest", () => {
     assert.deepEqual(first.days.map((d: any) => [d.date, d.written]), [
       ["2026-10-05", true],
       ["2026-10-06", true],
+      ["2026-10-07", true],
       ["2026-10-10", true],
       ["2026-10-15", true],
     ]);

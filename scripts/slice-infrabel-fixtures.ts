@@ -12,7 +12,7 @@ if (!monthlyDir || !pointsPath || !d1Path) throw new Error("usage: node scripts/
 
 // Puurs, Antwerpen-Berchem, Lier, Turnhout: keep every train that stops at two of them in the evening.
 const KEY = new Set(["977", "139", "732", "1161"]);
-const DATES: Record<string, string[]> = { "202609": ["15SEP2026"], "202610": ["05OCT2026", "06OCT2026", "10OCT2026", "15OCT2026"] };
+const DATES: Record<string, string[]> = { "202609": ["15SEP2026"], "202610": ["05OCT2026", "06OCT2026", "07OCT2026", "10OCT2026", "15OCT2026"] };
 const FROM_H = 17;
 const TO_H = 20;
 // Lookalikes the station resolver must not confuse with the stations above.

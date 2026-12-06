@@ -17,5 +17,6 @@
   "puurs-turnhout-2026-09-15-1706": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=150926&time=1706&timesel=departure&results=6&format=json&lang=nl",
   "puurs-turnhout-2026-10-05-1706": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=051026&time=1706&timesel=departure&results=6&format=json&lang=nl",
   "puurs-turnhout-2026-10-06-1706": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=061026&time=1706&timesel=departure&results=6&format=json&lang=nl",
-  "puurs-turnhout-2026-10-15-1706": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=151026&time=1706&timesel=departure&results=6&format=json&lang=nl"
+  "puurs-turnhout-2026-10-15-1706": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=151026&time=1706&timesel=departure&results=6&format=json&lang=nl",
+  "puurs-turnhout-2026-10-07-1706": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=071026&time=1706&timesel=departure&results=6&format=json&lang=nl"
 }
