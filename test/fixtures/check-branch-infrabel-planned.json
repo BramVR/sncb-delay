@@ -1,0 +1,176 @@
+{
+  "schema": "sncb-delay/check@1",
+  "query": {
+    "date": "2026-09-21",
+    "from": "Brussel-Zuid",
+    "to": "Luik-Guillemins",
+    "dep": "13:13",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "infrabel-planned",
+    "departure": "2026-09-21T13:13:00+02:00",
+    "arrival": "2026-09-21T14:31:00+02:00",
+    "legs": [
+      {
+        "train": "IC 2811",
+        "vehicleId": "infrabel:2811",
+        "from": {
+          "station": {
+            "id": "ptcar:220",
+            "name": "Brussel-Zuid"
+          },
+          "planned": "2026-09-21T13:13:00+02:00",
+          "delay": 0.15,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:215",
+            "name": "Brussel-Centraal"
+          },
+          "planned": "2026-09-21T13:17:00+02:00",
+          "delay": -0.15,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 412",
+        "vehicleId": "infrabel:412",
+        "from": {
+          "station": {
+            "id": "ptcar:215",
+            "name": "Brussel-Centraal"
+          },
+          "planned": "2026-09-21T13:33:00+02:00",
+          "delay": 5.333333333333333,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:726",
+            "name": "Luik-Guillemins"
+          },
+          "planned": "2026-09-21T14:31:00+02:00",
+          "delay": 96.33333333333333,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202609.csv",
+        "date": "2026-09-21",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202609.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202609.csv: 3845 trains on 2026-09-21"
+      },
+      {
+        "source": "irail timetable",
+        "result": "no connection departs at 13:13"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "IC 2811",
+        "boarding": {
+          "station": "Brussel-Zuid",
+          "ptcar": 220,
+          "planned": "2026-09-21T13:13:00+02:00",
+          "actual": "2026-09-21T13:13:09+02:00",
+          "delaySeconds": 9
+        },
+        "alighting": {
+          "station": "Luik-Guillemins",
+          "ptcar": 726,
+          "planned": "2026-09-21T14:53:00+02:00",
+          "actual": "2026-09-21T15:31:29+02:00",
+          "delaySeconds": 2309
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-09-21T15:31:29+02:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 60,
+  "delaySeconds": 3629,
+  "missedConnections": [],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "IC 2811",
+        "vehicleId": "infrabel:2811",
+        "from": {
+          "station": {
+            "id": "ptcar:220",
+            "name": "Brussel-Zuid"
+          },
+          "planned": "2026-09-21T13:13:00+02:00",
+          "delay": 0.15,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:726",
+            "name": "Luik-Guillemins"
+          },
+          "planned": "2026-09-21T14:53:00+02:00",
+          "delay": 38.483333333333334,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-09-21T15:31:29+02:00",
+    "assumedOnTime": []
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "IC 2811"
+  ],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2026-12-21",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary derived from Infrabel planned times because iRail has no connection departing at 13:13; actuals from Infrabel (Data_raw_punctuality_202609.csv).",
+    "Official arrival 15:31:29 against planned 14:31:00: 60 min 29 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+  ]
+}

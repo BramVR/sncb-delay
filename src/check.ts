@@ -6,7 +6,7 @@ import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } fr
 import type { Connections, IrailClient } from "./irail.ts";
 import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType, trackRule } from "./rules.ts";
 import { readDay, readPoints } from "./store.ts";
-import { addDays, brusselsToEpoch, fromIso, localDate, localTime, toIso } from "./time.ts";
+import { addDays, brusselsToEpoch, fromIso, inRepeatedHour, localDate, localTime, toIso } from "./time.ts";
 
 export const IRAIL_ATTRIBUTION = {
   data: "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
@@ -104,7 +104,7 @@ function ambiguousDeparture(q: CheckQuery, journeys: Journey[]): CliError {
   );
 }
 
-// One journey per departure instant, or none; two instants are ambiguous.
+// One journey per UTC offset, or none; the same wall minute at two offsets is ambiguous.
 function single(q: CheckQuery, journeys: Journey[]): Journey | null {
   if (journeys.length > 1) throw ambiguousDeparture(q, journeys);
   return journeys[0] ?? null;
@@ -243,15 +243,18 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     }
     observedArrival = toIso(ms);
   }
-  // By wall-clock minute, like the Infrabel plan; the first journey per departure instant.
+  // By wall-clock minute, like the Infrabel plan: per UTC offset, the earliest planned arrival among
+  // the journeys leaving in that minute, never response order.
   const leaves = (iso: string) => localTime(fromIso(iso)) === q.dep && localDate(fromIso(iso)) === q.date;
+  const arrival = (j: Journey) => fromIso(j.legs.at(-1)!.to.planned);
   const matches = (c: Connections) => {
-    const byInstant = new Map<number, Journey>();
+    const byOffset = new Map<string, Journey>();
     for (const j of c.journeys) {
       const at = j.legs[0]!.from.planned;
-      if (leaves(at) && !byInstant.has(fromIso(at))) byInstant.set(fromIso(at), j);
+      const best = byOffset.get(at.slice(19));
+      if (leaves(at) && (!best || arrival(j) < arrival(best))) byOffset.set(at.slice(19), j);
     }
-    return single(q, [...byInstant.values()]);
+    return single(q, [...byOffset.values()]);
   };
 
   const matched = new Map<string, string>();
@@ -420,17 +423,40 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   };
 }
 
-// The subset of a check result claim reads; `claim` validates exactly these fields. certainty is
-// optional: a check@1 from before it (main at 349f23c) is read as definite, as that claim did.
+// The subset of a check result claim reads; `claim` validates exactly these fields. basis, certainty
+// and evidence are optional: a check@1 saved before them must still be read (see certaintyOfSaved).
 export type ClaimableCheck = {
   query: { date: string };
-  planned: { departure: string; arrival: string; legs: Leg[] };
+  planned: { basis?: string; departure: string; arrival: string; legs: Leg[] };
   certainty?: Pick<Certainty, "definite" | "reasons">;
+  actuals?: { evidence?: { boarding: { actual: string } | null; alighting: { actual: string } | null }[] };
   actualArrival: string | null;
   delayMinutes: number | null;
   trainsTaken: string[];
   compensation: { ticket: string; tracks: { track: string; reached: boolean | null; claimDeadline?: string }[] };
 };
+
+// A document without certainty is definite only on a timetable itinerary: main's check@1 (349f23c)
+// has no basis and always used iRail. A branch-era check with an Infrabel-derived itinerary predates
+// the field but not the rule that such a result is no proof.
+function savedCertainty(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
+  if (check.certainty) return check.certainty;
+  const basis = check.planned.basis;
+  if (basis === undefined || basis === "irail" || basis === "irail-timetable") return { definite: true, reasons: [] };
+  return { definite: false, reasons: [`the itinerary was derived from Infrabel data (basis ${basis}), not the timetable, and the saved check predates certainty`] };
+}
+
+// A check saved before the store read actual times in the repeated autumn hour as missing may rest on
+// them and still say definite (S1 1974, 2026-10-25: 67 min by route order, 446 s by Infrabel's
+// DELAY_ARR). The same rule as the store's, applied to the saved times.
+export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
+  const saved = savedCertainty(check);
+  const times = [check.actualArrival, ...(check.actuals?.evidence ?? []).flatMap((e) => [e.boarding?.actual, e.alighting?.actual])];
+  const unplaced = [...new Set(times.filter((t): t is string => t != null && inRepeatedHour(fromIso(t) / 1000)))].sort((a, b) => fromIso(a) - fromIso(b));
+  if (!unplaced.length) return saved;
+  const listed = unplaced.map((t) => t.slice(11)).join(", ");
+  return { definite: false, reasons: [...saved.reasons, `official times in the repeated autumn hour cannot be placed (${listed}); rerun check`] };
+}
 
 const hhmm = (iso: string) => iso.slice(11, 16);
 

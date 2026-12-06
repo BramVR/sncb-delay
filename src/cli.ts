@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { mergeFlags, parseActualsFile } from "./actuals.ts";
-import { type ClaimableCheck, checkContext, checkTrip, claimForm } from "./check.ts";
+import { type ClaimableCheck, certaintyOfSaved, checkContext, checkTrip, claimForm } from "./check.ts";
 import { CliError } from "./errors.ts";
 import { type IngestSource, ingest } from "./ingest.ts";
 import { createIrailClient, type FetchLike } from "./irail.ts";
@@ -178,6 +178,8 @@ function parseCheck(text: string): ClaimableCheck {
 const isString = (v: unknown): v is string => typeof v === "string";
 const isNullable = <T>(v: unknown, is: (v: unknown) => v is T) => v === null || is(v);
 const isNumber = (v: unknown): v is number => typeof v === "number";
+const isInstant = (v: unknown): v is string => isString(v) && Number.isFinite(Date.parse(v));
+const isRecord = (r: any) => r === null || isInstant(r?.actual);
 
 // Validates exactly the fields runClaim reads; the document comes from a file or stdin.
 function isCheck(c: any): c is ClaimableCheck {
@@ -186,12 +188,14 @@ function isCheck(c: any): c is ClaimableCheck {
   return (
     isString(c.query?.date) &&
     (c.certainty === undefined || (typeof c.certainty?.definite === "boolean" && Array.isArray(c.certainty.reasons) && c.certainty.reasons.every(isString))) &&
+    (c.planned?.basis === undefined || isString(c.planned.basis)) &&
     isString(c.planned?.departure) &&
     isString(c.planned?.arrival) &&
     Array.isArray(legs) &&
     legs.length > 0 &&
     legs.every((l: any) => isString(l?.train) && isString(l?.from?.station?.name) && isString(l?.to?.station?.name)) &&
-    isNullable(c.actualArrival, isString) &&
+    (c.actuals?.evidence === undefined || (Array.isArray(c.actuals.evidence) && c.actuals.evidence.every((e: any) => isRecord(e?.boarding) && isRecord(e?.alighting)))) &&
+    isNullable(c.actualArrival, isInstant) &&
     isNullable(c.delayMinutes, isNumber) &&
     Array.isArray(c.trainsTaken) &&
     c.trainsTaken.every(isString) &&
@@ -211,7 +215,7 @@ export async function runClaim(args: string[], deps: Pick<Deps, "readInput">): P
   const check = parseCheck(await readOrFail(deps, v.check, "--check"));
 
   const track = check.compensation.tracks.find((t) => t.track === "occasional-long-delay");
-  const certainty = check.certainty ?? { definite: true, reasons: [] };
+  const certainty = certaintyOfSaved(check);
   const why = [
     ...(check.actualArrival === null ? ["actual arrival is unknown"] : track?.reached !== true ? [`delay of ${check.delayMinutes} min is below 60`] : []),
     ...(certainty.definite ? [] : [`the result is not definite: ${certainty.reasons.join("; ")}`]),

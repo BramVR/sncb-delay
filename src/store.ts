@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { CliError } from "./errors.ts";
 import { type DayData, isMonthlyDataset, LICENSE, type Point, type StopRecord, type TrainRun } from "./infrabel.ts";
+import { inRepeatedHour } from "./time.ts";
 
 // day@2 added each train's operator (TRAIN_SERV); day@1 files cannot tell a Eurostar from an IC.
 const DAY_SCHEMA = "sncb-delay/day@2";
@@ -70,6 +71,12 @@ const isStopTuple = (s: any): s is StopTuple => Array.isArray(s) && s.length ===
 const isTrainTuple = (t: any): t is TrainTuple =>
   Array.isArray(t) && typeof t[0] === "string" && typeof t[1] === "string" && typeof t[2] === "string" && Array.isArray(t[3]) && t[3].every(isStopTuple);
 
+// An actual time in the hour repeated by the autumn change (either instance) cannot be placed: route
+// order and Infrabel's DELAY columns disagree on 2026-10-25 (S1 1974: order says 67:26 late at
+// Antwerpen-Centraal, DELAY_ARR 7:26), and either reading turns into a claim. Read as missing, which
+// the search never uses and check reports, so a store ingested before this rule reads the same.
+const placeable = (t: number | null) => (t !== null && inRepeatedHour(t) ? null : t);
+
 type Decoded = { day: DayData } | { problem: string; dataset: string | null };
 
 function decode(gz: Buffer, date: string): Decoded {
@@ -97,7 +104,13 @@ function decode(gz: Buffer, date: string): Decoded {
       number,
       relation,
       operator,
-      stops: stops.map(([ptcar, plannedArr, plannedDep, actualArr, actualDep]): StopRecord => ({ ptcar, plannedArr, plannedDep, actualArr, actualDep })),
+      stops: stops.map(([ptcar, plannedArr, plannedDep, actualArr, actualDep]): StopRecord => ({
+        ptcar,
+        plannedArr,
+        plannedDep,
+        actualArr: placeable(actualArr),
+        actualDep: placeable(actualDep),
+      })),
     }),
   );
   return { day: { date, dataset: doc.dataset, url: doc.url, license: LICENSE, ingestedAt: doc.ingestedAt, trains } };

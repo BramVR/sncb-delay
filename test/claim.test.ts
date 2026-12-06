@@ -85,6 +85,46 @@ describe("claim", () => {
     assert.deepEqual([out.form.trainsTaken, out.form.actualArrival, out.form.delayMinutes], [["S32 2567", "IC 4239"], "19:38", 60]);
   });
 
+  it("refuses a branch-era check with an Infrabel-derived itinerary and no certainty (real 2026-09-21 Brussel-Zuid -> Luik-Guillemins)", async () => {
+    const saved = readFileSync(new URL("./fixtures/check-branch-infrabel-planned.json", import.meta.url), "utf8");
+    assert.deepEqual([JSON.parse(saved).planned.basis, JSON.parse(saved).certainty, JSON.parse(saved).delayMinutes], ["infrabel-planned", undefined, 60]);
+    await assert.rejects(claim([], saved), (err) => {
+      refusal(err);
+      assert.match((err as Error).message, /not definite: the itinerary was derived from Infrabel data/);
+      return true;
+    });
+  });
+
+  // Both saved by 917f250's check from the real fixture rows, before the store read actual times in
+  // the repeated autumn hour as missing.
+  it("refuses a saved check that rests on official times in the repeated autumn hour (real S1 1974, 2026-10-25)", async () => {
+    const saved = readFileSync(new URL("./fixtures/check-917f250-s1-1974.json", import.meta.url), "utf8");
+    const doc = JSON.parse(saved);
+    assert.deepEqual([doc.certainty.definite, doc.actualArrival, doc.delayMinutes], [true, "2026-10-25T02:09:26+01:00", 67]);
+    const why = "official times in the repeated autumn hour cannot be placed (02:55:43+02:00, 02:09:26+01:00); rerun check";
+    await assert.rejects(claim([], saved), (err) => {
+      refusal(err);
+      assert.match((err as Error).message, new RegExp(`not definite: ${why.replace(/[()+]/g, "\\$&")}`));
+      return true;
+    });
+    const out = (await claim(["--force"], saved)).output as any;
+    assert.equal(out.warning, `forced: the result is not definite: ${why}`);
+
+    // One evidence time is enough: the boarding time at Hove sits in the hour too.
+    const [record] = doc.actuals.evidence;
+    const later = "2026-10-25T03:09:26+01:00";
+    const boardingOnly = { ...doc, actualArrival: later, actuals: { ...doc.actuals, evidence: [{ ...record, alighting: { ...record.alighting, actual: later } }] } };
+    await assert.rejects(claim([], JSON.stringify(boardingOnly)), (err) => refusal(err) && /\(02:55:43\+02:00\); rerun check/.test((err as Error).message));
+  });
+
+  it("still claims a saved check outside the repeated hour (real 2026-10-07 Puurs -> Turnhout)", async () => {
+    const saved = readFileSync(new URL("./fixtures/check-917f250-puurs-2026-10-07.json", import.meta.url), "utf8");
+    assert.equal(JSON.parse(saved).actuals.evidence.length, 2);
+    const out = (await claim([], saved)).output as any;
+    assert.equal(out.warning, undefined);
+    assert.deepEqual([out.form.trainsTaken, out.form.actualArrival, out.form.delayMinutes], [["S32 2367", "IC 4239"], "19:38", 60]);
+  });
+
   it("prints with a warning under --force", async () => {
     const out = (await claim(["--force"], await checkJson(["--delay", "S32 2567=15"]))).output as any;
     assert.match(out.warning, /forced/);
@@ -102,6 +142,8 @@ describe("claim", () => {
       { ...valid, compensation: { ...valid.compensation, tracks: {} } },
       { ...valid, compensation: { ...valid.compensation, tracks: [null] } },
       { ...valid, planned: { ...valid.planned, legs: [{}] } },
+      { ...valid, actualArrival: "19:38" },
+      { ...valid, actuals: { evidence: [{ boarding: { actual: 5 }, alighting: null }] } },
     ]) {
       await assert.rejects(claim([], JSON.stringify(broken)), (err) => err instanceof CliError && err.code === "invalid_check");
     }

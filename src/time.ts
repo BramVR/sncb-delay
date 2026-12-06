@@ -37,7 +37,8 @@ export function brusselsToEpoch(date: string, time: string): number {
 // Ingest converts millions of Infrabel timestamps: cache each local hour's start, since Belgian
 // offsets only change on the hour. Accepts "H:MM:SS" or "HH:MM:SS" (Infrabel drops leading zeros).
 // The wall hour repeated on the autumn change (02:00-02:59) maps to its first instance; ingest
-// moves a time to the second one when the train's order requires it (see repeatedHour).
+// moves a planned time to the second one when the train's order requires it, and the store reads
+// actual times in that hour as missing (see repeatedHour).
 const hourStart = new Map<string, number>();
 
 export function brusselsToEpochSeconds(date: string, time: string): number {
@@ -65,6 +66,10 @@ export function repeatedHour(epochSeconds: number): boolean {
   }
   return hit;
 }
+
+// Either instance of that repeated hour: a wall time in it names two instants, so an actual time
+// there cannot be placed (see placeable in store.ts and certaintyOfSaved in check.ts).
+export const inRepeatedHour = (epochSeconds: number) => repeatedHour(epochSeconds) || repeatedHour(epochSeconds - 3600);
 
 export function toIso(epochMs: number): string {
   const p = localParts(epochMs);

@@ -21,8 +21,10 @@ const D1_TRAINS = new Set(["4238", "2567", "13861"]);
 // Trains the tests name, kept whole on every fixture date even when they skip key stations.
 const ALWAYS = new Set(["2567", "2568", "4238", "4239", "2867", "3416"]);
 // Single real cases, kept whole: date -> trains. 2026-09-16: Veurne -> Antwerpen-Berchem 13:01 (IC 3035
-// leaves Veurne 5 s early; the reroute changes at Antwerpen-Zuid onto S32 2364).
-const CASES: Record<string, string[]> = { "16SEP2026": ["3035", "2364"] };
+// leaves Veurne 5 s early; the reroute changes at Antwerpen-Zuid onto S32 2364). 2026-09-09: IC 2810
+// and IC 2309 both leave Gent-Sint-Pieters in the 11:41 minute (11:41:00, 11:41:24). 2026-10-25: S1 1974
+// runs through the hour repeated by the autumn clock change.
+const CASES: Record<string, string[]> = { "16SEP2026": ["3035", "2364"], "09SEP2026": ["2810", "2309"], "25OCT2026": ["1974"] };
 
 const out = new URL("../test/fixtures/infrabel/", import.meta.url);
 await mkdir(out, { recursive: true });
