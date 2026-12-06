@@ -1,0 +1,26 @@
+exit 0
+{
+  "schema": "sncb-delay/claim@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "warning": "forced: the result is not definite: iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 65 min against it, not proof)",
+  "form": {
+    "travelDate": "2026-12-02",
+    "from": "Antwerpen-Berchem",
+    "to": "Lier",
+    "plannedDeparture": "10:00",
+    "plannedArrival": "10:15",
+    "trains": [
+      "IC 9201"
+    ],
+    "trainsTaken": [
+      "IC 9201"
+    ],
+    "actualArrival": "11:20",
+    "delayMinutes": 65,
+    "ticketType": "single",
+    "track": "occasional-long-delay",
+    "claimDeadline": "2027-03-02",
+    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+  }
+}

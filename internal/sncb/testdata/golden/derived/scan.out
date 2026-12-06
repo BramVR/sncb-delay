@@ -22,75 +22,23 @@ exit 0
   "caveat": "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming.",
   "summary": {
     "dates": 2,
-    "delayed": 1,
-    "delayed60": 1,
+    "delayed": 0,
+    "delayed60": 0,
     "ok": 0,
-    "unknown": 1,
+    "unknown": 2,
     "noDeparture": 0
   },
-  "claims": [
-    {
-      "date": "2026-12-03",
-      "deadlinePassed": false,
-      "actualArrival": "2026-12-03T11:20:00+01:00",
-      "delaySeconds": 3900,
-      "form": {
-        "travelDate": "2026-12-03",
-        "from": "Antwerpen-Berchem",
-        "to": "Lier",
-        "plannedDeparture": "10:00",
-        "plannedArrival": "10:15",
-        "trains": [
-          "IC 9201"
-        ],
-        "trainsTaken": [
-          "IC 9201"
-        ],
-        "actualArrival": "11:20",
-        "delayMinutes": 65,
-        "ticketType": "single",
-        "track": "occasional-long-delay",
-        "claimDeadline": "2027-03-03",
-        "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
-        "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
-      },
-      "evidence": [
-        {
-          "train": "IC 9201",
-          "boarding": {
-            "station": "Antwerpen-Berchem",
-            "ptcar": 139,
-            "planned": "2026-12-03T10:00:00+01:00",
-            "actual": "2026-12-03T10:00:00+01:00",
-            "delaySeconds": 0
-          },
-          "alighting": {
-            "station": "Lier",
-            "ptcar": 732,
-            "planned": "2026-12-03T10:15:00+01:00",
-            "actual": "2026-12-03T11:20:00+01:00",
-            "delaySeconds": 3900
-          }
-        }
-      ],
-      "notes": [
-        "Planned itinerary derived from Infrabel planned times because iRail failed (iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=031226&time=1000&timesel=departure&results=6&format=json&lang=nl); actuals from Infrabel (Data_raw_punctuality_202612.csv).",
-        "The itinerary was derived from Infrabel data, which holds only trains that ran: a canceled connection is invisible there, so the real planned arrival may be earlier and the real delay larger. The delay above is a lower bound on the real delay."
-      ]
-    }
-  ],
+  "claims": [],
   "frequentDelays": {
     "appliesToTicket": false,
     "thresholdMinutes": 30,
     "requiredDelays": 10,
     "windowMonths": 6,
-    "count": 1,
-    "dates": [
-      "2026-12-03"
-    ],
+    "count": 0,
+    "dates": [],
     "bestWindow": {
-      "count": 1,
-      "first": "2026-12-03"
+      "count": 0,
+      "first": null
     },
     "reached": false,
     "conditions": [
@@ -106,22 +54,15 @@ exit 0
     {
       "date": "2026-12-03",
       "weekday": "thu",
-      "delayMinutes": 65,
-      "delaySeconds": 3900,
-      "plannedArrival": "10:15",
-      "actualArrival": "11:20",
-      "trainsTaken": [
-        "IC 9201"
-      ],
-      "basis": "infrabel-planned",
-      "status": "delayed",
-      "reached60": true
+      "status": "unknown",
+      "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 65 min against it, not proof)",
+      "nextStep": "Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
     },
     {
       "date": "2026-12-04",
       "weekday": "fri",
       "status": "unknown",
-      "reason": "measured 35 min against an itinerary derived from Infrabel data (no iRail timetable for this departure), which cannot show a canceled connection: under 60 minutes this is not proof",
+      "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 35 min against it, not proof)",
       "nextStep": "Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
     }
   ],

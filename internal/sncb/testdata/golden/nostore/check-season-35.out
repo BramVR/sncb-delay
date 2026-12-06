@@ -101,6 +101,15 @@ exit 0
   "arrivalBasis": "computed",
   "delayMinutes": 35,
   "delaySeconds": 2100,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "the computed arrival (19:13) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for L 2867, IC 3416."
+    ]
+  },
   "missedConnections": [],
   "fastestAlternative": null,
   "fasterIfOnTime": {

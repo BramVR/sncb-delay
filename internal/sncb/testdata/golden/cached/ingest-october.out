@@ -6,7 +6,7 @@ exit 0
   "file": "$FIX/infrabel/monthly-202610.csv",
   "store": "$STORE",
   "points": {
-    "count": 123,
+    "count": 151,
     "fetched": false
   },
   "days": [

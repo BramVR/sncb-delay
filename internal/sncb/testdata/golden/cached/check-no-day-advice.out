@@ -76,6 +76,11 @@ exit 0
   "arrivalBasis": null,
   "delayMinutes": null,
   "delaySeconds": null,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
   "missedConnections": [],
   "fastestAlternative": null,
   "fasterIfOnTime": null,

@@ -132,6 +132,11 @@ exit 0
   "arrivalBasis": "min(observed, computed)",
   "delayMinutes": -8,
   "delaySeconds": -480,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
   "missedConnections": [],
   "fastestAlternative": null,
   "fasterIfOnTime": null,

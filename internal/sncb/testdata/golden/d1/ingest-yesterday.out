@@ -5,7 +5,7 @@ exit 0
   "url": "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C",
   "store": "$STORE",
   "points": {
-    "count": 123,
+    "count": 151,
     "fetched": true
   },
   "days": [

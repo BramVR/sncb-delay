@@ -78,11 +78,6 @@ const d1Rows = (train: string, relation: string, stops: SynthStop[]) =>
     return ["2026-10-25", train, relation, "SNCB/NMBS", "", pad(ra), pad(rd), pad(pa), pad(pd), "", "", `${relation}: X -> Y`, name, "", d(pa), d(pd), d(ra), d(rd)].join(",");
   });
 
-const berchemLier = (date: string, arrival: string) =>
-  monthlyRows(date, "9201", "IC 30", "SNCB/NMBS", [
-    { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "10:00:00"], real: [null, "10:00:00"] },
-    { ptcar: 732, name: "LIER", planned: ["10:15:00", null], real: [arrival, null] },
-  ]);
 const validityLeg = (dep: [string, string], arr: [string, string]): SynthStop[] => [
   { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, dep[0]], real: [null, dep[1]] },
   { ptcar: 732, name: "LIER", planned: [arr[0], null], real: [arr[1], null] },
@@ -116,6 +111,120 @@ const assumptionServed: Served = {
   [connectionsUrl(LIER, TURNHOUT, at("10:07"))]: conns(reroute),
   [connectionsUrl(LIER, TURNHOUT, at("10:37"))]: conns(reroute),
 };
+
+
+// Synthetic iRail timetable connections (no realtime: every delay 0).
+const ttEnd = (station: string, id: string, iso: string, train: string) => ({
+  station,
+  stationinfo: { id, name: station },
+  time: String(Date.parse(iso) / 1000),
+  delay: "0",
+  canceled: "0",
+  vehicle: `BE.NMBS.${train.replace(" ", "")}`,
+  vehicleinfo: { shortname: train },
+});
+const ttConn = (train: string, from: [string, string, string], to: [string, string, string]) => ({ departure: ttEnd(...from, train), arrival: ttEnd(...to, train) });
+const servedConns = (url: string, ...connection: unknown[]): Served => ({ [url]: { status: 200, body: JSON.stringify({ connection }) } });
+const BERCHEM_ID = "BE.NMBS.008821121";
+const LIER_ID = "BE.NMBS.008821311";
+const LATE_25 = ["--delay", "S32 2567=25", "--delay", "IC 4239=0"];
+
+// 2026-09-16 Veurne -> Antwerpen-Berchem 13:01 (fixture rows): IC 3035 leaves Veurne 5 s early.
+const veurneTimetable = servedConns(
+  connectionsUrl("Veurne", "Antwerpen-Berchem", Date.parse("2026-09-16T13:01:00+02:00")),
+  ttConn("IC 3035", ["Veurne", "BE.NMBS.008892338", "2026-09-16T13:01:00+02:00"], ["Antwerpen-Berchem", BERCHEM_ID, "2026-09-16T15:07:00+02:00"]),
+);
+const veurne = ["--date", "2026-09-16", "--from", "Veurne", "--to", "Antwerpen-Berchem", "--dep", "13:01"];
+
+// Derived itineraries: 2026-12-02 has IC 9201 (planned 10:15, arrives 11:20) and L 9203 (planned 10:40, arrives 11:25), both 10:00.
+const berchemLierRun = (date: string, train: string, relation: string, planned: string, arrival: string) =>
+  monthlyRows(date, train, relation, "SNCB/NMBS", [
+    { ptcar: 139, name: "ANTWERPEN-BERCHEM", planned: [null, "10:00:00"], real: [null, "10:00:00"] },
+    { ptcar: 732, name: "LIER", planned: [planned, null], real: [arrival, null] },
+  ]);
+const derivedTimetable = servedConns(
+  connectionsUrl("Antwerpen-Berchem", "Lier", Date.parse("2026-12-02T10:00:00+01:00")),
+  ttConn("L 9203", ["Antwerpen-Berchem", BERCHEM_ID, "2026-12-02T10:00:00+01:00"], ["Lier", LIER_ID, "2026-12-02T10:40:00+01:00"]),
+);
+const berchemLierDep = (date: string) => check("--date", date, "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00");
+
+// Wall-clock minute plans: L 9301 20:22:54 on 2026-10-20; on 2026-10-25 S 9401 (02:03+02:00) and S 9403 (02:03+01:00).
+type T = string | null;
+const stopAt = (ptcar: number, name: string, arr: T, dep: T): SynthStop => ({ ptcar, name, planned: [arr, dep], real: [arr, dep] });
+const wallMinuteRows = [
+  ...monthlyRows("20OCT2026", "9301", "L 23", "SNCB/NMBS", [stopAt(139, "ANTWERPEN-BERCHEM", null, "20:22:54"), stopAt(732, "LIER", "20:40:10", null)]),
+  ...monthlyRows("25OCT2026", "9401", "S 1", "SNCB/NMBS", [stopAt(139, "ANTWERPEN-BERCHEM", null, "02:03:00"), stopAt(732, "LIER", "02:15:00", null)]),
+  ...monthlyRows("25OCT2026", "9403", "S 1", "SNCB/NMBS", [stopAt(977, "PUURS", null, "02:50:00"), stopAt(139, "ANTWERPEN-BERCHEM", "02:03:00", "02:03:00"), stopAt(732, "LIER", "02:12:00", null)]),
+];
+
+// iRail departures at both instants of 02:03 on 2026-10-25.
+const NOORD = ["Brussel-Noord", "BE.NMBS.008812005"] as const;
+const CENTRAAL = ["Brussel-Centraal", "BE.NMBS.008813003"] as const;
+const noordTrip = (dep: string, arr: string, train: string) => ttConn(train, [...NOORD, dep], [...CENTRAAL, arr]);
+const s1996 = noordTrip("2026-10-25T02:03:00+02:00", "2026-10-25T02:07:00+02:00", "S1 1996");
+const s1998 = noordTrip("2026-10-25T02:03:00+01:00", "2026-10-25T02:07:00+01:00", "S1 1998");
+const s1990 = noordTrip("2026-10-25T02:03:00+02:00", "2026-10-25T02:09:00+02:00", "S1 1990");
+const noordUrl = connectionsUrl("Brussel-Noord", "Brussel-Centraal", Date.parse("2026-10-25T02:03:00+01:00"));
+const noordRoute = ["--from", "Brussel-Noord", "--to", "Brussel-Centraal", "--dep", "02:03"];
+
+// Stops with a planned time and no official one (2026-12-01..05), timetable train IC 9001 10:00 -> 10:15.
+type P = { ptcar: number; name: string };
+const BER: P = { ptcar: 139, name: "ANTWERPEN-BERCHEM" };
+const BOE: P = { ptcar: 177, name: "BOECHOUT" };
+const LIE: P = { ptcar: 732, name: "LIER" };
+const gap = (p: P, planned: [T, T], real: [T, T]): SynthStop => ({ ...p, planned, real });
+const ic9001 = (date: string) => monthlyRows(date, "9001", "IC 30", "SNCB/NMBS", [gap(BER, [null, "10:00:00"], [null, "10:00:00"]), gap(LIE, ["10:15:00", null], ["11:20:00", null])]);
+const gapRows = [
+  ...ic9001("01DEC2026"),
+  ...monthlyRows("01DEC2026", "9002", "IC 30", "SNCB/NMBS", [gap(BER, [null, "10:05:00"], [null, "10:05:00"]), gap(BOE, ["10:10:00", "10:11:00"], [null, "10:11:00"]), gap(LIE, ["10:20:00", null], ["10:50:00", null])]),
+  ...monthlyRows("01DEC2026", "9004", "L 23", "SNCB/NMBS", [gap(BOE, [null, "10:15:00"], [null, "10:15:00"]), gap(LIE, ["10:25:00", null], ["10:25:00", null])]),
+  ...ic9001("02DEC2026"),
+  ...monthlyRows("02DEC2026", "9006", "IC 30", "SNCB/NMBS", [gap(BER, [null, "10:05:00"], [null, "10:30:00"]), gap(BOE, ["10:18:00", "10:19:00"], [null, "10:41:00"])]),
+  ...monthlyRows("02DEC2026", "9008", "L 23", "SNCB/NMBS", [gap(BOE, [null, "10:43:00"], [null, "10:43:00"]), gap(LIE, ["10:50:00", null], ["10:50:00", null])]),
+  ...ic9001("03DEC2026"),
+  ...monthlyRows("03DEC2026", "9002", "L 23", "SNCB/NMBS", [gap(BER, [null, "10:05:00"], [null, "10:05:00"]), gap(LIE, ["10:30:00", null], [null, null])]),
+  ...ic9001("04DEC2026"),
+  ...monthlyRows("04DEC2026", "9002", "L 23", "SNCB/NMBS", [gap(BER, [null, "10:05:00"], [null, null]), gap(LIE, ["10:30:00", null], ["10:30:00", null])]),
+  ...ic9001("05DEC2026"),
+  ...monthlyRows("05DEC2026", "9010", "L 23", "SNCB/NMBS", [gap(BER, [null, "10:05:00"], [null, "10:05:00"]), gap(BOE, ["10:10:00", "10:11:00"], ["10:10:00", "10:11:00"]), gap(LIE, ["10:30:00", null], ["10:30:00", null])]),
+  ...monthlyRows("05DEC2026", "9012", "L 23", "SNCB/NMBS", [gap({ ptcar: 336, name: "DUFFEL" }, [null, "10:00:00"], [null, "10:00:00"]), gap(BOE, ["10:12:00", "10:13:00"], ["10:12:00", null])]),
+];
+const gapDates = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"];
+const gapServed: Served = Object.assign(
+  {},
+  ...gapDates.map((date) =>
+    servedConns(
+      connectionsUrl("Antwerpen-Berchem", "Lier", Date.parse(`${date}T10:00:00+01:00`)),
+      ttConn("IC 9001", ["Antwerpen-Berchem", BERCHEM_ID, `${date}T10:00:00+01:00`], ["Lier", LIER_ID, `${date}T10:15:00+01:00`]),
+    ),
+  ),
+);
+
+// Real 2026-09-16 rows with S32 2364's Antwerpen-Zuid departure blanked.
+const sepLines = readFileSync(join(FIX, "infrabel/monthly-202609.csv"), "utf8").split("\n");
+const blankedSep = `${[
+  sepLines[0],
+  ...sepLines
+    .filter((l) => l.startsWith("16SEP2026,"))
+    .map((l) => {
+      const f = l.split(",");
+      if (f[2] === "2364" && f[7] === "64") f[12] = f[13] = f[19] = "";
+      return f.join(",");
+    }),
+].join("\n")}\n`;
+
+const oldDay = (dataset: string) =>
+  "@gzip:" + JSON.stringify({ schema: "sncb-delay/day@1", date: "2026-12-05", dataset, url: "u", license: "CC0 1.0", ingestedAt: "t", trains: [] });
+const d1Served: Served = { ...pointsServed, [D1_URL]: { status: 200, body: "@infrabel/d1.csv" } };
+const replaceGroup = (name: string, file: string): Group => ({
+  name,
+  steps: [
+    { name: "check-refused", args: check("--date", "2026-12-05", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"), files: { "store/days/2026-12-05.json.gz": file } },
+    { name: "ingest-yesterday", args: ["ingest", "--yesterday", "--store", "$STORE"], served: d1Served },
+    { name: "store", dump: true },
+  ],
+});
+const savedMain = fixture("@check-main-349f23c.json");
 
 const groups: Group[] = [
   {
@@ -168,8 +277,16 @@ const groups: Group[] = [
       { name: "check-no-match", args: check("--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:10") },
       { name: "check-unmapped-irail", args: check("--date", "2026-12-03", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06") },
       { name: "check-yesterday-advice", now: "2026-12-05T21:00:00+01:00", args: check(...ACCEPTANCE) },
-      { name: "claim-eligible", args: ["claim"], stdinFrom: "check-missed-transfer-25" },
-      { name: "claim-text", args: ["claim", "--format", "text"], stdinFrom: "check-missed-transfer-25" },
+      { name: "check-late-25-definite", args: check(...ACCEPTANCE, "--ticket", "flex", ...LATE_25) },
+      { name: "claim-eligible", args: ["claim"], stdinFrom: "check-late-25-definite" },
+      { name: "claim-text", args: ["claim", "--format", "text"], stdinFrom: "check-late-25-definite" },
+      { name: "claim-not-definite", args: ["claim"], stdinFrom: "check-missed-transfer-25" },
+      { name: "claim-not-definite-forced", args: ["claim", "--force"], stdinFrom: "check-missed-transfer-25" },
+      { name: "claim-not-definite-forced-text", args: ["claim", "--force", "--format", "text"], stdinFrom: "check-missed-transfer-25" },
+      { name: "claim-saved-by-main", args: ["claim", "--check", "$FIX/check-main-349f23c.json"] },
+      { name: "claim-bad-certainty", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), certainty: { definite: "yes", reasons: [] } }) },
+      { name: "claim-certainty-reasons-not-strings", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), certainty: { definite: false, reasons: [1] } }) },
+      { name: "claim-saved-not-definite", args: ["claim"], stdin: JSON.stringify({ ...JSON.parse(savedMain), certainty: { definite: false, reasons: ["a", "b"] } }) },
       { name: "claim-below-threshold", args: ["claim", "--check", "-"], stdinFrom: "check-via-lier-15" },
       { name: "claim-unknown-arrival", args: ["claim"], stdinFrom: "check-no-realtime" },
       { name: "claim-forced", args: ["claim", "--force"], stdinFrom: "check-via-lier-15" },
@@ -201,6 +318,10 @@ const groups: Group[] = [
       { name: "check-official-2026-10-15", args: check(...trip("2026-10-15")) },
       { name: "check-cached-alternative", args: check(...trip("2026-10-15"), "--delay", "S32 2567=15") },
       { name: "check-cached-observed", args: check(...trip("2026-10-15"), "--observed-arrival", "18:30") },
+      { name: "check-cached-computed-beats-observed", args: check(...trip("2026-10-15"), "--delay", "IC 4238=2", "--observed-arrival", "19:30") },
+      { name: "check-cached-observed-later", args: check(...trip("2026-10-15"), "--observed-arrival", "19:30") },
+      { name: "check-early-own-train", irail: false, served: veurneTimetable, args: check(...veurne) },
+      { name: "claim-early-own-train", args: ["claim", "--format", "text"], stdinFrom: "check-early-own-train" },
       { name: "check-cached-canceled-boarding", args: check(...trip("2026-10-06"), "--ticket", "flex") },
       { name: "check-cached-60-24", args: check(...trip("2026-10-07"), "--ticket", "flex", "--price", "17.3") },
       { name: "check-cached-september", args: check(...trip("2026-09-15")) },
@@ -224,10 +345,73 @@ const groups: Group[] = [
   {
     name: "derived",
     steps: [
-      ingestMonth("ingest", "2026-12", "$TMP/dec.csv", { files: { "dec.csv": csv([...berchemLier("03DEC2026", "11:20:00"), ...berchemLier("04DEC2026", "10:50:00")]) } }),
-      { name: "check-lower-bound", irail: false, args: check("--date", "2026-12-03", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00") },
-      { name: "check-not-proof", irail: false, args: check("--date", "2026-12-04", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00") },
+      ingestMonth("ingest", "2026-12", "$TMP/dec.csv", {
+        files: {
+          "dec.csv": csv([
+            ...berchemLierRun("03DEC2026", "9201", "IC 30", "10:15:00", "11:20:00"),
+            ...berchemLierRun("04DEC2026", "9201", "IC 30", "10:15:00", "10:50:00"),
+            ...berchemLierRun("02DEC2026", "9201", "IC 30", "10:15:00", "11:20:00"),
+            ...berchemLierRun("02DEC2026", "9203", "L 23", "10:40:00", "11:25:00"),
+          ]),
+        },
+      }),
+      { name: "check-65-not-proof", irail: false, args: berchemLierDep("2026-12-03") },
+      { name: "check-35-not-proof", irail: false, args: berchemLierDep("2026-12-04") },
       { name: "scan", irail: false, args: ["scan", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00", "--since", "2026-12-03", "--until", "2026-12-04"] },
+      { name: "check-derived-other-first-train", irail: false, args: berchemLierDep("2026-12-02") },
+      { name: "check-timetable-first-train", irail: false, served: derivedTimetable, args: berchemLierDep("2026-12-02") },
+      { name: "claim-derived", args: ["claim"], stdinFrom: "check-derived-other-first-train" },
+      { name: "claim-derived-forced", args: ["claim", "--force"], stdinFrom: "check-derived-other-first-train" },
+    ],
+  },
+  {
+    name: "wall-minute",
+    steps: [
+      ingestMonth("ingest", "2026-10", "$TMP/oct.csv", { files: { "oct.csv": csv(wallMinuteRows) } }),
+      { name: "check-planned-seconds", irail: false, args: check("--date", "2026-10-20", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "20:22") },
+      { name: "check-repeated-minute", irail: false, args: check("--date", "2026-10-25", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "02:03") },
+      { name: "scan-repeated-minute", irail: false, args: ["scan", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "02:03", "--since", "2026-10-25", "--until", "2026-10-25"] },
+    ],
+  },
+  {
+    name: "irail-repeated-hour",
+    steps: [
+      { name: "check-first-then-second", irail: false, served: servedConns(noordUrl, s1996, s1998), args: check("--date", "2026-10-25", ...noordRoute) },
+      { name: "scan-first-then-second", irail: false, served: servedConns(noordUrl, s1996, s1998), args: ["scan", ...noordRoute, "--since", "2026-10-25", "--until", "2026-10-25"] },
+      { name: "check-second-then-first", irail: false, served: servedConns(noordUrl, s1998, s1996), args: check("--date", "2026-10-25", ...noordRoute) },
+      { name: "scan-second-then-first", irail: false, served: servedConns(noordUrl, s1998, s1996), args: ["scan", ...noordRoute, "--since", "2026-10-25", "--until", "2026-10-25"] },
+      { name: "check-same-instant", irail: false, served: servedConns(noordUrl, s1996, s1990), args: check("--date", "2026-10-25", ...noordRoute) },
+    ],
+  },
+  {
+    name: "missing-official-times",
+    steps: [
+      ingestMonth("ingest", "2026-12", "$TMP/dec.csv", { files: { "dec.csv": csv(gapRows) } }),
+      ...gapDates.map((date): Step => ({ name: `check-${date}`, irail: false, served: gapServed, args: berchemLierDep(date) })),
+      { name: "claim-2026-12-01", args: ["claim"], stdinFrom: "check-2026-12-01" },
+      { name: "claim-2026-12-02", args: ["claim"], stdinFrom: "check-2026-12-02" },
+      { name: "claim-2026-12-05", args: ["claim"], stdinFrom: "check-2026-12-05" },
+      { name: "scan", irail: false, served: gapServed, args: ["scan", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00", "--since", "2026-12-01", "--until", "2026-12-05"] },
+    ],
+  },
+  {
+    name: "reroute-missing-departure",
+    steps: [
+      ingestMonth("ingest", "2026-09", "$TMP/sep.csv", { files: { "sep.csv": blankedSep } }),
+      { name: "check", irail: false, served: veurneTimetable, args: check(...veurne, "--min-transfer", "12") },
+      { name: "claim", args: ["claim"], stdinFrom: "check" },
+      { name: "scan", irail: false, served: veurneTimetable, args: ["scan", ...veurne.slice(2), "--min-transfer", "12", "--since", "2026-09-16", "--until", "2026-09-16"] },
+    ],
+  },
+  replaceGroup("replace-day1-d1", oldDay("ruwe-gegevens-van-stiptheid-d-1")),
+  replaceGroup("replace-day1-monthly", oldDay("Data_raw_punctuality_202612.csv")),
+  replaceGroup("replace-not-gzip", "garbage"),
+  {
+    name: "replace-day1-by-month",
+    steps: [
+      { name: "check-refused", args: check("--date", "2026-12-05", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"), files: { "store/days/2026-12-05.json.gz": oldDay("ruwe-gegevens-van-stiptheid-d-1") } },
+      ingestMonth("ingest-month", "2026-12", "$TMP/input.csv", { files: { "input.csv": csv(train4238("05DEC2026")) } }),
+      { name: "store", dump: true },
     ],
   },
   {
@@ -240,11 +424,14 @@ const groups: Group[] = [
             ...monthlyRows("01DEC2026", "9435", "EURST", "THI-FACT", validityLeg(["10:05:00", "10:05:00"], ["10:20:00", "10:20:00"])),
             ...monthlyRows("01DEC2026", "9500", "TGV", "SNCB/NMBS", validityLeg(["10:06:00", "10:06:00"], ["10:21:00", "10:21:00"])),
             ...monthlyRows("01DEC2026", "9002", "L 23", "SNCB/NMBS", validityLeg(["10:30:00", "10:30:00"], ["10:45:00", "10:45:00"])),
+            ...monthlyRows("02DEC2026", "9001", "IC 30", "SNCB/NMBS", validityLeg(["10:00:00", "10:50:00"], ["10:15:00", "11:20:00"])),
+            ...monthlyRows("02DEC2026", "9600", "ICE", "SNCB/NMBS", validityLeg(["10:05:00", "10:05:00"], ["10:25:00", "10:25:00"])),
           ]),
         },
       }),
       { name: "store", dump: true },
       { name: "check-domestic-only", irail: false, args: check("--date", "2026-12-01", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00") },
+      { name: "check-no-ice", irail: false, args: check("--date", "2026-12-02", "--from", "Antwerpen-Berchem", "--to", "Lier", "--dep", "10:00") },
     ],
   },
   {

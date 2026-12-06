@@ -1,0 +1,135 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "query": {
+    "date": "2026-12-03",
+    "from": "Antwerpen-Berchem",
+    "to": "Lier",
+    "dep": "10:00",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-12-03T10:00:00+01:00",
+    "arrival": "2026-12-03T10:15:00+01:00",
+    "legs": [
+      {
+        "train": "IC 9001",
+        "vehicleId": "BE.NMBS.IC9001",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-03T10:00:00+01:00",
+          "delay": 0,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821311",
+            "name": "Lier"
+          },
+          "planned": "2026-12-03T10:15:00+01:00",
+          "delay": 65,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202612.csv",
+        "date": "2026-12-03",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202612.csv: 2 trains on 2026-12-03"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "IC 9001",
+        "boarding": {
+          "station": "Antwerpen-Berchem",
+          "ptcar": 139,
+          "planned": "2026-12-03T10:00:00+01:00",
+          "actual": "2026-12-03T10:00:00+01:00",
+          "delaySeconds": 0
+        },
+        "alighting": {
+          "station": "Lier",
+          "ptcar": 732,
+          "planned": "2026-12-03T10:15:00+01:00",
+          "actual": "2026-12-03T11:20:00+01:00",
+          "delaySeconds": 3900
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-12-03T11:20:00+01:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 65,
+  "delaySeconds": 3900,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: L 9002 at Lier (planned arrival 10:30:00, no official time)"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
+    ]
+  },
+  "missedConnections": [],
+  "fastestAlternative": null,
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "IC 9001"
+  ],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-03-03",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv)."
+  ]
+}

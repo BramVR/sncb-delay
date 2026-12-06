@@ -84,6 +84,15 @@ exit 0
   "arrivalBasis": "computed",
   "delayMinutes": 30,
   "delaySeconds": 1800,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 30 min against it, not proof)"
+    ],
+    "nextSteps": [
+      "Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+    ]
+  },
   "missedConnections": [],
   "fastestAlternative": {
     "legs": [
@@ -145,6 +154,6 @@ exit 0
   ],
   "notes": [
     "Planned itinerary derived from Infrabel planned times because iRail failed (iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=1000&timesel=departure&results=6&format=json&lang=nl); actuals from Infrabel (Data_raw_punctuality_202612.csv).",
-    "The itinerary was derived from Infrabel data, which holds only trains that ran: a canceled connection is invisible there, so the real planned arrival may be earlier and the real delay larger. A delay under 60 minutes on this basis is not proof. Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+    "The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
   ]
 }

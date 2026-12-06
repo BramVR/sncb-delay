@@ -5,7 +5,7 @@ exit 0
   "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv",
   "store": "$STORE",
   "points": {
-    "count": 123,
+    "count": 151,
     "fetched": true
   },
   "days": [

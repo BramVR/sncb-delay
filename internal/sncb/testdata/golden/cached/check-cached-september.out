@@ -123,6 +123,11 @@ exit 0
   "arrivalBasis": "computed",
   "delayMinutes": 1,
   "delaySeconds": 91,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
   "missedConnections": [],
   "fastestAlternative": null,
   "fasterIfOnTime": null,

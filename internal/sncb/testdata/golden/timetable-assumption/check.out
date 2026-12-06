@@ -97,6 +97,15 @@ exit 0
   "arrivalBasis": "computed",
   "delayMinutes": 30,
   "delaySeconds": 1800,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "the computed arrival (11:20) assumes L 9104 ran on time: no actual time for them on 2026-12-05"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for L 9104."
+    ]
+  },
   "missedConnections": [
     {
       "atStation": {

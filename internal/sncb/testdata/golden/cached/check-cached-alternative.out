@@ -149,6 +149,11 @@ exit 0
   "arrivalBasis": "computed",
   "delayMinutes": 21,
   "delaySeconds": 1276,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
   "missedConnections": [
     {
       "atStation": {

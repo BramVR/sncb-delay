@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/check@1",
   "query": {
-    "date": "2026-12-04",
+    "date": "2026-12-02",
     "from": "Antwerpen-Berchem",
     "to": "Lier",
     "dep": "10:00",
@@ -12,19 +12,19 @@ exit 0
   },
   "planned": {
     "basis": "infrabel-planned",
-    "departure": "2026-12-04T10:00:00+01:00",
-    "arrival": "2026-12-04T10:15:00+01:00",
+    "departure": "2026-12-02T10:00:00+01:00",
+    "arrival": "2026-12-02T10:15:00+01:00",
     "legs": [
       {
-        "train": "IC 9201",
-        "vehicleId": "infrabel:9201",
+        "train": "IC 9001",
+        "vehicleId": "infrabel:9001",
         "from": {
           "station": {
             "id": "ptcar:139",
             "name": "Antwerpen-Berchem"
           },
-          "planned": "2026-12-04T10:00:00+01:00",
-          "delay": 0,
+          "planned": "2026-12-02T10:00:00+01:00",
+          "delay": 50,
           "canceled": false
         },
         "to": {
@@ -32,8 +32,8 @@ exit 0
             "id": "ptcar:732",
             "name": "Lier"
           },
-          "planned": "2026-12-04T10:15:00+01:00",
-          "delay": 35,
+          "planned": "2026-12-02T10:15:00+01:00",
+          "delay": 65,
           "canceled": false
         }
       }
@@ -45,7 +45,7 @@ exit 0
       {
         "kind": "infrabel",
         "dataset": "Data_raw_punctuality_202612.csv",
-        "date": "2026-12-04",
+        "date": "2026-12-02",
         "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv",
         "license": "CC0 1.0"
       }
@@ -53,52 +53,61 @@ exit 0
     "tried": [
       {
         "source": "infrabel",
-        "result": "Data_raw_punctuality_202612.csv: 1 trains on 2026-12-04"
+        "result": "Data_raw_punctuality_202612.csv: 2 trains on 2026-12-02"
       },
       {
         "source": "irail timetable",
-        "result": "iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=041226&time=1000&timesel=departure&results=6&format=json&lang=nl"
+        "result": "iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=021226&time=1000&timesel=departure&results=6&format=json&lang=nl"
       }
     ],
     "evidence": [
       {
-        "train": "IC 9201",
+        "train": "IC 9001",
         "boarding": {
           "station": "Antwerpen-Berchem",
           "ptcar": 139,
-          "planned": "2026-12-04T10:00:00+01:00",
-          "actual": "2026-12-04T10:00:00+01:00",
-          "delaySeconds": 0
+          "planned": "2026-12-02T10:00:00+01:00",
+          "actual": "2026-12-02T10:50:00+01:00",
+          "delaySeconds": 3000
         },
         "alighting": {
           "station": "Lier",
           "ptcar": 732,
-          "planned": "2026-12-04T10:15:00+01:00",
-          "actual": "2026-12-04T10:50:00+01:00",
-          "delaySeconds": 2100
+          "planned": "2026-12-02T10:15:00+01:00",
+          "actual": "2026-12-02T11:20:00+01:00",
+          "delaySeconds": 3900
         }
       }
     ]
   },
-  "actualArrival": "2026-12-04T10:50:00+01:00",
+  "actualArrival": "2026-12-02T11:20:00+01:00",
   "arrivalBasis": "computed",
-  "delayMinutes": 35,
-  "delaySeconds": 2100,
+  "delayMinutes": 65,
+  "delaySeconds": 3900,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 65 min against it, not proof)"
+    ],
+    "nextSteps": [
+      "Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+    ]
+  },
   "missedConnections": [],
   "fastestAlternative": null,
   "fasterIfOnTime": null,
   "trainsTaken": [
-    "IC 9201"
+    "IC 9001"
   ],
   "compensation": {
     "ticket": "single",
     "tracks": [
       {
         "track": "occasional-long-delay",
-        "reached": false,
+        "reached": true,
         "thresholdMinutes": 60,
         "rate": 1,
-        "claimDeadline": "2027-03-04",
+        "claimDeadline": "2027-03-02",
         "conditions": [
           "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
           "100% of the value of the journey (price of the ticket for this journey).",
@@ -117,7 +126,7 @@ exit 0
     }
   ],
   "notes": [
-    "Planned itinerary derived from Infrabel planned times because iRail failed (iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=041226&time=1000&timesel=departure&results=6&format=json&lang=nl); actuals from Infrabel (Data_raw_punctuality_202612.csv).",
-    "The itinerary was derived from Infrabel data, which holds only trains that ran: a canceled connection is invisible there, so the real planned arrival may be earlier and the real delay larger. A delay under 60 minutes on this basis is not proof. Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+    "Planned itinerary derived from Infrabel planned times because iRail failed (iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=021226&time=1000&timesel=departure&results=6&format=json&lang=nl); actuals from Infrabel (Data_raw_punctuality_202612.csv).",
+    "The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
   ]
 }

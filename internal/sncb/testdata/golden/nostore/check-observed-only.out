@@ -93,6 +93,11 @@ exit 0
   "arrivalBasis": "observed",
   "delayMinutes": 67,
   "delaySeconds": 4020,
+  "certainty": {
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
+  },
   "missedConnections": [],
   "fastestAlternative": null,
   "fasterIfOnTime": {

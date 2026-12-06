@@ -1,6 +1,6 @@
 exit 0
 My NMBS compensation form values (this tool never logs in or submits):
-WARNING: forced: this trip does not meet the 60-minute threshold or lacks an actual arrival
+WARNING: forced: actual arrival is unknown
 travelDate: 2026-12-04
 from: Puurs
 to: Turnhout

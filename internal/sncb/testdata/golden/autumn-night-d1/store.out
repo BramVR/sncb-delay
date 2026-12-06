@@ -16,6 +16,22 @@
    "classification": "Station"
   },
   {
+   "ptcar": 10,
+   "nameNl": "AARSELE",
+   "nameFr": "AARSELE",
+   "commercialNl": "Aarsele",
+   "commercialFr": "Aarsele",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 13,
+   "nameNl": "DE PANNE",
+   "nameFr": "DE PANNE",
+   "commercialNl": "De Panne",
+   "commercialFr": "La Panne",
+   "classification": "Station"
+  },
+  {
    "ptcar": 35,
    "nameNl": "ANTOING",
    "nameFr": "ANTOING",
@@ -48,6 +64,14 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 93,
+   "nameNl": "DEINZE-WIJKSPOREN",
+   "nameFr": "DEINZE-WIJKSPOREN",
+   "commercialNl": "Deinze-Wijksporen",
+   "commercialFr": "Deinze-Wijksporen",
+   "classification": "Station"
+  },
+  {
    "ptcar": 108,
    "nameNl": "BALEN-WERKPLAATSEN",
    "nameFr": "BALEN-WERKPLAATSEN",
@@ -64,11 +88,27 @@
    "classification": "Station"
   },
   {
+   "ptcar": 130,
+   "nameNl": "BEERVELDE",
+   "nameFr": "BEERVELDE",
+   "commercialNl": "Beervelde",
+   "commercialFr": "Beervelde",
+   "classification": "Station"
+  },
+  {
    "ptcar": 132,
    "nameNl": "BEGIJNENDIJK",
    "nameFr": "BEGIJNENDIJK",
    "commercialNl": "Begijnendijk",
    "commercialFr": "Begijnendijk",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 138,
+   "nameNl": "BELSELE",
+   "nameFr": "BELSELE",
+   "commercialNl": "Belsele",
+   "commercialFr": "Belsele",
    "classification": "Stopplaats"
   },
   {
@@ -85,6 +125,14 @@
    "nameFr": "BERLAAR",
    "commercialNl": "Berlaar",
    "commercialFr": "Berlaar",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 151,
+   "nameNl": "BEVEREN(WAAS)",
+   "nameFr": "BEVEREN(WAAS)",
+   "commercialNl": "Beveren(Waas)",
+   "commercialFr": "Beveren(Waes)",
    "classification": "Stopplaats"
   },
   {
@@ -256,6 +304,22 @@
    "classification": "Station"
   },
   {
+   "ptcar": 317,
+   "nameNl": "DEINZE",
+   "nameFr": "DEINZE",
+   "commercialNl": "Deinze",
+   "commercialFr": "Deinze",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 320,
+   "nameNl": "DE PINTE",
+   "nameFr": "DE PINTE",
+   "commercialNl": "De Pinte",
+   "commercialFr": "De Pinte",
+   "classification": "Station"
+  },
+  {
    "ptcar": 324,
    "nameNl": "DIEPENBEEK",
    "nameFr": "DIEPENBEEK",
@@ -269,6 +333,14 @@
    "nameFr": "DIEST",
    "commercialNl": "Diest",
    "commercialFr": "Diest",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 327,
+   "nameNl": "DIKSMUIDE",
+   "nameFr": "DIKSMUIDE",
+   "commercialNl": "Diksmuide",
+   "commercialFr": "Dixmude",
    "classification": "Station"
   },
   {
@@ -349,6 +421,30 @@
    "nameFr": "GEEL",
    "commercialNl": "Geel",
    "commercialFr": "Geel",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 447,
+   "nameNl": "GENTBRUGGE",
+   "nameFr": "GENTBRUGGE",
+   "commercialNl": "Gentbrugge",
+   "commercialFr": "Gentbrugge",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 449,
+   "nameNl": "GENT-DAMPOORT",
+   "nameFr": "GENT-DAMPOORT",
+   "commercialNl": "Gent-Dampoort",
+   "commercialFr": "Gand-Dampoort",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 455,
+   "nameNl": "GENT-SINT-PIETERS",
+   "nameFr": "GENT-SINT-PIETERS",
+   "commercialNl": "Gent-Sint-Pieters",
+   "commercialFr": "Gand-Saint-Pierre",
    "classification": "Station"
   },
   {
@@ -488,6 +584,22 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 643,
+   "nameNl": "KOKSIJDE",
+   "nameFr": "KOKSIJDE",
+   "commercialNl": "Koksijde",
+   "commercialFr": "Koksijde",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 647,
+   "nameNl": "KORTEMARK",
+   "nameFr": "KORTEMARK",
+   "commercialNl": "Kortemark",
+   "commercialFr": "Kortemark",
+   "classification": "Stopplaats"
+  },
+  {
    "ptcar": 673,
    "nameNl": "LA LOUVIERE-CENTRE",
    "nameFr": "LA LOUVIERE-CENTRE",
@@ -501,6 +613,14 @@
    "nameFr": "LA LOUVIERE-GARE INDUSTRIELLE",
    "commercialNl": "La Louvière-Industriestation",
    "commercialFr": "La Louvière-Gare Industrielle",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 675,
+   "nameNl": "LUCHTBAL-WIJKBUNDEL",
+   "nameFr": "LUCHTBAL-WIJKBUNDEL",
+   "commercialNl": "Luchtbal-Wijkbundel",
+   "commercialFr": "Luchtbal-Wijkbundel",
    "classification": "Station"
   },
   {
@@ -536,6 +656,14 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 724,
+   "nameNl": "LICHTERVELDE",
+   "nameFr": "LICHTERVELDE",
+   "commercialNl": "Lichtervelde",
+   "commercialFr": "Lichtervelde",
+   "classification": "Station"
+  },
+  {
    "ptcar": 732,
    "nameNl": "LIER",
    "nameFr": "LIER",
@@ -549,6 +677,22 @@
    "nameFr": "LIERS",
    "commercialNl": "Liers",
    "commercialFr": "Liers",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 748,
+   "nameNl": "LOKEREN",
+   "nameFr": "LOKEREN",
+   "commercialNl": "Lokeren",
+   "commercialFr": "Lokeren",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 749,
+   "nameNl": "LOKEREN-OOST",
+   "nameFr": "LOKEREN-OOST",
+   "commercialNl": "Lokeren-Oost",
+   "commercialFr": "Lokeren-Oost",
    "classification": "Station"
   },
   {
@@ -624,6 +768,14 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 819,
+   "nameNl": "MELSELE",
+   "nameFr": "MELSELE",
+   "commercialNl": "Melsele",
+   "commercialFr": "Melsele",
+   "classification": "Stopplaats"
+  },
+  {
    "ptcar": 840,
    "nameNl": "MOL",
    "nameFr": "MOL",
@@ -677,6 +829,14 @@
    "nameFr": "NIEL",
    "commercialNl": "Niel",
    "commercialFr": "Niel",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 906,
+   "nameNl": "NIEUWKERKEN-WAAS",
+   "nameFr": "NIEUWKERKEN-WAAS",
+   "commercialNl": "Nieuwkerken-Waas",
+   "commercialFr": "Nieuwkerken-Waas",
    "classification": "Stopplaats"
   },
   {
@@ -800,6 +960,14 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 1073,
+   "nameNl": "SINAAI",
+   "nameFr": "SINAAI",
+   "commercialNl": "Sinaai",
+   "commercialFr": "Sinaai",
+   "classification": "Stopplaats"
+  },
+  {
    "ptcar": 1083,
    "nameNl": "SINT-KATELIJNE-WAVER",
    "nameFr": "SINT-KATELIJNE-WAVER",
@@ -824,6 +992,22 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 1088,
+   "nameNl": "SINT-NIKLAAS",
+   "nameFr": "SINT-NIKLAAS",
+   "commercialNl": "Sint-Niklaas",
+   "commercialFr": "Saint-Nicolas",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1089,
+   "nameNl": "SINT-NIKLAAS-OOST",
+   "nameFr": "SINT-NIKLAAS-OOST",
+   "commercialNl": "Sint-Niklaas-Oost",
+   "commercialFr": "Sint-Niklaas-Oost",
+   "classification": "Station"
+  },
+  {
    "ptcar": 1134,
    "nameNl": "TESTELT",
    "nameFr": "TESTELT",
@@ -845,6 +1029,14 @@
    "nameFr": "TIELEN",
    "commercialNl": "Tielen",
    "commercialFr": "Tielen",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1145,
+   "nameNl": "TIELT",
+   "nameFr": "TIELT",
+   "commercialNl": "Tielt",
+   "commercialFr": "Tielt",
    "classification": "Station"
   },
   {
@@ -877,6 +1069,14 @@
    "nameFr": "TURNHOUT",
    "commercialNl": "Turnhout",
    "commercialFr": "Turnhout",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1181,
+   "nameNl": "VEURNE",
+   "nameFr": "VEURNE",
+   "commercialNl": "Veurne",
+   "commercialFr": "Furnes",
    "classification": "Station"
   },
   {
@@ -936,6 +1136,14 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 1278,
+   "nameNl": "ZWIJNDRECHT",
+   "nameFr": "ZWIJNDRECHT",
+   "commercialNl": "Zwijndrecht",
+   "commercialFr": "Zwijndrecht",
+   "classification": "Stopplaats"
+  },
+  {
    "ptcar": 1302,
    "nameNl": "TURNHOUT-BUNDEL",
    "nameFr": "TURNHOUT-BUNDEL",
@@ -968,6 +1176,14 @@
    "classification": "Stopplaats"
   },
   {
+   "ptcar": 1724,
+   "nameNl": "GENTBRUGGE-PERRON C.W.",
+   "nameFr": "GENTBRUGGE-PERRON C.W.",
+   "commercialNl": "Gentbrugge-Perron C.W.",
+   "commercialFr": "Gentbrugge-Perron C.W.",
+   "classification": "Diensthalte"
+  },
+  {
    "ptcar": 1744,
    "nameNl": "LA LOUVIERE-SUD",
    "nameFr": "LA LOUVIERE-SUD",
@@ -990,6 +1206,14 @@
    "commercialNl": "Antwerpen-Berchem-LCI",
    "commercialFr": "Anvers-Berchem-CLI",
    "classification": "Dienstinstallatie"
+  },
+  {
+   "ptcar": 2291,
+   "nameNl": "ANTWERPEN-LINKEROEVER",
+   "nameFr": "ANTWERPEN-LINKEROEVER",
+   "commercialNl": "Antwerpen-Linkeroever",
+   "commercialFr": "Anvers-Linkeroever",
+   "classification": "Stopplaats"
   }
  ]
 }

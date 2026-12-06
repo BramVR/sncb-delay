@@ -1,0 +1,26 @@
+exit 2
+{
+  "error": {
+    "code": "ambiguous_departure",
+    "message": "--dep 02:03 on 2026-10-25 falls in the hour repeated by the autumn clock change, and departures at both instants match: 02:03:00+02:00 (S1 1996) and 02:03:00+01:00 (S1 1998); sncb-delay cannot tell which one the traveller took",
+    "departures": [
+      {
+        "departure": "2026-10-25T02:03:00+02:00",
+        "utcOffset": "+02:00",
+        "trains": [
+          "S1 1996"
+        ]
+      },
+      {
+        "departure": "2026-10-25T02:03:00+01:00",
+        "utcOffset": "+01:00",
+        "trains": [
+          "S1 1998"
+        ]
+      }
+    ],
+    "nextSteps": [
+      "Get the delay certificate for the train you took (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
+    ]
+  }
+}

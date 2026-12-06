@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
-  "warning": "forced: this trip does not meet the 60-minute threshold or lacks an actual arrival",
+  "warning": "forced: delay of 15 min is below 60; the result is not definite: the computed arrival (18:53) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04",
   "form": {
     "travelDate": "2026-12-04",
     "from": "Puurs",
