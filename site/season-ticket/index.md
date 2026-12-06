@@ -4,16 +4,17 @@ Season ticket holders have two compensation tracks: the 60-minute occasional lon
 
 ## The frequent-delays rule
 
-- Standard season tickets only, not half-time ones.
+- Season tickets only: pass `--ticket season`. A Flex ticket or a Half-Time season ticket (`--ticket flex`) gets only the 60-minute track.
 - At least 10 delays of minimum 30 minutes on the same route within 6 months.
 - 50% of the journey price per qualifying delay.
 - File between 6 and 9 months after the first qualifying delay.
+- No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. `scan` counts one departure time and does not check this, so check it yourself when you scan both directions.
 
-Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation). The tool encodes the rules as given in the maintainer's brief (2026-12) and cannot re-check that page automatically.
+Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. The page does not say outright whether a Half-Time season ticket counts toward frequent delays. It asks you to note your "MoBIB or Flex season ticket number"; the tool has no ticket type for a Flex season ticket.
 
 ### Dutch and English wording differ
 
-The NL page says "minstens 10 vertragingen van minimum 30 minuten" (at least 10 delays of minimum 30 minutes), which the tool follows. The EN page says "10 delays" without restating the 30-minute minimum in that sentence, and "more than 30 minutes" for the reimbursement rate.
+The NL page says "minstens 10 vertragingen van minimum 30 minuten" (at least 10 delays of minimum 30 minutes), which the tool follows. The EN page says "once you have accumulated 10 delays within a 6-month period" and "Delays of more than 30 minutes are reimbursed at 50%".
 
 ## One trip: check with a season ticket
 

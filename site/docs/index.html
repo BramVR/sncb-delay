@@ -945,8 +945,14 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 
     <section id="tickets-and-rules" aria-labelledby="rules-h">
       <h2 id="rules-h">Tickets and compensation rules</h2>
-      <p class="callout">The rules below are encoded as given in the maintainer's brief (2026-12). The official pages refuse automated requests, so the tool cannot re-check them. Read the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a> before you claim.</p>
-      <p>Ticket types: <span data-fact="ticket-types">single, return, flex, student-flex, season</span>. Flex, half-time multi-tickets and Student Flex Trips are treated like ordinary tickets.</p>
+      <p class="callout">The rules below were checked against the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a> (NL and EN), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. Read the page yourself before you claim.</p>
+      <p>Ticket types: <span data-fact="ticket-types">single, return, flex, student-flex, season</span>. Pick the one you travelled on:</p>
+      <ul>
+        <li><code>single</code> or <code>return</code>: an ordinary ticket.</li>
+        <li><code>flex</code>: a Flex ticket or a Half-Time season ticket. Both count as multi-tickets and get only the <span data-fact="long-threshold">60</span>-minute track.</li>
+        <li><code>student-flex</code>: Student Flex Trips. Only the <span data-fact="long-threshold">60</span>-minute track.</li>
+        <li><code>season</code>: a standard season ticket. This is the only type with the frequent-delays track.</li>
+      </ul>
       <h3>Occasional long delay (every ticket type)</h3>
       <ul>
         <li>A delay of at least <span data-fact="long-threshold">60</span> minutes at the destination, compared with the planned itinerary, gives <span data-fact="long-rate">100%</span> of the value of the journey.</li>
@@ -955,12 +961,24 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       </ul>
       <h3>Frequent delays (season tickets only)</h3>
       <ul>
-        <li>Standard season tickets, not half-time: at least <span data-fact="freq-count">10</span> delays of minimum <span data-fact="freq-threshold">30</span> minutes on the same route within <span data-fact="freq-window-months">6</span> months give <span data-fact="freq-rate">50%</span> of the journey price per delay.</li>
+        <li>Season tickets (<code>--ticket season</code>): at least <span data-fact="freq-count">10</span> delays of minimum <span data-fact="freq-threshold">30</span> minutes on the same route within <span data-fact="freq-window-months">6</span> months give <span data-fact="freq-rate">50%</span> of the journey price per delay.</li>
         <li>File between <span data-fact="filing-opens-months">6</span> and <span data-fact="filing-closes-months">9</span> months after the first delay. One check can only say whether a trip counts as one qualifying delay. The <a href="../season-ticket/">season ticket page</a> covers this track.</li>
-        <li>Wording note: the NL page says "minstens 10 vertragingen van minimum 30 minuten", which the tool follows. The EN page says "10 delays" without restating the 30-minute minimum in that sentence, and "more than 30 minutes" for the reimbursement rate.</li>
+        <li>The two tracks never mix: a <span data-fact="freq-threshold">30</span>-minute delay counts only toward this track, and only on a season ticket.</li>
+        <li>Wording note: the NL page says "minstens 10 vertragingen van minimum 30 minuten", which the tool follows. The EN page says "once you have accumulated 10 delays within a 6-month period" and "Delays of more than 30 minutes are reimbursed at 50%".</li>
       </ul>
+      <h3>When no compensation applies</h3>
+      <p>The NMBS page lists these cases. The tool checks none of them, except the alternative-train rule:</p>
+      <ul>
+        <li>Another transport company caused the delay (De Lijn, TEC, MIVB or STIB).</li>
+        <li>You travelled on a free-travel pass.</li>
+        <li>You were told about the delay before you bought the ticket.</li>
+        <li>Occasional long delay only: another train could have brought you to your destination less than <span data-fact="long-threshold">60</span> minutes late.</li>
+        <li>Frequent delays only: you did not travel on a season ticket.</li>
+        <li>Frequent delays only: both the outward and the return journey were delayed, and fewer than 2 hours passed between the outward arrival and the return departure.</li>
+      </ul>
+      <p>The page does not say outright whether a Half-Time season ticket counts toward frequent delays. Under frequent delays it asks you to note your "MoBIB or Flex season ticket number". The tool has no ticket type for a Flex season ticket.</p>
       <h3>Delay certificate</h3>
-      <p>When the actual times are unknown, the <a href="https://www.belgiantrain.be/nl/support/customer-service/delay-certificate" data-fact-href="delay-certificate-url">NMBS delay certificate page</a> gives a train's delay, about 7 days back. Pass its values with <code>--delay</code>, <code>--observed-arrival</code> or <code>--actuals</code>.</p>
+      <p>A delay certificate is not required for a claim. When the actual times are unknown, the <a href="https://www.belgiantrain.be/nl/support/customer-service/delay-certificate" data-fact-href="delay-certificate-url">NMBS delay certificate page</a> gives a train's delay, about 7 days back. Pass its values with <code>--delay</code>, <code>--observed-arrival</code> or <code>--actuals</code>.</p>
     </section>
 
     <section id="certainty" aria-labelledby="certainty-h">
@@ -1029,8 +1047,9 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
     <section id="attribution" aria-labelledby="attribution-h">
       <h2 id="attribution-h">Attribution</h2>
       <ul>
-        <li>Train data: <a href="https://api.irail.be">iRail API</a>, built on NMBS/SNCB open data, attributed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Requests are throttled to under 3 per second and identify themselves with a <code>User-Agent</code>.</li>
-        <li>Past-trip data: <a href="https://opendata.infrabel.be">Infrabel open data</a> (punctuality history, D-1 punctuality, operational points), <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. Infrabel appreciates attribution.</li>
+        <li>Train data: <a href="https://api.irail.be">iRail API</a>, built on NMBS/SNCB open data, attributed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Requests are spaced at least 350 ms apart within one process (under 3 per second, as the iRail docs ask) and retried once after 1 second on HTTP 429, a 5xx response or a body that is not JSON.</li>
+        <li>Past-trip data: <a href="https://opendata.infrabel.be">Infrabel open data</a> (punctuality history, D-1 punctuality, operational points), <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. Infrabel appreciates attribution. Only <code>ingest</code> downloads it.</li>
+        <li>Every request sends the <code>User-Agent</code> <code>sncb-delay/VERSION (+https://github.com/BramVR/sncb-delay)</code>. Neither source needs an API key. The tool uses no other source: no NMBS GTFS or GTFS-RT feed, and no train-archive.</li>
       </ul>
     </section>
 

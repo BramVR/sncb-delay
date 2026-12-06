@@ -22,13 +22,14 @@ Vous êtes arrivé à destination avec 60 minutes de retard ou plus ? La SNCB re
 - Introduisez la demande dans les 3 mois suivant la date du voyage. Votre titre de transport doit être valable au moment du retard.
 - La règle ne s'applique pas si vous pouviez prendre un autre train arrivé avec moins de 60 minutes de retard. C'est pourquoi `sncb-delay` calcule avec l'alternative la plus rapide encore attrapable après une correspondance manquée.
 
-Source : la [page officielle de la SNCB sur les compensations](https://www.belgiantrain.be/fr/support/customer-service/compensation). L'outil suit les règles telles que décrites dans le cahier des charges du mainteneur (2026-12) et ne peut pas vérifier cette page automatiquement.
+Source : la [page officielle de la SNCB sur les compensations](https://www.belgiantrain.be/fr/support/customer-service/compensation). Règles vérifiées dans un navigateur le 2026-12-07, sur les pages NL et EN. Les requêtes automatisées vers cette page reçoivent une erreur HTTP 403, donc l'outil ne peut pas la relire lui-même.
 
 ## Abonnement : retards fréquents
 
-- Abonnements standard uniquement, pas les abonnements mi-temps : au moins 10 retards d'au moins 30 minutes sur le même trajet en 6 mois.
+- Abonnements uniquement (`--ticket season`) : au moins 10 retards d'au moins 30 minutes sur le même trajet en 6 mois. Un billet Flex ou un abonnement mi-temps (`--ticket flex`) n'a droit qu'à la règle des 60 minutes.
 - Chaque retard donne droit à 50% du prix du trajet.
 - La demande s'introduit entre 6 et 9 mois après le premier retard.
+- Pas de compensation si l'aller et le retour ont tous deux eu du retard et que moins de 2 heures séparent l'arrivée de l'aller du départ du retour. `sncb-delay` ne le vérifie pas.
 
 `sncb-delay scan` compte les retards d'une même heure de départ sur une période. Un train en retard dans les données ne prouve pas que vous étiez à bord : confirmez chaque date avant d'introduire une demande. Plus de détails sur la [page en anglais consacrée aux abonnements](https://bramvr.github.io/sncb-delay/season-ticket/).
 

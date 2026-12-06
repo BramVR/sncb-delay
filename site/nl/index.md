@@ -22,13 +22,14 @@ Kwam je 60 minuten of meer te laat op je bestemming aan? Dan vergoedt de NMBS 10
 - Dien je aanvraag in binnen 3 maanden na de reisdatum. Je vervoerbewijs moet geldig zijn op het moment van de vertraging.
 - De regel geldt niet als je een andere trein kon nemen die minder dan 60 minuten te laat aankwam. Daarom rekent `sncb-delay` met het snelste haalbare alternatief na een gemiste overstap.
 
-Bron: de [officiële compensatiepagina van de NMBS](https://www.belgiantrain.be/nl/support/customer-service/compensation). De tool volgt de regels zoals ze in de briefing van de maintainer staan (2026-12) en kan die pagina niet automatisch nakijken.
+Bron: de [officiële compensatiepagina van de NMBS](https://www.belgiantrain.be/nl/support/customer-service/compensation). Nagelezen in een browser op 2026-12-07. Geautomatiseerde verzoeken naar die pagina krijgen HTTP 403, dus de tool kan ze niet zelf opnieuw lezen.
 
 ## Treinabonnement: frequente vertragingen
 
-- Alleen voor gewone treinabonnementen, niet voor halftijdse: minstens 10 vertragingen van minimum 30 minuten op hetzelfde traject binnen 6 maanden.
+- Alleen voor treinabonnementen (`--ticket season`): minstens 10 vertragingen van minimum 30 minuten op hetzelfde traject binnen 6 maanden. Een Flex-ticket of een Halftijds Abonnement (`--ticket flex`) krijgt alleen de regel van 60 minuten.
 - Per vertraging krijg je 50% van de prijs van de reis terug.
 - Je dient die aanvraag in tussen 6 en 9 maanden na de eerste vertraging.
+- Geen compensatie als zowel je heen- als je terugreis vertraging had en er minder dan 2 uur zat tussen je aankomst op de heenreis en je vertrek op de terugreis. `sncb-delay` controleert dat niet.
 
 `sncb-delay scan` telt de vertragingen van één vertrekuur over een periode. Een late trein in de gegevens bewijst niet dat jij erop zat: bevestig elke datum voor je een aanvraag indient. Meer uitleg op de [Engelstalige pagina over abonnementen](https://bramvr.github.io/sncb-delay/season-ticket/).
 

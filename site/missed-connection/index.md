@@ -8,7 +8,7 @@ When a late or canceled train makes you miss a transfer, what counts for compens
 - The 60-minute track does not apply if another train arriving less than 60 minutes late could be taken.
 - Claim within 3 months of the travel date.
 
-Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation). The tool encodes the rules as given in the maintainer's brief (2026-12) and cannot re-check that page automatically.
+Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs.
 
 ## When a transfer counts as caught
 

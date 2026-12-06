@@ -122,15 +122,16 @@
         <li>Dien je aanvraag in binnen <span data-fact="claim-months">3</span> maanden na de reisdatum. Je vervoerbewijs moet geldig zijn op het moment van de vertraging.</li>
         <li>De regel geldt niet als je een andere trein kon nemen die minder dan <span data-fact="long-threshold">60</span> minuten te laat aankwam. Daarom rekent <code>sncb-delay</code> met het snelste haalbare alternatief na een gemiste overstap.</li>
       </ul>
-      <p>Bron: de <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">officiële compensatiepagina van de NMBS</a>. De tool volgt de regels zoals ze in de briefing van de maintainer staan (2026-12) en kan die pagina niet automatisch nakijken.</p>
+      <p>Bron: de <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">officiële compensatiepagina van de NMBS</a>. Nagelezen in een browser op 2026-12-07. Geautomatiseerde verzoeken naar die pagina krijgen HTTP 403, dus de tool kan ze niet zelf opnieuw lezen.</p>
     </section>
 
     <section id="abonnement" aria-labelledby="abonnement-h">
       <h2 id="abonnement-h">Treinabonnement: frequente vertragingen</h2>
       <ul>
-        <li>Alleen voor gewone treinabonnementen, niet voor halftijdse: minstens <span data-fact="freq-count">10</span> vertragingen van minimum <span data-fact="freq-threshold">30</span> minuten op hetzelfde traject binnen <span data-fact="freq-window-months">6</span> maanden.</li>
+        <li>Alleen voor treinabonnementen (<code>--ticket season</code>): minstens <span data-fact="freq-count">10</span> vertragingen van minimum <span data-fact="freq-threshold">30</span> minuten op hetzelfde traject binnen <span data-fact="freq-window-months">6</span> maanden. Een Flex-ticket of een Halftijds Abonnement (<code>--ticket flex</code>) krijgt alleen de regel van <span data-fact="long-threshold">60</span> minuten.</li>
         <li>Per vertraging krijg je <span data-fact="freq-rate">50%</span> van de prijs van de reis terug.</li>
         <li>Je dient die aanvraag in tussen <span data-fact="filing-opens-months">6</span> en <span data-fact="filing-closes-months">9</span> maanden na de eerste vertraging.</li>
+        <li>Geen compensatie als zowel je heen- als je terugreis vertraging had en er minder dan 2 uur zat tussen je aankomst op de heenreis en je vertrek op de terugreis. <code>sncb-delay</code> controleert dat niet.</li>
       </ul>
       <p><code>sncb-delay scan</code> telt de vertragingen van één vertrekuur over een periode. Een late trein in de gegevens bewijst niet dat jij erop zat: bevestig elke datum voor je een aanvraag indient. Meer uitleg op de <a href="../season-ticket/" hreflang="en">Engelstalige pagina over abonnementen</a>.</p>
     </section>
