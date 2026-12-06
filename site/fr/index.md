@@ -68,13 +68,10 @@ Le choix de l'alternative est expliqué sur la [page en anglais consacrée aux c
 
 ## Démarrage rapide
 
-Il vous faut Node.js 22.18 ou plus récent. Pas de compte, pas de clé d'API. Tous les détails se trouvent dans les [instructions d'installation du guide (en anglais)](https://bramvr.github.io/sncb-delay/docs/#install).
+Un seul programme, à installer avec Go 1.24 ou plus récent. Pas de compte, pas de clé d'API. Tous les détails se trouvent dans les [instructions d'installation du guide (en anglais)](https://bramvr.github.io/sncb-delay/docs/#install).
 
 ```sh
-git clone https://github.com/BramVR/sncb-delay.git
-cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
 ```
 
 Votre voyage date de plus de 2 jours environ ? Chargez d'abord les données de ponctualité officielles d'Infrabel avec `sncb-delay ingest`. Sans données, vous pouvez saisir vous-même le retard indiqué sur l'[attestation de retard de la SNCB](https://www.belgiantrain.be/fr/support/customer-service/delay-certificate) (disponible environ 7 jours en arrière).

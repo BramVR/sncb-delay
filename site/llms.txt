@@ -2,7 +2,7 @@
 
 > Command-line tool that checks whether an SNCB/NMBS (Belgian railways) train journey qualifies for delay compensation and prepares the values for the My NMBS claim form. JSON output for AI agents; it never logs in and never submits a claim.
 
-Give it the travel date, the two stations and the planned departure. It finds the connection, works out the actual arrival (missed transfers rerouted to the fastest catchable alternative), and checks the delay against the NMBS compensation rules for the ticket type. Past trips use official Infrabel punctuality data cached locally. Independent project, not affiliated with SNCB/NMBS, iRail or Infrabel. MIT licensed, runs from a clone with Node.js 22.18 or newer.
+Give it the travel date, the two stations and the planned departure. It finds the connection, works out the actual arrival (missed transfers rerouted to the fastest catchable alternative), and checks the delay against the NMBS compensation rules for the ticket type. Past trips use official Infrabel punctuality data cached locally. Independent project, not affiliated with SNCB/NMBS, iRail or Infrabel. MIT licensed, a single Go binary: `go install github.com/BramVR/sncb-delay@latest`.
 
 ## Docs
 

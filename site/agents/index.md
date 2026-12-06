@@ -17,10 +17,7 @@ Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.g
 The [install section of the guide](https://bramvr.github.io/sncb-delay/docs/#install) is the one place that explains installation. The commands, copied from it when the site is built:
 
 ```sh
-git clone https://github.com/BramVR/sncb-delay.git
-cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
 ```
 
 ## Command synopses

@@ -87,10 +87,7 @@
     <section id="install" aria-labelledby="install-h">
       <h2 id="install-h">Install</h2>
       <p>The <a href="../docs/#install">install section of the guide</a> is the one place that explains installation. The commands, copied from it when the site is built:</p>
-      <pre tabindex="0" aria-label="Install commands" data-lang="sh" data-fact="install">git clone https://github.com/BramVR/sncb-delay.git
-cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+      <pre tabindex="0" aria-label="Install commands" data-lang="sh" data-fact="install">go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
 </pre>
     </section>
 

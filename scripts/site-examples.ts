@@ -122,12 +122,24 @@ function monthsBetween(from: string, to: string | undefined): string {
 
 const percent = (rate: number) => `${Math.round(rate * 100)}%`;
 
-// The install block lives in README.md ("## Install and run"); the site repeats it verbatim.
-function readmeInstall(): string {
-  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
-  const block = /## Install and run\n[\s\S]*?```sh\n([\s\S]*?)```/.exec(readme)?.[1];
-  if (!block) throw new Error("README.md: no ```sh block under ## Install and run");
+// Install instructions live in README.md ("## Install and run"); the site repeats its sh blocks verbatim
+// and takes the Go version from its "Go X.Y or newer" sentence.
+function installSection(): string {
+  const section = /## Install and run\n([\s\S]*?)\n## /.exec(readFileSync(join(ROOT, "README.md"), "utf8"))?.[1];
+  if (!section) throw new Error("README.md: no ## Install and run section");
+  return section;
+}
+
+function readmeInstall(index: number): string {
+  const block = [...installSection().matchAll(/```sh\n([\s\S]*?)```/g)][index]?.[1];
+  if (block === undefined) throw new Error(`README.md: no sh block #${index + 1} under ## Install and run`);
   return block;
+}
+
+function goVersion(): string {
+  const version = /\bGo (\d+\.\d+) or newer\b/.exec(installSection())?.[1];
+  if (!version) throw new Error('README.md: no "Go X.Y or newer" under ## Install and run');
+  return version;
 }
 
 export const FACTS: Record<string, () => Promise<string>> = {
@@ -156,7 +168,9 @@ export const FACTS: Record<string, () => Promise<string>> = {
   // The French pages of the same NMBS URLs, for the French site page.
   "compensation-url-fr": async () => COMPENSATION_URL_NL.replace("/nl/", "/fr/"),
   "delay-certificate-url-fr": async () => DELAY_CERTIFICATE_URL.replace("/nl/", "/fr/"),
-  install: async () => readmeInstall(),
+  install: async () => readmeInstall(0),
+  "install-clone": async () => readmeInstall(1),
+  "go-version": async () => goVersion(),
   // The commands behind the examples, printed from the same argument lists the examples run.
   "cmd-check-2026-10-07": async () => shell(["check", ...trip1007("flex")]),
   "cmd-check-2026-10-07-season": async () => shell(["check", ...trip1007("season")]),
@@ -218,7 +232,7 @@ function buildLd(kind: string, doc: Element, url: string): unknown {
         downloadUrl: REPO,
         applicationCategory: "UtilitiesApplication",
         operatingSystem: "macOS, Linux, Windows",
-        softwareRequirements: "Node.js 22.18 or newer",
+        softwareRequirements: `Go ${goVersion()} or newer to build`,
         license: "https://opensource.org/licenses/MIT",
         isAccessibleForFree: true,
         offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },

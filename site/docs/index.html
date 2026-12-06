@@ -230,15 +230,16 @@
     <section id="install" aria-labelledby="install-h">
       <h2 id="install-h">Install and run</h2>
       <p>This is the one place that says how to install and start <code>sncb-delay</code>. Everywhere else, commands are written as <code>sncb-delay ...</code>.</p>
-      <p>It needs Node.js 22.18 or newer: it runs the TypeScript sources directly through Node type stripping. It has no runtime dependencies.</p>
-      <pre tabindex="0" aria-label="Install commands" data-lang="sh" data-fact="install">git clone https://github.com/BramVR/sncb-delay.git
-cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+      <p>A single Go binary with no third-party dependencies. Build it with Go <span data-fact="go-version">1.24</span> or newer:</p>
+      <pre tabindex="0" aria-label="Install commands" data-lang="sh" data-fact="install">go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
 </pre>
-      <p>Run it from the clone, as <code>node bin/sncb-delay.js</code>, or as <code>sncb-delay</code> after <code>npm link</code>. It is not published to npm: Node refuses to type-strip TypeScript under <code>node_modules</code>, so an <code>npm install</code>ed copy would not start.</p>
-      <p>Development: <code>npm install</code>, then <code>npm run gate</code> (type check plus tests). Tests never touch the network.</p>
-      <p class="callout">A Go port is in progress, tracked in <a href="https://github.com/BramVR/sncb-delay/issues/2">issue #2, Port sncb-delay to Go</a>. When it ships, only this section changes.</p>
+      <p>Or build it from a clone:</p>
+      <pre tabindex="0" aria-label="Build from a clone" data-lang="sh" data-fact="install-clone">git clone https://github.com/BramVR/sncb-delay.git
+cd sncb-delay
+go build -o sncb-delay .   # then ./sncb-delay --help
+go run . --help            # or run without building
+</pre>
+      <p>Development: <code>go vet ./...</code> and <code>go test ./...</code>. Tests never touch the network: they replay recorded iRail responses and Infrabel slices.</p>
     </section>
 
     <section id="first-check" aria-labelledby="first-check-h">

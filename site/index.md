@@ -72,13 +72,10 @@ The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) has the co
 
 ## Quick start
 
-You need Node.js 22.18 or newer. No runtime dependencies, no account, no API key. The [install section of the guide](https://bramvr.github.io/sncb-delay/docs/#install) has the details.
+One binary, built from the Go standard library with Go 1.24 or newer. No account, no API key. The [install section of the guide](https://bramvr.github.io/sncb-delay/docs/#install) has the details.
 
 ```sh
-git clone https://github.com/BramVR/sncb-delay.git
-cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
 ```
 
 Then follow the [first check walkthrough](https://bramvr.github.io/sncb-delay/docs/#first-check).

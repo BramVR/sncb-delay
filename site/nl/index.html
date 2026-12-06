@@ -37,7 +37,7 @@
   "downloadUrl": "https://github.com/BramVR/sncb-delay",
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "macOS, Linux, Windows",
-  "softwareRequirements": "Node.js 22.18 or newer",
+  "softwareRequirements": "Go 1.24 or newer to build",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "offers": {
@@ -173,11 +173,8 @@ submit: manual: log in to My NMBS and paste these values
 
     <section id="starten" aria-labelledby="starten-h">
       <h2 id="starten-h">Snel starten</h2>
-      <p>Je hebt Node.js 22.18 of nieuwer nodig. Geen account, geen API-sleutel. Alle details staan in de <a href="../docs/#install" hreflang="en">installatie-instructies in de handleiding (Engels)</a>.</p>
-      <pre tabindex="0" aria-label="Installatiecommando's" data-lang="sh" data-fact="install">git clone https://github.com/BramVR/sncb-delay.git
-cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+      <p>Eén programma, te installeren met Go <span data-fact="go-version">1.24</span> of nieuwer. Geen account, geen API-sleutel. Alle details staan in de <a href="../docs/#install" hreflang="en">installatie-instructies in de handleiding (Engels)</a>.</p>
+      <pre tabindex="0" aria-label="Installatiecommando's" data-lang="sh" data-fact="install">go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
 </pre>
       <p>Is je reis ouder dan ongeveer 2 dagen? Laad dan eerst de officiële stiptheidsgegevens van Infrabel met <code>sncb-delay ingest</code>. Zonder gegevens kun je de vertraging van het <a href="https://www.belgiantrain.be/nl/support/customer-service/delay-certificate" data-fact-href="delay-certificate-url">vertragingsattest van de NMBS</a> zelf ingeven (ongeveer 7 dagen terug beschikbaar).</p>
     </section>

@@ -6,20 +6,22 @@
 
 This is the one place that says how to install and start `sncb-delay`. Everywhere else, commands are written as `sncb-delay ...`.
 
-It needs Node.js 22.18 or newer: it runs the TypeScript sources directly through Node type stripping. It has no runtime dependencies.
+A single Go binary with no third-party dependencies. Build it with Go 1.24 or newer:
+
+```sh
+go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
+```
+
+Or build it from a clone:
 
 ```sh
 git clone https://github.com/BramVR/sncb-delay.git
 cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+go build -o sncb-delay .   # then ./sncb-delay --help
+go run . --help            # or run without building
 ```
 
-Run it from the clone, as `node bin/sncb-delay.js`, or as `sncb-delay` after `npm link`. It is not published to npm: Node refuses to type-strip TypeScript under `node_modules`, so an `npm install`ed copy would not start.
-
-Development: `npm install`, then `npm run gate` (type check plus tests). Tests never touch the network.
-
-A Go port is in progress, tracked in [issue #2, Port sncb-delay to Go](https://github.com/BramVR/sncb-delay/issues/2). When it ships, only this section changes.
+Development: `go vet ./...` and `go test ./...`. Tests never touch the network: they replay recorded iRail responses and Infrabel slices.
 
 ## Check if you can claim NMBS delay compensation
 

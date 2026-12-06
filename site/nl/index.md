@@ -68,13 +68,10 @@ Hoe het alternatief gekozen wordt, staat op de [Engelstalige pagina over gemiste
 
 ## Snel starten
 
-Je hebt Node.js 22.18 of nieuwer nodig. Geen account, geen API-sleutel. Alle details staan in de [installatie-instructies in de handleiding (Engels)](https://bramvr.github.io/sncb-delay/docs/#install).
+Eén programma, te installeren met Go 1.24 of nieuwer. Geen account, geen API-sleutel. Alle details staan in de [installatie-instructies in de handleiding (Engels)](https://bramvr.github.io/sncb-delay/docs/#install).
 
 ```sh
-git clone https://github.com/BramVR/sncb-delay.git
-cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
 ```
 
 Is je reis ouder dan ongeveer 2 dagen? Laad dan eerst de officiële stiptheidsgegevens van Infrabel met `sncb-delay ingest`. Zonder gegevens kun je de vertraging van het [vertragingsattest van de NMBS](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) zelf ingeven (ongeveer 7 dagen terug beschikbaar).
