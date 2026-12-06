@@ -23,6 +23,8 @@ iRail realtime is gone after about 2 days. For older trips, load official Infrab
 2. Run `check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T`.
    - Exit 2 `no_matching_departure`: show `error.nearest` and ask which departure was meant.
    - Exit 1 `unknown_station` / `ambiguous_station` (cached dates when iRail is down): pick from `error.candidates`.
+   - Exit 1 `itinerary_unknown` (cached date, iRail down, no such train in Infrabel data): the train may have been canceled. Rerun when iRail answers, or follow `error.nextSteps`.
+   - Exit 1 `store_error` naming an older `sncb-delay/day@` schema: run the `ingest` command it gives.
 3. Read `actuals.available`.
    - `true`: `delayMinutes`, `fastestAlternative` and `compensation.tracks[].reached` are the answer. With `actuals.sources[].kind == "infrabel"` the times are official; `actuals.evidence` holds the exact records (seconds) to cite. `delayMinutes` counts whole minutes down from `delaySeconds` (59:48 is 59, below 60); a note flags delays within 2 minutes of a threshold, where NMBS's rounding may differ.
    - `false`: the actual arrival is unknown (`actualArrival: null`). Do not guess. Run the `ingest` command from `notes` if there is one; otherwise ask the traveller for values from the delay certificate (link in `notes`, about 7 days back) or what they observed, then rerun with `--delay "TRAIN=MIN"` (arrival delay of that train where they got off), `--observed-arrival HH:MM`, or `--actuals FILE` (format in README).
@@ -35,4 +37,4 @@ iRail realtime is gone after about 2 days. For older trips, load official Infrab
 
 - `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true`.
 - `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months.
-- `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again.
+- `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. An unknown whose `reason` says the arrival "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest.
