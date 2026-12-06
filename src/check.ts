@@ -470,14 +470,26 @@ function savedCertainty(check: ClaimableCheck): Pick<Certainty, "definite" | "re
   return { definite: false, reasons: [`the itinerary was derived from Infrabel data (basis ${basis}), not the timetable, and the saved check predates certainty`] };
 }
 
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+// Every ISO-8601 instant anywhere in a parsed document, in epoch ms.
+function instants(value: unknown): number[] {
+  if (typeof value === "string") return INSTANT.test(value) && Number.isFinite(fromIso(value)) ? [fromIso(value)] : [];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.values(value).flatMap(instants);
+}
+
 // A current document is judged exactly as check computed it. A legacy one through the repeated autumn
 // hour may rest on a train the old store ruled out by misplacing its times (02:01+02:00 for 02:01+01:00),
-// which no field of the document shows; a rerun of check settles it.
+// which no field of the document shows; a rerun of check settles it. The window spans every saved
+// instant, not just the planned trip: the old store could put a boarding an hour before the planned
+// departure (02:55+02:00 for a 03:00+01:00 departure).
 export function certaintyOfSaved(check: ClaimableCheck): Pick<Certainty, "definite" | "reasons"> {
   if (check.rulesVersion !== undefined && check.rulesVersion >= RULES_VERSION) return check.certainty;
   const saved = savedCertainty(check);
-  const end = Math.max(fromIso(check.planned.arrival), check.actualArrival === null ? -Infinity : fromIso(check.actualArrival));
-  if (!touchesRepeatedHour(fromIso(check.planned.departure) / 1000, end / 1000)) return saved;
+  const times = [fromIso(check.planned.departure), fromIso(check.planned.arrival), ...instants(check)];
+  const [start, end] = times.reduce(([lo, hi], t) => [Math.min(lo, t), Math.max(hi, t)], [Infinity, -Infinity]);
+  if (!touchesRepeatedHour(start / 1000, end / 1000)) return saved;
   return { definite: false, reasons: [...saved.reasons, "the trip runs through the hour repeated by the autumn clock change and was computed before the clock-change fix; rerun check"] };
 }
 

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { runCheck, runClaim } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
+import { toIso } from "../src/time.ts";
 import { ACCEPTANCE, AUTUMN_NIGHT, autumnNightDeps, deps } from "./helpers.ts";
 
 async function checkJson(extra: string[]): Promise<string> {
@@ -114,17 +115,32 @@ describe("claim", () => {
   // through a later train, and no time in it falls in the repeated hour.
   it("refuses a legacy check whose trip window overlaps the repeated autumn hour though no saved time falls in it", async () => {
     const doc = JSON.parse(readFileSync(new URL("./fixtures/check-main-349f23c.json", import.meta.url), "utf8"));
-    const legacy = {
-      ...doc,
-      query: { ...doc.query, date: "2026-10-25" },
-      planned: { ...doc.planned, departure: "2026-10-25T01:40:00+02:00", arrival: "2026-10-25T01:50:00+02:00" },
-      actualArrival: "2026-10-25T03:05:00+01:00",
-      delayMinutes: 75,
+    // A direct train: no saved instant but these three, which claim reads all of on a legacy document.
+    const direct = (date: string, departure: string, arrival: string, actualArrival: string) => {
+      const [leg] = doc.planned.legs;
+      const legs = [{ ...leg, from: { ...leg.from, planned: departure }, to: { ...leg.to, planned: arrival } }];
+      return { ...doc, query: { ...doc.query, date }, planned: { ...doc.planned, departure, arrival, legs }, actualArrival, delayMinutes: 75, missedConnections: [], fastestAlternative: null };
     };
+    const legacy = direct("2026-10-25", "2026-10-25T01:40:00+02:00", "2026-10-25T01:50:00+02:00", "2026-10-25T03:05:00+01:00");
     await assert.rejects(claim([], JSON.stringify(legacy)), refusedAsLegacy);
     // The same trip a day earlier, nowhere near the clock change, still claims.
-    const plain = { ...legacy, query: doc.query, planned: { ...legacy.planned, departure: "2026-10-24T01:40:00+02:00", arrival: "2026-10-24T01:50:00+02:00" }, actualArrival: "2026-10-24T03:05:00+02:00" };
+    const plain = direct("2026-10-24", "2026-10-24T01:40:00+02:00", "2026-10-24T01:50:00+02:00", "2026-10-24T03:05:00+02:00");
     assert.equal(((await claim([], JSON.stringify(plain))).output as any).form.delayMinutes, 75);
+  });
+
+  // The reviewer's case: a genuine 917f250 check planned at 03:00+01:00 on the autumn change, where the
+  // old store put the traveller's own reroute boarding an hour early (02:55+02:00). The planned trip
+  // misses the repeated hour; the saved boarding does not. A fresh check gives 90 min, not definite.
+  it("refuses a legacy check whose saved boarding falls in the repeated autumn hour before the planned departure", async () => {
+    const doc = JSON.parse(readFileSync(new URL("./fixtures/check-917f250-puurs-2026-10-07.json", import.meta.url), "utf8"));
+    const shift = Date.parse("2026-10-25T03:00:00+01:00") - Date.parse(doc.planned.departure);
+    const moved = JSON.parse(JSON.stringify(doc), (_, v) => (typeof v === "string" && /^2026-10-07T/.test(v) ? toIso(Date.parse(v) + shift) : v));
+    moved.query.date = "2026-10-25";
+    assert.deepEqual([moved.planned.departure, moved.actualArrival, moved.delayMinutes], ["2026-10-25T03:00:00+01:00", "2026-10-25T05:32:24+01:00", 60]);
+    // Without the early boarding the shifted document claims: no saved time touches the repeated hour.
+    assert.equal(((await claim([], JSON.stringify(moved))).output as any).form.delayMinutes, 60);
+    moved.actuals.evidence[0].boarding.actual = "2026-10-25T02:55:00+02:00";
+    await assert.rejects(claim([], JSON.stringify(moved)), refusedAsLegacy);
   });
 
   // iRail times are epochs: arrival 02:02+01:00 on the autumn change is one instant, and check@1 at
