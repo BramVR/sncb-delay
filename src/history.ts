@@ -42,6 +42,9 @@ export function day(data: DayData, places: Stations) {
   const byNumber = new Map(runs.map((r) => [r.number, r]));
   const indexes = new Map<Mode, Map<number, Departure[]>>();
   const ptcarById = new Map<string, number | null>();
+  // The itinerary's label per train number, so a train reads the same in planned legs and alternatives
+  // (evaluate tells the traveller's own train apart by label, and manual --delay keys match labels).
+  const labels = new Map<string, string>();
 
   function departures(mode: Mode): Map<number, Departure[]> {
     let index = indexes.get(mode);
@@ -82,7 +85,7 @@ export function day(data: DayData, places: Stations) {
     const b = run.stops[ride.board]!;
     const a = run.stops[ride.alight]!;
     return {
-      train: trainLabel(run),
+      train: labels.get(run.number) ?? trainLabel(run),
       vehicleId: `infrabel:${run.number}`,
       from: stop(b.ptcar, b.plannedDep!, b.actualDep, mode),
       to: stop(a.ptcar, a.plannedArr!, a.actualArr, mode),
@@ -191,6 +194,7 @@ export function day(data: DayData, places: Stations) {
           return { ...leg, from: { ...leg.from, delay: null }, to: { ...leg.to, delay: null } };
         }
         const number = trainNumber(leg.train);
+        if (number !== null) labels.set(number, leg.train);
         const run = number === null ? undefined : byNumber.get(number);
         const b = run ? run.stops.findIndex((s) => s.ptcar === from) : -1;
         const a = run && b >= 0 ? run.stops.findIndex((s, i) => i > b && s.ptcar === to) : -1;
