@@ -243,14 +243,16 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
     }
     observedArrival = toIso(ms);
   }
-  // By wall-clock minute, like the Infrabel plan; the first journey per UTC offset (iRail lists by
-  // departure, and its times are whole minutes).
+  // By wall-clock minute, like the Infrabel plan: per UTC offset, the earliest planned arrival among
+  // the journeys leaving in that minute, never response order.
   const leaves = (iso: string) => localTime(fromIso(iso)) === q.dep && localDate(fromIso(iso)) === q.date;
+  const arrival = (j: Journey) => fromIso(j.legs.at(-1)!.to.planned);
   const matches = (c: Connections) => {
     const byOffset = new Map<string, Journey>();
     for (const j of c.journeys) {
       const at = j.legs[0]!.from.planned;
-      if (leaves(at) && !byOffset.has(at.slice(19))) byOffset.set(at.slice(19), j);
+      const best = byOffset.get(at.slice(19));
+      if (leaves(at) && (!best || arrival(j) < arrival(best))) byOffset.set(at.slice(19), j);
     }
     return single(q, [...byOffset.values()]);
   };

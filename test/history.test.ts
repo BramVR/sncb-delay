@@ -395,6 +395,31 @@ describe("several trains in one wall-clock minute at one UTC offset", () => {
     assert.deepEqual(legSummary(out.planned.legs), ["IC 2810 Gent-Sint-Pieters 11:41+4:34 -> Brussel-Noord 12:22+2:29"]);
     assert.equal(out.certainty.definite, false);
   });
+
+  it("takes the earliest planned arrival from the iRail timetable, in either response order", async () => {
+    const end = (station: string, iso: string, train: string) => ({
+      station,
+      stationinfo: { id: `test:${station}`, name: station },
+      time: String(Date.parse(iso) / 1000),
+      delay: "0",
+      canceled: "0",
+      vehicle: `BE.NMBS.${train.replace(" ", "")}`,
+      vehicleinfo: { shortname: train },
+    });
+    const run = (train: string, arrives: string) => ({
+      departure: end("Gent-Sint-Pieters", "2026-09-09T11:41:00+02:00", train),
+      arrival: end("Brussel-Noord", arrives, train),
+    });
+    const ic2810 = run("IC 2810", "2026-09-09T12:22:00+02:00");
+    const ic2309 = run("IC 2309", "2026-09-09T12:32:00+02:00");
+    const url = connectionsUrl("Gent-Sint-Pieters", "Brussel-Noord", Date.parse("2026-09-09T11:41:00+02:00"));
+    for (const connection of [[ic2810, ic2309], [ic2309, ic2810]]) {
+      const d = { ...cached(), fetch: fixtureFetch({ [url]: { status: 200, body: JSON.stringify({ connection }) } }, { irail: false }) };
+      const out = await check(["--date", "2026-09-09", "--from", "Gent-Sint-Pieters", "--to", "Brussel-Noord", "--dep", "11:41"], d);
+      assert.equal(out.planned.basis, "irail-timetable");
+      assert.deepEqual(legSummary(out.planned.legs), ["IC 2810 Gent-Sint-Pieters 11:41+4:34 -> Brussel-Noord 12:22+2:29"], connection[0]!.departure.vehicleinfo.shortname);
+    }
+  });
 });
 
 describe("official times in the repeated autumn hour (real S1 1974, 2026-10-25)", () => {
