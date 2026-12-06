@@ -21,18 +21,22 @@ It never logs in to My NMBS and never submits a claim.
 
 ## Install and run
 
-Needs Node.js 22.18 or newer (it runs the TypeScript sources directly through Node type stripping). No runtime dependencies.
+A single Go binary with no third-party dependencies. Build it with Go 1.24 or newer:
+
+```sh
+go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
+```
+
+or from a clone:
 
 ```sh
 git clone https://github.com/BramVR/sncb-delay.git
 cd sncb-delay
-node bin/sncb-delay.js --help
-npm link            # optional: puts `sncb-delay` on PATH
+go build -o sncb-delay .   # then ./sncb-delay --help
+go run . --help            # or run without building
 ```
 
-Run it from a clone (or `npm link`). It is not published to npm: Node refuses to type-strip TypeScript under `node_modules`, so an `npm install`ed copy would not start.
-
-Development: `npm install`, then `npm run gate` (type check plus tests). Tests never touch the network. Fixtures: `npm run record-fixtures` (iRail, network) and `node scripts/slice-infrabel-fixtures.ts` (cuts `test/fixtures/infrabel/` from local Infrabel downloads).
+Development: `go vet ./...` and `go test ./...`. Tests never touch the network: they replay recorded iRail responses and Infrabel slices from `test/fixtures/`, and `internal/sncb/testdata/golden/` pins the exact stdout and exit code of every test scenario (`go test ./internal/sncb -update` rewrites it after an intended change). Fixtures: `go run ./scripts/record-fixtures` (iRail, network) and `go run ./scripts/slice-infrabel-fixtures MONTHLY_DIR POINTS_JSON D1_CSV` (cuts `test/fixtures/infrabel/` from local Infrabel downloads).
 
 ## `check`
 
@@ -206,7 +210,7 @@ sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 - Rerunning an ingest converges: the same input gives the same day files (only `ingestedAt` changes). Every write is a temp file plus rename.
 - Output `sncb-delay/ingest@1`: dataset, URL, store, per-day train and stop counts, attribution.
 
-Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 million stop rows) ingests in 4.9 to 5.1 seconds (6.3 s for the first, which also fetches the operational points) with a peak RSS of 263 to 313 MB, most of it Node runtime overhead: the same ingest completes with the V8 heap capped at 64 MB. The store grows by about 14 MB per month (three months: 42 MB).
+Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 million stop rows) ingests in 4.8 to 5.0 seconds (6.3 s for the first, which also fetches the operational points) with a peak RSS of 66 to 70 MB. The store grows by about 14 MB per month (three months: 42 MB).
 
 ### Store
 
@@ -263,7 +267,7 @@ All Infrabel data is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 
 ### Ticket validity
 
-Cached alternatives board only trains an ordinary SNCB/NMBS domestic ticket covers, judged from each train's operator (Infrabel `TRAIN_SERV`) and product (first token of `RELATION`). The table lives in `src/infrabel.ts` (`domesticTicketValid`):
+Cached alternatives board only trains an ordinary SNCB/NMBS domestic ticket covers, judged from each train's operator (Infrabel `TRAIN_SERV`) and product (first token of `RELATION`). The table lives in `internal/sncb/infrabel.go` (`domesticTicketValid`):
 
 - Operator must be `SNCB/NMBS`. Excluded: `THI-FACT` (Eurostar) and `EURSLEEPER` (European Sleeper night trains).
 - Excluded products: `EURST` (Eurostar, ex-Thalys, also seen under `SNCB/NMBS`), `TGV`, `ICE`, `CHARTER`.
@@ -346,7 +350,7 @@ iRail reports a delay of 0 both for trains that ran on time and for trains it ha
 
 ## Compensation rules
 
-Encoded in `src/rules.ts` as given in the maintainer's brief (2026-12). The official pages refuse automated requests, so the tool cannot re-check them:
+Encoded in `internal/sncb/rules.go` as given in the maintainer's brief (2026-12). The official pages refuse automated requests, so the tool cannot re-check them:
 [NL](https://www.belgiantrain.be/nl/support/customer-service/compensation), [EN](https://www.belgiantrain.be/en/support/customer-service/compensation).
 
 - `occasional-long-delay`, every ticket type: a delay of at least 60 minutes at the destination compared to the planned itinerary gives 100% of the value of the journey. Claim within 3 months of the travel date. The ticket must be valid at the time of the delay. It does not apply if another train arriving less than 60 minutes late could be taken, which is why `check` uses the fastest catchable alternative.

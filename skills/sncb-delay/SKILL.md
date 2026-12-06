@@ -7,7 +7,7 @@ description: "Belgian train delay check and SNCB/NMBS compensation claim prep."
 
 Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form values, for today and for past trips within the 3-month claim window. Never log in to My NMBS and never submit a claim; the traveller does that.
 
-Run from the repo: `node bin/sncb-delay.js ...` (or `sncb-delay` after `npm link`). Every command prints one JSON object on stdout.
+Run the `sncb-delay` binary (`go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` / `go run . ...` in the repo). Every command prints one JSON object on stdout; exit codes: 0 ok, 1 error, 2 no matching departure, 3 not eligible.
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM [--ticket single|return|flex|student-flex|season] [--price EUR]
