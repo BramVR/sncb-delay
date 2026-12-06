@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,6 +42,20 @@ var claimTrips = []claimTrip{
 	{"change day, after the hour", "2026-10-25", utc(2026, 10, 25, 2, 10), utc(2026, 10, 25, 3, 0), utc(2026, 10, 24, 22, 0)},
 	{"eve, arriving before the hour", "2026-10-24", utc(2026, 10, 24, 21, 30), utc(2026, 10, 24, 23, 50), utc(2026, 10, 23, 22, 0)},
 	{"eve, ending early", "2026-10-24", utc(2026, 10, 24, 19, 0), utc(2026, 10, 24, 20, 30), utc(2026, 10, 23, 22, 0)},
+	// Its day starts after both instances, so only a time placed in one of them reaches the hour, and a
+	// time in the second instance reaches only the second.
+	{"day after the change", "2026-10-26", utc(2026, 10, 26, 5, 0), utc(2026, 10, 26, 6, 0), utc(2026, 10, 25, 23, 0)},
+}
+
+// A legacy window can reach either instance of the repeated hour on its own: 02:30 at +02:00 (00:30
+// UTC) or 02:30 at +01:00 (01:30 UTC).
+var repeatedInstances = []time.Time{repeatedFrom.Add(30 * time.Minute), repeatedFrom.Add(90 * time.Minute)}
+
+// A non-definite current document's certainty.reasons: two, so a refusal that lists only the first, or
+// joins them wrongly, differs from the oracle. Neither contains the "; " that separates listed reasons.
+var syntheticReasons = []string{
+	"synthetic reason one: L 9001 at Synthetic 2 (planned departure 08:40:00, no official time)",
+	"synthetic reason two: assumes L 9002 ran on time",
 }
 
 // Seconds from the planned arrival to the actual arrival; nil is an unknown arrival.
@@ -112,6 +127,7 @@ type claimDoc struct {
 	basis        *string
 	offset       *int64
 	extra        *claimExtra // nil: none
+	instance     int         // the extra's instance of the repeated hour: 0 first (+02:00), 1 second (+01:00)
 }
 
 func (c claimDoc) json() string {
@@ -143,12 +159,14 @@ func (c claimDoc) json() string {
 	if c.certainty != nil {
 		reasons := []any{}
 		if !*c.certainty {
-			reasons = append(reasons, "synthetic reason")
+			for _, r := range syntheticReasons {
+				reasons = append(reasons, r)
+			}
 		}
 		doc["certainty"] = map[string]any{"definite": *c.certainty, "reasons": reasons, "nextSteps": []any{}}
 	}
 	if c.extra != nil {
-		c.extra.put(doc, at(repeatedFrom.Add(30*time.Minute)))
+		c.extra.put(doc, at(repeatedInstances[c.instance]))
 	}
 	b, err := json.Marshal(doc)
 	if err != nil {
@@ -157,27 +175,51 @@ func (c claimDoc) json() string {
 	return string(b)
 }
 
-// A reason claim must name (README "claim": the warning names every reason; the refusal lists
-// certainty.reasons), by a phrase README quotes or a word the reason cannot do without. want: 1 must
-// appear, -1 must not, 0 either.
+// The reasons claim must list (README "claim": the refusal lists certainty.reasons, the forced warning
+// names every reason), split as runClaim prints them: the gate (an unknown arrival, else the 60-minute
+// track), then, when the check is not definite, its reasons. Each entry matches one listed reason:
+// a certainty.reasons entry exactly, a reason README quotes by its quoted ending, and wording the docs
+// do not quote by the words it cannot do without.
 type claimReason struct {
-	text string
-	want int
+	exact   string   // the whole listed reason
+	quote   string   // or the ending README quotes
+	words   []string // or words it must contain
+	ordered bool     // a certainty.reasons entry: listed in the document's order
+}
+
+// parts: how many "; "-separated items the reason spans when listed.
+func (r claimReason) parts() int { return strings.Count(r.exact+r.quote, "; ") + 1 }
+
+func (r claimReason) matches(listed string) bool {
+	switch {
+	case r.exact != "":
+		return listed == r.exact
+	case r.quote != "":
+		return strings.HasSuffix(listed, r.quote)
+	}
+	for _, w := range r.words {
+		if !strings.Contains(listed, w) {
+			return false
+		}
+	}
+	return true
 }
 
 // Oracle for claim, from README "claim": exit 1 invalid_check for a rulesVersion without certainty;
 // else eligible iff the arrival is known, the 60-minute track is reached and the check is definite, where
 // a rulesVersion 2+ document is definite as its certainty says and an older one by the legacy rules.
-// reasons are what the refusal and the forced warning must and must not name.
-func (c claimDoc) oracle() (eligible, invalid bool, reasons []claimReason) {
+// gate and uncertain are every reason the refusal and the forced warning list, and nothing else.
+func (c claimDoc) oracle() (eligible, invalid bool, gate, uncertain []claimReason) {
 	if c.rulesVersion != nil && c.certainty == nil {
-		return false, true, nil
+		return false, true, nil, nil
 	}
-	must := func(applies bool) int { return map[bool]int{true: 1, false: -1}[applies] }
 	reached := c.offset != nil && floorMinutes(*c.offset) >= 60
-	track := claimReason{"60", must(!reached)}
-	if c.offset == nil {
-		track.want = 0 // an unknown arrival is the reason; naming the track too is fine
+	switch {
+	case c.offset == nil:
+		// README's example refusal: "not claiming: actual arrival is unknown; pass --force ...".
+		gate = []claimReason{{exact: "actual arrival is unknown"}}
+	case !reached:
+		gate = []claimReason{{words: []string{fmt.Sprintf(" %d min ", floorMinutes(*c.offset)), "below 60"}}}
 	}
 	legacy := c.rulesVersion == nil || *c.rulesVersion < 2
 	far, touches := false, false
@@ -194,22 +236,79 @@ func (c claimDoc) oracle() (eligible, invalid bool, reasons []claimReason) {
 		}
 		// README: the window runs from the start of the departure's day, or the trip's earliest time if
 		// earlier, to its latest time; the listed fields count, free text such as a label does not.
-		if e := repeatedFrom.Add(30 * time.Minute); c.extra != nil && c.extra.counts {
+		if e := repeatedInstances[c.instance]; c.extra != nil && c.extra.counts {
 			start, end = minTime(start, e), maxTime(end, e)
 		}
 		touches = !end.Before(repeatedFrom) && start.Before(repeatedTo)
 	}
-	uncertain := []claimReason{
-		{"synthetic reason", must(c.certainty != nil && !*c.certainty)},
-		{"infrabel-planned", must(legacy && c.certainty == nil && c.basis != nil && *c.basis == "infrabel-planned")},
-		{"observed arrival more than 12 h from the plan; rerun check", must(far)},
-		{"computed before the clock-change fix; rerun check", must(touches)},
+	if c.certainty != nil && !*c.certainty {
+		for _, r := range syntheticReasons {
+			uncertain = append(uncertain, claimReason{exact: r, ordered: true})
+		}
 	}
-	definite := true
-	for _, r := range uncertain {
-		definite = definite && r.want != 1
+	if legacy && c.certainty == nil && c.basis != nil && *c.basis == "infrabel-planned" {
+		uncertain = append(uncertain, claimReason{words: []string{"infrabel-planned"}})
 	}
-	return reached && definite, false, append([]claimReason{{"unknown", must(c.offset == nil)}, track}, uncertain...)
+	if far {
+		uncertain = append(uncertain, claimReason{quote: "observed arrival more than 12 h from the plan; rerun check"})
+	}
+	if touches {
+		uncertain = append(uncertain, claimReason{quote: "computed before the clock-change fix; rerun check"})
+	}
+	return reached && len(uncertain) == 0, false, gate, uncertain
+}
+
+// listedReasons splits a refusal message or a forced warning into its reasons, as runClaim prints
+// them: "not claiming: R; R; pass --force to print the values anyway" or "forced: R; R", where the
+// first reason of a check that is not definite reads "the result is not definite: " + its first reason.
+func listedReasons(text string, force bool) (gate, uncertain []string, ok bool) {
+	body, found := strings.CutPrefix(text, "not claiming: ")
+	if found {
+		body, found = strings.CutSuffix(body, "; pass --force to print the values anyway")
+	}
+	if force {
+		body, found = strings.CutPrefix(text, "forced: ")
+	}
+	if !found {
+		return nil, nil, false
+	}
+	items := strings.Split(body, "; ")
+	for i, item := range items {
+		if first, cut := strings.CutPrefix(item, "the result is not definite: "); cut {
+			return items[:i], append([]string{first}, items[i+1:]...), true
+		}
+	}
+	return items, nil, true
+}
+
+// sameReasons: the listed items are exactly the wanted reasons, each once and nothing else, with
+// certainty.reasons in the document's order. A reason may itself contain "; " ("...; rerun check"), so
+// each wanted reason claims as many consecutive items as it has parts.
+func sameReasons(items []string, want []claimReason) bool {
+	used := make([]bool, len(want))
+	var walk func(i, lastOrdered int) bool
+	walk = func(i, lastOrdered int) bool {
+		if i == len(items) {
+			return !slices.Contains(used, false)
+		}
+		for w, r := range want {
+			parts := r.parts()
+			if used[w] || i+parts > len(items) || (r.ordered && w < lastOrdered) || !r.matches(strings.Join(items[i:i+parts], "; ")) {
+				continue
+			}
+			next := lastOrdered
+			if r.ordered {
+				next = w
+			}
+			used[w] = true
+			if walk(i+parts, next) {
+				return true
+			}
+			used[w] = false
+		}
+		return false
+	}
+	return walk(0, -1)
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -233,21 +332,26 @@ func claimDocs() []claimDoc {
 			for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
 				for _, basis := range []*string{nil, ptr("irail"), ptr("irail-timetable"), ptr("infrabel-planned")} {
 					for _, off := range claimOffsets {
-						for _, extra := range []*claimExtra{nil, extraNamed("label in the hour"), extraNamed("evidence alighting actual")} {
-							docs = append(docs, claimDoc{trip, rv, cert, basis, off, extra})
-						}
+						docs = append(docs,
+							claimDoc{trip, rv, cert, basis, off, nil, 0},
+							claimDoc{trip, rv, cert, basis, off, extraNamed("label in the hour"), 0},
+							claimDoc{trip, rv, cert, basis, off, extraNamed("evidence alighting actual"), 0},
+							claimDoc{trip, rv, cert, basis, off, extraNamed("evidence alighting actual"), 1})
 					}
 				}
 			}
 		}
 	}
-	// Each legacy timestamp source alone, on every trip, with the fields that decide whether it is read.
+	// Each legacy timestamp source alone, in each instance of the hour, on every trip, with the fields
+	// that decide whether it is read.
 	for _, extra := range claimExtras {
-		for _, trip := range claimTrips {
-			for _, rv := range []*int{nil, ptr(1), ptr(2)} {
-				for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
-					for _, off := range []*int64{nil, ptr(int64(3600)), ptr(int64(12*3600 + 1))} {
-						docs = append(docs, claimDoc{trip, rv, cert, nil, off, extra})
+		for instance := range repeatedInstances {
+			for _, trip := range claimTrips {
+				for _, rv := range []*int{nil, ptr(1), ptr(2)} {
+					for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
+						for _, off := range []*int64{nil, ptr(int64(3600)), ptr(int64(12*3600 + 1))} {
+							docs = append(docs, claimDoc{trip, rv, cert, nil, off, extra, instance})
+						}
 					}
 				}
 			}
@@ -268,16 +372,17 @@ func claimDeps(t *testing.T, doc string) Deps {
 	}
 }
 
-// Every combination of the fields claim judges (5 trips x 4 rulesVersions x 3 certainties x 4 bases x 8
-// arrivals x 3 extras), with and without --force, through the real CLI: refused with exit 3
-// claim_not_eligible unless eligible; --force prints with a warning exactly when not eligible.
+// Every combination of the fields claim judges (6 trips x 4 rulesVersions x 3 certainties x 4 bases x 8
+// arrivals x 4 extras), then each timestamp field alone in each instance of the repeated hour, with and
+// without --force, through the real CLI: refused with exit 3 claim_not_eligible unless eligible; --force
+// prints with a warning exactly when not eligible; both list exactly the reasons that apply.
 func TestFormalClaimGate(t *testing.T) {
 	docs := claimDocs()
 	deps := claimDeps(t, "")
 	for _, c := range docs {
 		text := c.json()
 		deps.ReadInput = func(string) (string, error) { return text, nil }
-		eligible, invalid, reasons := c.oracle()
+		eligible, invalid, gate, uncertain := c.oracle()
 		for _, force := range []bool{false, true} {
 			args := []string{"claim", "--check", "-"}
 			if force {
@@ -313,14 +418,28 @@ func TestFormalClaimGate(t *testing.T) {
 			if invalid || eligible {
 				continue
 			}
-			for _, r := range reasons {
-				if has := strings.Contains(message, r.text); (r.want == 1 && !has) || (r.want == -1 && has) {
-					t.Fatalf("%s, force %v: %q must %sname %q\n%s", c.describe(), force, message, map[bool]string{true: "", false: "not "}[r.want == 1], r.text, text)
-				}
+			gotGate, gotUncertain, ok := listedReasons(message, force)
+			if !ok || !sameReasons(gotGate, gate) || !sameReasons(gotUncertain, uncertain) || (len(uncertain) > 0) != (gotUncertain != nil) {
+				t.Fatalf("%s, force %v: %q lists gate %q and not-definite reasons %q; want exactly %s and %s\n%s", c.describe(), force, message, gotGate, gotUncertain, reasonsText(gate), reasonsText(uncertain), text)
 			}
 		}
 	}
 	t.Logf("%d synthetic documents x 2", len(docs))
+}
+
+func reasonsText(rs []claimReason) string {
+	var out []string
+	for _, r := range rs {
+		switch {
+		case r.exact != "":
+			out = append(out, strconv.Quote(r.exact))
+		case r.quote != "":
+			out = append(out, "one ending "+strconv.Quote(r.quote))
+		default:
+			out = append(out, "one naming "+strconv.Quote(strings.Join(r.words, `" and "`)))
+		}
+	}
+	return "[" + strings.Join(out, ", ") + "]"
 }
 
 func (c claimDoc) describe() string {
@@ -347,7 +466,7 @@ func (c claimDoc) describe() string {
 	}
 	extra := "none"
 	if c.extra != nil {
-		extra = c.extra.name + " in the repeated hour"
+		extra = c.extra.name + " in the repeated hour at " + []string{"+02:00", "+01:00"}[c.instance]
 	}
 	return fmt.Sprintf("trip %q, rulesVersion %s, certainty.definite %s, basis %s, arrival offset %s, extra %s", c.trip.name, f(c.rulesVersion), f(c.certainty), f(c.basis), f(c.offset), extra)
 }

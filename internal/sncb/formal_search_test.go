@@ -330,13 +330,17 @@ func arrText(t int64) string {
 }
 
 // checkReported: every stop the search names as skipped is one with a planned time and no official
-// time (README: the reason "names the train and stop"). A skipped stop that is not a gap would make a
-// complete check read as not definite.
+// time (README: the reason "names the train and stop"), and never a departure at the train's last stop
+// (README: "A missing departure at a train's last stop is no gap: the train ended there"). A skipped
+// stop that is not a gap would make a complete check read as not definite.
 func (n synNet) checkReported(t *testing.T, reported []string) {
 	t.Helper()
 	gaps := map[string]bool{}
 	for _, tr := range n {
-		for _, s := range tr.stops {
+		for j, s := range tr.stops {
+			if j == len(tr.stops)-1 {
+				s.pdep = noTime // the train ended here
+			}
 			for _, side := range []struct {
 				name            string
 				planned, actual int64
@@ -349,7 +353,7 @@ func (n synNet) checkReported(t *testing.T, reported []string) {
 	}
 	for _, r := range reported {
 		if !gaps[r] {
-			t.Fatalf("the search reported %q as skipped, but no stop in the network lacks that official time\n%s", r, n.describe())
+			t.Fatalf("the search reported %q as skipped, but no stop in the network lacks that official time short of its train's last stop\n%s", r, n.describe())
 		}
 	}
 }
@@ -870,7 +874,8 @@ func TestFormalGapBounds(t *testing.T) {
 		n                          synNet
 		from, to                   int
 		eb, mt                     int64
-		official, feasible, filled int64 // best arrival with fillNone, fillFeasible, fillAll
+		official, feasible, filled int64  // best arrival with fillNone, fillFeasible, fillAll
+		finding                    string // an open finding the search fails here: pin the oracle only
 	}{
 		{
 			// 80 min late into 1, departure missing: carrying the delay puts it at 08:42, before the
@@ -925,6 +930,30 @@ func TestFormalGapBounds(t *testing.T) {
 			official: at("12:40:00"), feasible: at("12:40:00"), filled: at("10:58:00"),
 		},
 		{
+			// IC 1001 ends at 1 at 07:50 with a planned 08:10 departure on and no official one: the train
+			// ended there, which is no gap, so nothing is reported and the result stays definite.
+			name: "missing departure at the train's last stop",
+			n: synNet{
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{2, noTime, at("07:30:00"), noTime, at("07:30:00")}, {1, at("07:50:00"), at("08:10:00"), at("07:50:00"), noTime}}},
+				{"1002", "L-2", "SNCB/NMBS", []synStop{{1, noTime, at("08:20:00"), noTime, at("08:20:00")}, {3, at("08:50:00"), noTime, at("08:50:00"), noTime}}},
+			},
+			from: 1, to: 3, eb: at("08:00:00"), mt: 2,
+			official: at("08:50:00"), feasible: at("08:50:00"), filled: at("08:50:00"),
+		},
+		{
+			// The open finding TestFormalGapPastSixHours: IC 1001's arrival at 1 is planned at 14:01, past
+			// the 6 h cutoff, with no official time, yet its official times allow it from 13:34. Pinned so
+			// fillFeasible, which the seeded checks use, keeps this class in.
+			name: "missing arrival planned past the 6 h cutoff",
+			n: synNet{
+				{"1101", "L-1", "SNCB/NMBS", []synStop{{3, noTime, at("08:30:00"), noTime, at("08:30:00")}, {1, at("13:59:00"), noTime, at("13:59:00"), noTime}}},
+				{"1001", "IC 30", "SNCB/NMBS", []synStop{{3, noTime, at("08:10:00"), noTime, at("08:10:00")}, {4, at("13:40:00"), at("13:41:00"), at("13:33:00"), at("13:34:00")}, {1, at("14:01:00"), noTime, noTime, noTime}}},
+			},
+			from: 3, to: 1, eb: at("08:00:00"), mt: 2,
+			official: at("13:59:00"), feasible: at("13:34:00"), filled: at("13:34:00"),
+			finding: "TestFormalGapPastSixHours",
+		},
+		{
 			// Official first departures exactly at the window's end board; one second later does not.
 			name: "window end on official times",
 			n: synNet{
@@ -944,7 +973,9 @@ func TestFormalGapBounds(t *testing.T) {
 				t.Fatalf("%s: oracle best arrival with fill %d is %s, want %s\n%s", c.name, f.mode, arrText(got), arrText(f.want), c.n.describe())
 			}
 		}
-		checkSearch(t, c.n, c.from, c.to, c.eb, c.mt)
+		if c.finding == "" {
+			checkSearch(t, c.n, c.from, c.to, c.eb, c.mt)
+		}
 	}
 }
 
