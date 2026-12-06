@@ -177,7 +177,7 @@ func ambiguousDeparture(q checkQuery, journeys []Journey) *CliError {
 	return e
 }
 
-// single returns the one journey per departure instant, or nil; two instants are ambiguous.
+// single returns the one journey per UTC offset, or nil; the same wall minute at two offsets is ambiguous.
 func single(q checkQuery, journeys []Journey) (*Journey, error) {
 	switch len(journeys) {
 	case 0:
@@ -360,18 +360,28 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		}
 		observedArrival = ptr(toIso(ms))
 	}
-	// By wall-clock minute, like the Infrabel plan; the first journey per departure instant.
+	// By wall-clock minute, like the Infrabel plan: per UTC offset, the earliest planned arrival among
+	// the journeys leaving in that minute, never response order.
 	matches := func(c Connections) (*Journey, error) {
-		var byInstant []Journey
-		seen := map[int64]bool{}
+		var offsets []string
+		byOffset := map[string]Journey{}
 		for _, j := range c.Journeys {
-			at := fromIso(j.Legs[0].From.Planned)
-			if localTime(at) == q.dep && localDate(at) == q.date && !seen[at] {
-				seen[at] = true
-				byInstant = append(byInstant, j)
+			planned := j.Legs[0].From.Planned
+			at, offset := fromIso(planned), planned[19:]
+			best, seen := byOffset[offset]
+			if localTime(at) != q.dep || localDate(at) != q.date || (seen && fromIso(j.last().To.Planned) >= fromIso(best.last().To.Planned)) {
+				continue
 			}
+			if !seen {
+				offsets = append(offsets, offset)
+			}
+			byOffset[offset] = j
 		}
-		return single(q, byInstant)
+		journeys := make([]Journey, len(offsets))
+		for i, o := range offsets {
+			journeys[i] = byOffset[o]
+		}
+		return single(q, journeys)
 	}
 	// Any transfer of a day or more catches nothing; capping keeps minutes * 60000 from wrapping int64.
 	minTransfer := int64(min(q.minTransfer, 1e9))

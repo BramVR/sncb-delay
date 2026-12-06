@@ -45,7 +45,8 @@ func brusselsToEpoch(date, hhmm string) int64 {
 // Ingest converts millions of Infrabel timestamps: cache each local hour's start, since Belgian
 // offsets only change on the hour. Accepts "H:MM:SS" or "HH:MM:SS" (Infrabel drops leading zeros).
 // The wall hour repeated on the autumn change (02:00-02:59) maps to its first instance; ingest
-// moves a time to the second one when the train's order requires it (see repeatedHour).
+// moves a planned time to the second one when the train's order requires it, and the store reads
+// actual times in that hour as missing (see repeatedHour).
 var hourStart = map[string]int64{}
 
 func brusselsToEpochSeconds(date, hms string) int64 {
@@ -74,6 +75,12 @@ func brusselsToEpochSeconds(date, hms string) int64 {
 func repeatedHour(epochSeconds int64) bool {
 	hour := floorDiv(epochSeconds, 3600)
 	return offsetMinutes(hour*3_600_000)-offsetMinutes((hour+1)*3_600_000) == 60
+}
+
+// inRepeatedHour: either instance of the hour repeated on the autumn change. A wall time in it names two
+// instants, so an actual time there cannot be placed (see placeable in store.go and certaintyOfSaved).
+func inRepeatedHour(epochSeconds int64) bool {
+	return repeatedHour(epochSeconds) || repeatedHour(epochSeconds-3600)
 }
 
 func local(epochMs int64) time.Time { return time.UnixMilli(epochMs).In(brussels) }

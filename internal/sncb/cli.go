@@ -352,6 +352,63 @@ func runScan(args []string, d Deps) (any, error) {
 	return scan(scanQuery{from, to, dep, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
 }
 
+// savedCheck holds what claim needs to judge a saved check's certainty.
+type savedCheck struct {
+	basis     *string
+	certainty any // as saved, nil when the check predates certainty
+	definite  bool
+	reasons   []string
+	times     []string // actualArrival, then each evidence record's actual time
+}
+
+// certaintyOf: a document without certainty is definite only on a timetable itinerary (main's check@1
+// at 349f23c has no basis and always used iRail). A check saved before the store read actual times in
+// the repeated autumn hour as missing may rest on them and still say definite (S1 1974, 2026-10-25:
+// 67 min by route order, 446 s by Infrabel's DELAY_ARR): the store's rule, applied to the saved times.
+func (s savedCheck) certaintyOf() (any, bool, []string) {
+	certainty, definite, reasons := s.certainty, s.definite, s.reasons
+	if certainty == nil {
+		definite, reasons = true, []string{}
+		if s.basis != nil && *s.basis != "irail" && *s.basis != "irail-timetable" {
+			definite = false
+			reasons = []string{fmt.Sprintf("the itinerary was derived from Infrabel data (basis %s), not the timetable, and the saved check predates certainty", *s.basis)}
+		}
+		certainty = Obj{{"definite", definite}, {"reasons", reasons}}
+	}
+	unplaced := newSet()
+	for _, t := range s.times {
+		if ms, _ := parseInstant(t); inRepeatedHour(floorDiv(ms, 1000)) {
+			unplaced.add(t)
+		}
+	}
+	if unplaced.size() == 0 {
+		return certainty, definite, reasons
+	}
+	times := unplaced.values()
+	slices.SortStableFunc(times, func(a, b string) int {
+		x, _ := parseInstant(a)
+		y, _ := parseInstant(b)
+		return cmpInt64(x, y)
+	})
+	listed := make([]string, len(times))
+	for i, t := range times {
+		listed[i] = t[min(11, len(t)):]
+	}
+	reasons = append(slices.Clone(reasons), fmt.Sprintf("official times in the repeated autumn hour cannot be placed (%s); rerun check", strings.Join(listed, ", ")))
+	return Obj{{"definite", false}, {"reasons", reasons}}, false, reasons
+}
+
+// parseInstant is Date.parse for the ISO forms checks contain (RFC 3339, or a date alone as UTC);
+// V8's legacy formats are not accepted.
+func parseInstant(s string) (int64, bool) {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UnixMilli(), true
+		}
+	}
+	return 0, false
+}
+
 // parseCheck validates exactly the fields claim reads; the document comes from a file or stdin.
 func parseCheck(text string) (claimable, error) {
 	raw, err := parseJSON(text)
@@ -372,9 +429,39 @@ func parseCheck(text string) (claimable, error) {
 	if schema, _ := str(raw, "schema"); schema != "sncb-delay/check@1" {
 		return claimable{}, invalid
 	}
-	c := claimable{trains: []string{}, trainsTaken: []string{}, definite: true, reasons: []string{}}
-	// certainty is optional: a check@1 from before it (main at 349f23c) is read as definite, as that claim did.
-	c.certainty = Obj{{"definite", true}, {"reasons", []string{}}}
+	c := claimable{trains: []string{}, trainsTaken: []string{}}
+	// basis, certainty and evidence are optional: a check@1 saved before them must still be read.
+	saved := savedCheck{reasons: []string{}}
+	if basis, has := field(raw, "planned", "basis"); has {
+		s, isString := basis.(string)
+		if !isString {
+			return claimable{}, invalid
+		}
+		saved.basis = &s
+	}
+	if evidence, has := field(raw, "actuals", "evidence"); has {
+		list, isList := evidence.([]any)
+		if !isList {
+			return claimable{}, invalid
+		}
+		for _, e := range list {
+			for _, side := range []string{"boarding", "alighting"} {
+				record, _ := field(e, side)
+				if record == nil {
+					if _, present := field(e, side); present {
+						continue
+					}
+					return claimable{}, invalid
+				}
+				actual, _ := field(record, "actual")
+				s, isString := actual.(string)
+				if _, ok := parseInstant(s); !isString || !ok {
+					return claimable{}, invalid
+				}
+				saved.times = append(saved.times, s)
+			}
+		}
+	}
 	if certainty, has := field(raw, "certainty"); has {
 		definite, isBool := field(certainty, "definite")
 		reasons, _ := field(certainty, "reasons")
@@ -387,9 +474,9 @@ func parseCheck(text string) (claimable, error) {
 			if !isString {
 				return claimable{}, invalid
 			}
-			c.reasons = append(c.reasons, s)
+			saved.reasons = append(saved.reasons, s)
 		}
-		c.certainty, c.definite = certainty, definite == true
+		saved.certainty, saved.definite = certainty, definite == true
 	}
 	var ok bool
 	planned, _ := field(raw, "planned")
@@ -425,7 +512,11 @@ func parseCheck(text string) (claimable, error) {
 		c.to = to
 	}
 	if s, isString := actual.(string); hasActual && isString {
+		if _, ok := parseInstant(s); !ok {
+			return claimable{}, invalid
+		}
 		c.actualArrival = &s
+		saved.times = append([]string{s}, saved.times...)
 	} else if !hasActual || actual != nil {
 		return claimable{}, invalid
 	}
@@ -464,6 +555,7 @@ func parseCheck(text string) (claimable, error) {
 			c.claimDeadline, _ = field(t, "claimDeadline")
 		}
 	}
+	c.certainty, c.definite, c.reasons = saved.certaintyOf()
 	return c, nil
 }
 

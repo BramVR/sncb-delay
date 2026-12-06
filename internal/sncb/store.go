@@ -167,11 +167,22 @@ func decodeTrains(raw json.RawMessage) ([]TrainRun, bool) {
 				}
 				v[k] = n
 			}
-			run.Stops[j] = StopRecord{int(v[0]), v[1], v[2], v[3], v[4]}
+			run.Stops[j] = StopRecord{int(v[0]), v[1], v[2], placeable(v[3]), placeable(v[4])}
 		}
 		trains[i] = run
 	}
 	return trains, true
+}
+
+// An actual time in the hour repeated by the autumn change (either instance) cannot be placed: route
+// order and Infrabel's DELAY columns disagree on 2026-10-25 (S1 1974: order says 67:26 late at
+// Antwerpen-Centraal, DELAY_ARR 7:26), and either reading turns into a claim. Read as missing, which
+// the search never uses and check reports, so a store ingested before this rule reads the same.
+func placeable(t int64) int64 {
+	if t != noTime && inRepeatedHour(t) {
+		return noTime
+	}
+	return t
 }
 
 // decode reads a day file; problem says why it holds no usable data, with its dataset when readable.

@@ -71,7 +71,8 @@ func official(s Stop, delay *float64, canceled bool) Stop {
 
 // Actual mode boards and alights only on official times, never estimates. A stop with a planned time
 // and no official one is skipped, and the search names it so check can say the result is not definite
-// (Sep-Nov 2026: none in 3.7 million stored stops, besides one run's last stop; see missingDepartures).
+// (Sep-Nov 2026: one run's last stop, see missingDepartures, and the 20 actual times in the repeated
+// autumn hour, which the store reads as missing).
 func departs(s StopRecord, m mode) int64 {
 	if s.PlannedDep == noTime || m == modePlanned {
 		return s.PlannedDep
@@ -317,29 +318,26 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 }
 
 // planned derives itineraries from Infrabel planned times whose first train leaves `from` in the
-// Brussels wall-clock minute dep (HH:MM) on date, one per departure instant: the earliest planned
-// arrival among the trains leaving then. Infrabel planned times carry seconds (20:22:54), and on the
-// autumn change a wall minute occurs twice, so two instants can match; the caller must not pick one.
+// Brussels wall-clock minute dep (HH:MM) on date, one per UTC offset: the earliest planned arrival
+// among the trains leaving in that minute (planned times carry seconds: 11:41:00 and 11:41:24 are one
+// minute). On the autumn change the minute occurs at two offsets; the caller must not pick one.
 func (d *Day) planned(from, to int, date, dep string, minTransfer int64) []Journey {
-	var starts []departure
-	var instants []int64
+	var offsets []string
+	byOffset := map[string][]departure{}
 	for _, x := range d.departures(modePlanned)[from] {
-		if localTime(x.time*1000) == dep && localDate(x.time*1000) == date {
-			starts = append(starts, x)
-			if !slices.Contains(instants, x.time) {
-				instants = append(instants, x.time)
-			}
+		if localTime(x.time*1000) != dep || localDate(x.time*1000) != date {
+			continue
 		}
+		offset := iso(x.time)[19:]
+		if _, seen := byOffset[offset]; !seen {
+			offsets = append(offsets, offset)
+		}
+		byOffset[offset] = append(byOffset[offset], x)
 	}
 	out := []Journey{}
-	for _, t := range instants {
-		var at []departure
-		for _, x := range starts {
-			if x.time == t {
-				at = append(at, x)
-			}
-		}
-		if l := d.search(at, to, modePlanned, minTransfer, t+horizonS, nil); l != nil {
+	for _, o := range offsets {
+		same := byOffset[o]
+		if l := d.search(same, to, modePlanned, minTransfer, same[0].time+horizonS, nil); l != nil {
 			out = append(out, d.journey(l, modePlanned))
 		}
 	}

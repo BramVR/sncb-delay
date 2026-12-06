@@ -336,13 +336,19 @@ func truthy(v any) bool {
 	return true
 }
 
-// field reads obj?.key from a parsed JSON value; ok is false when undefined.
-func field(v any, key string) (any, bool) {
-	o, isObj := v.(*jsObject)
-	if !isObj {
-		return nil, false
+// field reads obj?.key?.key... from a parsed JSON value; ok is false when undefined.
+func field(v any, keys ...string) (any, bool) {
+	for _, key := range keys {
+		o, isObj := v.(*jsObject)
+		if !isObj {
+			return nil, false
+		}
+		var ok bool
+		if v, ok = o.get(key); !ok {
+			return nil, false
+		}
 	}
-	return o.get(key)
+	return v, true
 }
 
 // orderedSet keeps first-insertion order, like a JavaScript Set.

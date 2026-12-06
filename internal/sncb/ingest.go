@@ -162,11 +162,10 @@ func stopTime(s StopRecord) int64 {
 	return 0
 }
 
-// Autumn change: 02:00-02:59 happens twice and parses to the first instance. A run's times, in route
-// order, never go back: move a suffix of its repeated-hour times to the second instance, choosing
-// among the orders that never go back the one with the shortest span, ties to the first hour.
-// Infrabel's DELAY columns cannot settle it: on 2026-10-25 they count every real 02:xx as the second
-// instance, which puts S1 1974 at Mortsel 53 minutes before it left Hove.
+// Autumn change: 02:00-02:59 happens twice and parses to the first instance. A run's planned times,
+// in route order, never go back: move a suffix of its repeated-hour times to the second instance,
+// choosing among the orders that never go back the one with the shortest span, ties to the first
+// hour.
 func resolveRepeatedHour(times []int64) []int64 {
 	var ambiguous []int
 	for i, t := range times {
@@ -212,16 +211,14 @@ func resolveRepeatedHour(times []int64) []int64 {
 }
 
 func resolveRun(stops []StopRecord) []StopRecord {
-	var planned, actual []int64
+	var planned []int64
 	for _, s := range stops {
 		planned = append(planned, s.PlannedArr, s.PlannedDep)
-		actual = append(actual, s.ActualArr, s.ActualDep)
 	}
 	planned = resolveRepeatedHour(planned)
-	actual = resolveRepeatedHour(actual)
 	out := make([]StopRecord, len(stops))
 	for i, s := range stops {
-		out[i] = StopRecord{s.Ptcar, planned[2*i], planned[2*i+1], actual[2*i], actual[2*i+1]}
+		out[i] = StopRecord{s.Ptcar, planned[2*i], planned[2*i+1], s.ActualArr, s.ActualDep}
 	}
 	return out
 }
