@@ -5,6 +5,8 @@
 [![CI](https://github.com/BramVR/sncb-delay/actions/workflows/ci.yml/badge.svg)](https://github.com/BramVR/sncb-delay/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+Website and guide: [bramvr.github.io/sncb-delay](https://bramvr.github.io/sncb-delay/) (for AI agents: [agents page](https://bramvr.github.io/sncb-delay/agents/), [llms.txt](https://bramvr.github.io/sncb-delay/llms.txt)).
+
 Was your Belgian train late? `sncb-delay` checks whether an SNCB/NMBS journey qualifies for delay compensation and prepares the values for the claim form on My NMBS. Give it the travel date, the two stations, and the planned departure. It finds the connection, works out when you actually arrived, missed transfers included, and checks the delay against the NMBS compensation rules for your ticket type.
 
 NL: Was je NMBS-trein te laat? `sncb-delay` berekent of je recht hebt op compensatie bij vertraging en zet de gegevens klaar voor je aanvraag in My NMBS.
