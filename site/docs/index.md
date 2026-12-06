@@ -721,12 +721,12 @@ Excerpt: the summary and days fields
 - `claims`: the claim values for every 60+ minute date, with `deadlinePassed`.
 - `frequentDelays`: the 30+ minute dates for the season-ticket track. See the [season ticket page](https://bramvr.github.io/sncb-delay/season-ticket/).
 
+To check or scan a saved commute without retyping the route, use `profile add`, then `check --profile NAME` or `scan --profile NAME`. The [commute profiles section of the README](https://github.com/BramVR/sncb-delay#commute-profiles) documents them.
+
 ## Planned features
 
 None of these exist yet. Each is an open issue on GitHub.
 
-- Planned [#2 Port sncb-delay to Go](https://github.com/BramVR/sncb-delay/issues/2)
-- Planned [#6 A local commute profile so today's trips can be checked without retyping the route](https://github.com/BramVR/sncb-delay/issues/6)
 - Planned [#7 A local travel log to confirm which delayed trains were actually taken](https://github.com/BramVR/sncb-delay/issues/7)
 - Planned [#8 A deadlines command and optional calendar export for claim windows](https://github.com/BramVR/sncb-delay/issues/8)
 - Planned [#9 Coaching season-ticket holders through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9)
