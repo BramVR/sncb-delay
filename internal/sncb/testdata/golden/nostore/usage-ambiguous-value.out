@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "Option '--from' argument is ambiguous.\nDid you forget to specify the option argument for '--from'?\nTo specify an option argument starting with a dash use '--from=-XYZ'.; run sncb-delay --help"
+  }
+}

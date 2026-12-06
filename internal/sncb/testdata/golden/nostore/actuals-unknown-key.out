@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_actuals",
+    "message": "actuals.trains[\"IC 4238\"]: unknown key \"arrivalDelai\" (allowed: arrivalDelay, departureDelay)"
+  }
+}

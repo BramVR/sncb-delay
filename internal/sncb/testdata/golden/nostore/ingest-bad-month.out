@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "--month: invalid value \"2026-13\""
+  }
+}

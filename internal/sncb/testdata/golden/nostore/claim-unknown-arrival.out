@@ -1,0 +1,9 @@
+exit 3
+{
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
+    "actualArrival": null,
+    "delayMinutes": null
+  }
+}

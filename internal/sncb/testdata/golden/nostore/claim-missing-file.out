@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "input_error",
+    "message": "--check: cannot read $TMP/none.json (ENOENT: no such file or directory, open '$TMP/none.json')"
+  }
+}

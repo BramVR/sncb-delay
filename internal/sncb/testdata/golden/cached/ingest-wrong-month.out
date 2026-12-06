@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_data",
+    "message": "row dated 2026-10-05 is outside --month 2026-11; is --file the right month?"
+  }
+}

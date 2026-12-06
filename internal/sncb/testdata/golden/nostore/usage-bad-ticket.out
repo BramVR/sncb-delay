@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "--ticket: expected one of single, return, flex, student-flex, season"
+  }
+}

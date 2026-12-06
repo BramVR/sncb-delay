@@ -1,0 +1,1574 @@
+[
+ {
+  "name": "nostore",
+  "steps": [
+   {
+    "name": "help",
+    "args": [
+     "--help"
+    ]
+   },
+   {
+    "name": "no-command",
+    "args": []
+   },
+   {
+    "name": "unknown-command",
+    "args": [
+     "frobnicate"
+    ]
+   },
+   {
+    "name": "usage-unknown-option",
+    "args": [
+     "check",
+     "--foo"
+    ]
+   },
+   {
+    "name": "usage-unknown-option-inline",
+    "args": [
+     "check",
+     "--foo=1"
+    ]
+   },
+   {
+    "name": "usage-positional",
+    "args": [
+     "check",
+     "pos",
+     "--foo"
+    ]
+   },
+   {
+    "name": "usage-missing-value",
+    "args": [
+     "check",
+     "--date"
+    ]
+   },
+   {
+    "name": "usage-boolean-value",
+    "args": [
+     "claim",
+     "--force=1"
+    ]
+   },
+   {
+    "name": "usage-ambiguous-value",
+    "args": [
+     "check",
+     "--from",
+     "--to"
+    ]
+   },
+   {
+    "name": "usage-short-option",
+    "args": [
+     "check",
+     "-dx"
+    ]
+   },
+   {
+    "name": "usage-after-dashdash",
+    "args": [
+     "check",
+     "--",
+     "--date"
+    ]
+   },
+   {
+    "name": "usage-lone-dash",
+    "args": [
+     "scan",
+     "-"
+    ]
+   },
+   {
+    "name": "usage-missing-date",
+    "args": [
+     "check"
+    ]
+   },
+   {
+    "name": "usage-blank-date",
+    "args": [
+     "check",
+     "--date",
+     " "
+    ]
+   },
+   {
+    "name": "usage-no-such-date",
+    "args": [
+     "check",
+     "--date",
+     "2026-02-30",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "usage-bad-dep",
+    "args": [
+     "check",
+     "--date=2026-12-04",
+     "--from=Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "25:00"
+    ]
+   },
+   {
+    "name": "usage-bad-ticket",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "bogus"
+    ]
+   },
+   {
+    "name": "usage-negative-price",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--price=-1"
+    ]
+   },
+   {
+    "name": "usage-bad-price",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--price",
+     "1_0"
+    ]
+   },
+   {
+    "name": "usage-fractional-transfer",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--min-transfer",
+     "1.5"
+    ]
+   },
+   {
+    "name": "dep-in-spring-gap",
+    "args": [
+     "check",
+     "--date",
+     "2026-03-29",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "02:30"
+    ]
+   },
+   {
+    "name": "observed-in-spring-gap",
+    "args": [
+     "check",
+     "--date",
+     "2026-03-29",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "01:00",
+     "--observed-arrival",
+     "02:30"
+    ]
+   },
+   {
+    "name": "delay-too-large",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--delay",
+     "S32 2567=1000000000000"
+    ]
+   },
+   {
+    "name": "delay-malformed",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--delay",
+     "S32 2567"
+    ]
+   },
+   {
+    "name": "actuals-unknown-key",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--actuals",
+     "-"
+    ],
+    "stdin": "{\"trains\":{\"IC 4238\":{\"arrivalDelai\":5}}}"
+   },
+   {
+    "name": "actuals-bad-values",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--actuals",
+     "-"
+    ],
+    "stdin": "{\"trains\":{\"4238\":{\"arrivalDelay\":\"5\"}}}"
+   },
+   {
+    "name": "actuals-bad-canceled",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--actuals",
+     "-"
+    ],
+    "stdin": "{\"canceled\":[1]}"
+   },
+   {
+    "name": "actuals-missing-file",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--actuals",
+     "$TMP/missing.json"
+    ]
+   },
+   {
+    "name": "check-no-realtime",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "flex"
+    ]
+   },
+   {
+    "name": "check-missed-transfer-25",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "flex",
+     "--delay",
+     "S32 2567=25"
+    ]
+   },
+   {
+    "name": "check-via-lier-15",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "flex",
+     "--delay",
+     "S32 2567=15"
+    ]
+   },
+   {
+    "name": "check-realtime",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-06",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "09:06"
+    ]
+   },
+   {
+    "name": "check-forecast-unknown",
+    "now": "2026-12-06T10:00:00+01:00",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-06",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "09:06"
+    ]
+   },
+   {
+    "name": "check-not-finished",
+    "now": "2026-12-06T10:00:00+01:00",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-06",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "09:06",
+     "--delay",
+     "IC 4230=70"
+    ]
+   },
+   {
+    "name": "check-offline",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-06",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "09:06",
+     "--offline"
+    ]
+   },
+   {
+    "name": "check-season-35",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "season",
+     "--actuals",
+     "$TMP/cert.json"
+    ],
+    "files": {
+     "cert.json": "{\"source\":\"delay certificate\",\"trains\":{\"S322567\":{\"arrivalDelay\":0},\"IC 4238\":{\"departureDelay\":0,\"arrivalDelay\":35}}}"
+    }
+   },
+   {
+    "name": "check-season-price",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "season",
+     "--price",
+     "10",
+     "--actuals",
+     "-"
+    ],
+    "stdin": "{\"source\":\"delay certificate\",\"trains\":{\"S322567\":{\"arrivalDelay\":0},\"IC 4238\":{\"departureDelay\":0,\"arrivalDelay\":35}}}"
+   },
+   {
+    "name": "check-observed-min",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--delay",
+     "S32 2567=25",
+     "--observed-arrival",
+     "19:30"
+    ]
+   },
+   {
+    "name": "check-observed-only",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--observed-arrival",
+     "19:45"
+    ]
+   },
+   {
+    "name": "check-canceled-manual",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--actuals",
+     "-",
+     "--delay",
+     "XYZ 1=5"
+    ],
+    "stdin": "{\"canceled\":[\"IC 4238\",\"Q 9\"]}"
+   },
+   {
+    "name": "check-no-match",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:10"
+    ]
+   },
+   {
+    "name": "check-unmapped-irail",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-03",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "check-yesterday-advice",
+    "now": "2026-12-05T21:00:00+01:00",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "claim-eligible",
+    "args": [
+     "claim"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": 25,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"manual\",\n        \"label\": \"--delay/--observed-arrival flags\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 16:36\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 17:06\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"manual\",\n        \"result\": \"applied to S32 2567\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": \"2026-12-04T19:38:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 60,\n  \"delaySeconds\": 3600,\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 4238\",\n      \"plannedDeparture\": \"2026-12-04T17:52:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-04T18:07:00+01:00\",\n      \"reason\": \"missed\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"IC 4239\",\n        \"vehicleId\": \"BE.NMBS.IC4239\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T18:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T19:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-04T19:38:00+01:00\",\n    \"assumedOnTime\": [\n      \"IC 4239\"\n    ]\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"S32 2567\",\n    \"IC 4239\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": true,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": []\n}\n"
+   },
+   {
+    "name": "claim-text",
+    "args": [
+     "claim",
+     "--format",
+     "text"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": 25,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"manual\",\n        \"label\": \"--delay/--observed-arrival flags\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 16:36\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 17:06\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"manual\",\n        \"result\": \"applied to S32 2567\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": \"2026-12-04T19:38:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 60,\n  \"delaySeconds\": 3600,\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 4238\",\n      \"plannedDeparture\": \"2026-12-04T17:52:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-04T18:07:00+01:00\",\n      \"reason\": \"missed\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"IC 4239\",\n        \"vehicleId\": \"BE.NMBS.IC4239\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T18:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T19:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-04T19:38:00+01:00\",\n    \"assumedOnTime\": [\n      \"IC 4239\"\n    ]\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"S32 2567\",\n    \"IC 4239\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": true,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": []\n}\n"
+   },
+   {
+    "name": "claim-below-threshold",
+    "args": [
+     "claim",
+     "--check",
+     "-"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": 15,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"manual\",\n        \"label\": \"--delay/--observed-arrival flags\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:29\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:59\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 16:36\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 17:06\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:29\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:59\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"manual\",\n        \"result\": \"applied to S32 2567\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": \"2026-12-04T18:53:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 15,\n  \"delaySeconds\": 900,\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 4238\",\n      \"plannedDeparture\": \"2026-12-04T17:52:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-04T17:57:00+01:00\",\n      \"reason\": \"missed\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"L 2867\",\n        \"vehicleId\": \"BE.NMBS.L2867\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T18:04:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821600\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-04T18:17:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 3416\",\n        \"vehicleId\": \"BE.NMBS.IC3416\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821600\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-04T18:22:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:53:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-04T18:53:00+01:00\",\n    \"assumedOnTime\": [\n      \"L 2867\",\n      \"IC 3416\"\n    ]\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"S32 2567\",\n    \"L 2867\",\n    \"IC 3416\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": false,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": []\n}\n"
+   },
+   {
+    "name": "claim-unknown-arrival",
+    "args": [
+     "claim"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": false,\n    \"sources\": [],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": null,\n  \"arrivalBasis\": null,\n  \"delayMinutes\": null,\n  \"delaySeconds\": null,\n  \"missedConnections\": [],\n  \"fastestAlternative\": null,\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": null,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": [\n    \"Actual arrival delay unknown for: S32 2567.\",\n    \"Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.\",\n    \"Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \\\"TRAIN=MIN\\\" or --observed-arrival HH:MM. Actuals are never guessed.\"\n  ]\n}\n"
+   },
+   {
+    "name": "claim-forced",
+    "args": [
+     "claim",
+     "--force"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": 15,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"manual\",\n        \"label\": \"--delay/--observed-arrival flags\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:29\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:59\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 16:36\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 17:06\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:29\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:59\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"manual\",\n        \"result\": \"applied to S32 2567\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": \"2026-12-04T18:53:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 15,\n  \"delaySeconds\": 900,\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 4238\",\n      \"plannedDeparture\": \"2026-12-04T17:52:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-04T17:57:00+01:00\",\n      \"reason\": \"missed\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"L 2867\",\n        \"vehicleId\": \"BE.NMBS.L2867\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T18:04:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821600\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-04T18:17:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 3416\",\n        \"vehicleId\": \"BE.NMBS.IC3416\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821600\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-04T18:22:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:53:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-04T18:53:00+01:00\",\n    \"assumedOnTime\": [\n      \"L 2867\",\n      \"IC 3416\"\n    ]\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"S32 2567\",\n    \"L 2867\",\n    \"IC 3416\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": false,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": []\n}\n"
+   },
+   {
+    "name": "claim-forced-text",
+    "args": [
+     "claim",
+     "--force",
+     "--format",
+     "text"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": false,\n    \"sources\": [],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": null,\n  \"arrivalBasis\": null,\n  \"delayMinutes\": null,\n  \"delaySeconds\": null,\n  \"missedConnections\": [],\n  \"fastestAlternative\": null,\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": null,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": [\n    \"Actual arrival delay unknown for: S32 2567.\",\n    \"Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.\",\n    \"Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \\\"TRAIN=MIN\\\" or --observed-arrival HH:MM. Actuals are never guessed.\"\n  ]\n}\n"
+   },
+   {
+    "name": "claim-bad-format",
+    "args": [
+     "claim",
+     "--format",
+     "xml"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Turnhout\",\n    \"dep\": \"17:06\",\n    \"ticket\": \"flex\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:06:00+01:00\",\n    \"arrival\": \"2026-12-04T18:38:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2567\",\n        \"vehicleId\": \"BE.NMBS.S322567\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:06:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:42:00+01:00\",\n          \"delay\": 25,\n          \"canceled\": false\n        }\n      },\n      {\n        \"train\": \"IC 4238\",\n        \"vehicleId\": \"BE.NMBS.IC4238\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T18:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"manual\",\n        \"label\": \"--delay/--observed-arrival flags\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 16:36\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 17:06\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 17:39\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008821121 at 18:09\",\n        \"result\": \"no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)\"\n      },\n      {\n        \"source\": \"manual\",\n        \"result\": \"applied to S32 2567\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": \"2026-12-04T19:38:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 60,\n  \"delaySeconds\": 3600,\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 4238\",\n      \"plannedDeparture\": \"2026-12-04T17:52:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-04T18:07:00+01:00\",\n      \"reason\": \"missed\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"IC 4239\",\n        \"vehicleId\": \"BE.NMBS.IC4239\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T18:52:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821907\",\n            \"name\": \"Turnhout\"\n          },\n          \"planned\": \"2026-12-04T19:38:00+01:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-04T19:38:00+01:00\",\n    \"assumedOnTime\": [\n      \"IC 4239\"\n    ]\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"S32 2567\",\n    \"IC 4239\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"flex\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": true,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": []\n}\n"
+   },
+   {
+    "name": "claim-error-input",
+    "args": [
+     "claim"
+    ],
+    "stdin": "{\"error\":{\"code\":\"usage\"}}"
+   },
+   {
+    "name": "claim-not-json",
+    "args": [
+     "claim"
+    ],
+    "stdin": "not json"
+   },
+   {
+    "name": "claim-not-a-check",
+    "args": [
+     "claim"
+    ],
+    "stdin": "{\"schema\":\"sncb-delay/check@1\",\"planned\":{\"legs\":[{}]}}"
+   },
+   {
+    "name": "claim-missing-file",
+    "args": [
+     "claim",
+     "--check",
+     "$TMP/none.json"
+    ]
+   },
+   {
+    "name": "ingest-not-published",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-12",
+     "--store",
+     "$TMP/s"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     },
+     "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv": {
+      "status": 404
+     }
+    }
+   },
+   {
+    "name": "ingest-download-error",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-11",
+     "--store",
+     "$TMP/s"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     },
+     "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202611.csv": {
+      "status": 503
+     }
+    }
+   },
+   {
+    "name": "ingest-points-error",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-11",
+     "--store",
+     "$TMP/p"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 500
+     }
+    }
+   },
+   {
+    "name": "ingest-neither",
+    "args": [
+     "ingest",
+     "--store",
+     "$TMP/s"
+    ]
+   },
+   {
+    "name": "ingest-both",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--yesterday"
+    ]
+   },
+   {
+    "name": "ingest-bad-month",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-13"
+    ]
+   },
+   {
+    "name": "scan-over-366-days",
+    "args": [
+     "scan",
+     "--from",
+     "A",
+     "--to",
+     "B",
+     "--dep",
+     "17:06",
+     "--since",
+     "2025-01-01",
+     "--until",
+     "2026-01-02"
+    ]
+   },
+   {
+    "name": "scan-inverted",
+    "args": [
+     "scan",
+     "--from",
+     "A",
+     "--to",
+     "B",
+     "--dep",
+     "17:06",
+     "--since",
+     "2026-10-02",
+     "--until",
+     "2026-10-01"
+    ]
+   },
+   {
+    "name": "scan-bad-weekdays",
+    "args": [
+     "scan",
+     "--from",
+     "A",
+     "--to",
+     "B",
+     "--dep",
+     "17:06",
+     "--since",
+     "2026-10-01",
+     "--until",
+     "2026-10-02",
+     "--weekdays",
+     "mon,funday"
+    ]
+   },
+   {
+    "name": "scan-no-store",
+    "args": [
+     "scan",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--since",
+     "2026-12-03",
+     "--until",
+     "2026-12-04",
+     "--weekdays",
+     " Thu , FRI"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "cached",
+  "steps": [
+   {
+    "name": "ingest-september",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-09",
+     "--file",
+     "$FIX/infrabel/monthly-202609.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    }
+   },
+   {
+    "name": "ingest-october",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--file",
+     "$FIX/infrabel/monthly-202610.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    }
+   },
+   {
+    "name": "ingest-october-again",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--file",
+     "$FIX/infrabel/monthly-202610.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "now": "2026-12-06T10:00:00+01:00"
+   },
+   {
+    "name": "store",
+    "dump": true
+   },
+   {
+    "name": "check-official-2026-10-15",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "check-cached-alternative",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--delay",
+     "S32 2567=15"
+    ]
+   },
+   {
+    "name": "check-cached-observed",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--observed-arrival",
+     "18:30"
+    ]
+   },
+   {
+    "name": "check-cached-canceled-boarding",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-06",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "flex"
+    ]
+   },
+   {
+    "name": "check-cached-60-24",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-07",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "flex",
+     "--price",
+     "17.3"
+    ]
+   },
+   {
+    "name": "check-cached-september",
+    "args": [
+     "check",
+     "--date",
+     "2026-09-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "check-cached-irail-down",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "check-cached-itinerary-unknown",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-10-07",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "check-cached-no-departure",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-10",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "check-station-exact",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "antwerpen-berchem",
+     "--to",
+     "LIER",
+     "--dep",
+     "18:04"
+    ]
+   },
+   {
+    "name": "check-station-french",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Anvers-Berchem",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:52"
+    ]
+   },
+   {
+    "name": "check-station-unknown",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "18:04"
+    ]
+   },
+   {
+    "name": "check-no-day-advice",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "scan-october",
+    "args": [
+     "scan",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--since",
+     "2026-10-05",
+     "--until",
+     "2026-10-12",
+     "--weekdays",
+     "mon,tue,wed,sat",
+     "--ticket",
+     "season",
+     "--price",
+     "12.5"
+    ]
+   },
+   {
+    "name": "scan-itinerary-unknown",
+    "irail": false,
+    "args": [
+     "scan",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--since",
+     "2026-10-07",
+     "--until",
+     "2026-10-07"
+    ]
+   },
+   {
+    "name": "ingest-wrong-month",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-11",
+     "--file",
+     "$FIX/infrabel/monthly-202610.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    }
+   },
+   {
+    "name": "ingest-missing-file",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--file",
+     "$TMP/missing.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    }
+   },
+   {
+    "name": "ingest-directory",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--file",
+     "$STORE",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "derived",
+  "steps": [
+   {
+    "name": "ingest",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-12",
+     "--file",
+     "$TMP/dec.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "dec.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n03DEC2026,1,9201,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,03DEC2026,10:00:00,,,10:00:00,03DEC2026,,0,IC 30: X -> Y,\n03DEC2026,1,9201,IC 30,SNCB/NMBS,=,=,732,LIER,,03DEC2026,11:20:00,,,03DEC2026,10:15:00,,,3900,,IC 30: X -> Y,\n04DEC2026,1,9201,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,04DEC2026,10:00:00,,,10:00:00,04DEC2026,,0,IC 30: X -> Y,\n04DEC2026,1,9201,IC 30,SNCB/NMBS,=,=,732,LIER,,04DEC2026,10:50:00,,,04DEC2026,10:15:00,,,2100,,IC 30: X -> Y,\n"
+    }
+   },
+   {
+    "name": "check-lower-bound",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-03",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "10:00"
+    ]
+   },
+   {
+    "name": "check-not-proof",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "10:00"
+    ]
+   },
+   {
+    "name": "scan",
+    "irail": false,
+    "args": [
+     "scan",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "10:00",
+     "--since",
+     "2026-12-03",
+     "--until",
+     "2026-12-04"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "ticket-validity",
+  "steps": [
+   {
+    "name": "ingest",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-12",
+     "--file",
+     "$TMP/dec.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "dec.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n01DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:50:00,,,10:00:00,01DEC2026,,3000,IC 30: X -> Y,\n01DEC2026,1,9001,IC 30,SNCB/NMBS,=,=,732,LIER,,01DEC2026,11:20:00,,,01DEC2026,10:15:00,,,3900,,IC 30: X -> Y,\n01DEC2026,1,9435,EURST,THI-FACT,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:05:00,,,10:05:00,01DEC2026,,0,EURST: X -> Y,\n01DEC2026,1,9435,EURST,THI-FACT,=,=,732,LIER,,01DEC2026,10:20:00,,,01DEC2026,10:20:00,,,0,,EURST: X -> Y,\n01DEC2026,1,9500,TGV,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:06:00,,,10:06:00,01DEC2026,,0,TGV: X -> Y,\n01DEC2026,1,9500,TGV,SNCB/NMBS,=,=,732,LIER,,01DEC2026,10:21:00,,,01DEC2026,10:21:00,,,0,,TGV: X -> Y,\n01DEC2026,1,9002,L 23,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,10:30:00,,,10:30:00,01DEC2026,,0,L 23: X -> Y,\n01DEC2026,1,9002,L 23,SNCB/NMBS,=,=,732,LIER,,01DEC2026,10:45:00,,,01DEC2026,10:45:00,,,0,,L 23: X -> Y,\n"
+    }
+   },
+   {
+    "name": "store",
+    "dump": true
+   },
+   {
+    "name": "check-domestic-only",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "10:00"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "older-day-file",
+  "steps": [
+   {
+    "name": "check",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ],
+    "files": {
+     "store/points.json": "{\"schema\":\"sncb-delay/points@1\",\"points\":[{\"ptcarid\":\"9\",\"longnamedutch\":\"AARSCHOT\",\"longnamefrench\":\"AARSCHOT\",\"commerciallongnamedutch\":\"Aarschot\",\"commerciallongnamefrench\":\"Aarschot\",\"classification\":\"Station\"},{\"ptcarid\":\"35\",\"longnamedutch\":\"ANTOING\",\"longnamefrench\":\"ANTOING\",\"commerciallongnamedutch\":\"Antoing\",\"commerciallongnamefrench\":\"Antoing\",\"classification\":\"Station\"},{\"ptcarid\":\"37\",\"longnamedutch\":\"ANTWERPEN-CENTRAAL\",\"longnamefrench\":\"ANTWERPEN-CENTRAAL\",\"commerciallongnamedutch\":\"Antwerpen-Centraal\",\"commerciallongnamefrench\":\"Anvers-Central\",\"classification\":\"Station\"},{\"ptcarid\":\"58\",\"longnamedutch\":\"ANTWERPEN-NOORDERDOKKEN\",\"longnamefrench\":\"ANTWERPEN-NOORDERDOKKEN\",\"commerciallongnamedutch\":\"Antwerpen-Noorderdokken\",\"commerciallongnamefrench\":\"Anvers-Noorderdokken\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"64\",\"longnamedutch\":\"ANTWERPEN-ZUID\",\"longnamefrench\":\"ANTWERPEN-ZUID\",\"commerciallongnamedutch\":\"Antwerpen-Zuid\",\"commerciallongnamefrench\":\"Anvers-Sud\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"108\",\"longnamedutch\":\"BALEN-WERKPLAATSEN\",\"longnamefrench\":\"BALEN-WERKPLAATSEN\",\"commerciallongnamedutch\":\"Balen-Werkplaatsen\",\"commerciallongnamefrench\":\"Balen-Usines\",\"classification\":\"Station\"},{\"ptcarid\":\"117\",\"longnamedutch\":\"SCHULEN-SAS\",\"longnamefrench\":\"SCHULEN-SAS\",\"commerciallongnamedutch\":\"Schulen-Sas\",\"commerciallongnamefrench\":\"Schulen-Sas\",\"classification\":\"Station\"},{\"ptcarid\":\"132\",\"longnamedutch\":\"BEGIJNENDIJK\",\"longnamefrench\":\"BEGIJNENDIJK\",\"commerciallongnamedutch\":\"Begijnendijk\",\"commerciallongnamefrench\":\"Begijnendijk\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"139\",\"longnamedutch\":\"ANTWERPEN-BERCHEM\",\"longnamefrench\":\"ANTWERPEN-BERCHEM\",\"commerciallongnamedutch\":\"Antwerpen-Berchem\",\"commerciallongnamefrench\":\"Anvers-Berchem\",\"classification\":\"Station\"},{\"ptcarid\":\"142\",\"longnamedutch\":\"BERLAAR\",\"longnamefrench\":\"BERLAAR\",\"commerciallongnamedutch\":\"Berlaar\",\"commerciallongnamefrench\":\"Berlaar\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"157\",\"longnamedutch\":\"BILZEN\",\"longnamefrench\":\"BILZEN\",\"commerciallongnamedutch\":\"Bilzen\",\"commerciallongnamefrench\":\"Bilzen\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"158\",\"longnamedutch\":\"BINCHE\",\"longnamefrench\":\"BINCHE\",\"commerciallongnamedutch\":\"Binche\",\"commerciallongnamefrench\":\"Binche\",\"classification\":\"Station\"},{\"ptcarid\":\"169\",\"longnamedutch\":\"BLATON\",\"longnamefrench\":\"BLATON\",\"commerciallongnamedutch\":\"Blaton\",\"commerciallongnamefrench\":\"Blaton\",\"classification\":\"Station\"},{\"ptcarid\":\"177\",\"longnamedutch\":\"BOECHOUT\",\"longnamefrench\":\"BOECHOUT\",\"commerciallongnamedutch\":\"Boechout\",\"commerciallongnamefrench\":\"Boechout\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"187\",\"longnamedutch\":\"BOOISCHOT\",\"longnamefrench\":\"BOOISCHOT\",\"commerciallongnamedutch\":\"Booischot\",\"commerciallongnamefrench\":\"Booischot\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"188\",\"longnamedutch\":\"BOOM\",\"longnamefrench\":\"BOOM\",\"commerciallongnamedutch\":\"Boom\",\"commerciallongnamefrench\":\"Boom\",\"classification\":\"Station\"},{\"ptcarid\":\"199\",\"longnamedutch\":\"BOUWEL\",\"longnamefrench\":\"BOUWEL\",\"commerciallongnamedutch\":\"Bouwel\",\"commerciallongnamefrench\":\"Bouwel\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"201\",\"longnamedutch\":\"BRACQUEGNIES\",\"longnamefrench\":\"BRACQUEGNIES\",\"commerciallongnamedutch\":\"Bracquegnies\",\"commerciallongnamefrench\":\"Bracquegnies\",\"classification\":\"Station\"},{\"ptcarid\":\"205\",\"longnamedutch\":\"BRAINE-LE-COMTE\",\"longnamefrench\":\"BRAINE-LE-COMTE\",\"commerciallongnamedutch\":\"'s-Gravenbrakel\",\"commerciallongnamefrench\":\"Braine-le-Comte\",\"classification\":\"Station\"},{\"ptcarid\":\"215\",\"longnamedutch\":\"BRUSSEL-CENTRAAL\",\"longnamefrench\":\"BRUXELLES-CENTRAL\",\"commerciallongnamedutch\":\"Brussel-Centraal\",\"commerciallongnamefrench\":\"Bruxelles-Central\",\"classification\":\"Station\"},{\"ptcarid\":\"216\",\"longnamedutch\":\"BRUSSEL-CONGRES\",\"longnamefrench\":\"BRUXELLES-CONGRES\",\"commerciallongnamedutch\":\"Brussel-Congres\",\"commerciallongnamefrench\":\"Bruxelles-Congrès\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"217\",\"longnamedutch\":\"BRUSSEL-KAPELLEKERK\",\"longnamefrench\":\"BRUXELLES-CHAPELLE\",\"commerciallongnamedutch\":\"Brussel-Kapellekerk\",\"commerciallongnamefrench\":\"Bruxelles-Chapelle\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"220\",\"longnamedutch\":\"BRUSSEL-ZUID\",\"longnamefrench\":\"BRUXELLES-MIDI\",\"commerciallongnamedutch\":\"Brussel-Zuid\",\"commerciallongnamefrench\":\"Bruxelles-Midi\",\"classification\":\"Station\"},{\"ptcarid\":\"221\",\"longnamedutch\":\"BRUSSEL-NOORD\",\"longnamefrench\":\"BRUXELLES-NORD\",\"commerciallongnamedutch\":\"Brussel-Noord\",\"commerciallongnamefrench\":\"Bruxelles-Nord\",\"classification\":\"Station\"},{\"ptcarid\":\"229\",\"longnamedutch\":\"BUDA\",\"longnamefrench\":\"BUDA\",\"commerciallongnamedutch\":\"Buda\",\"commerciallongnamefrench\":\"Buda\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"232\",\"longnamedutch\":\"BUIZINGEN\",\"longnamefrench\":\"BUIZINGEN\",\"commerciallongnamedutch\":\"Buizingen\",\"commerciallongnamefrench\":\"Buizingen\",\"classification\":\"Station\"},{\"ptcarid\":\"233\",\"longnamedutch\":\"BILZEN-WIJKSPOOR\",\"longnamefrench\":\"BILZEN-WIJKSPOOR\",\"commerciallongnamedutch\":\"Bilzen-Wijkspoor\",\"commerciallongnamefrench\":\"Bilzen-Wijkspoor\",\"classification\":\"Station\"},{\"ptcarid\":\"243\",\"longnamedutch\":\"SINT-AGATHA-BERCHEM\",\"longnamefrench\":\"BERCHEM-SAINTE-AGATHE\",\"commerciallongnamedutch\":\"Sint-Agatha-Berchem\",\"commerciallongnamefrench\":\"Berchem-Sainte-Agathe\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"246\",\"longnamedutch\":\"CALLENELLE\",\"longnamefrench\":\"CALLENELLE\",\"commerciallongnamedutch\":\"Callenelle\",\"commerciallongnamefrench\":\"Callenelle\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"250\",\"longnamedutch\":\"CARNIERES\",\"longnamefrench\":\"CARNIERES\",\"commerciallongnamedutch\":\"Carnières\",\"commerciallongnamefrench\":\"Carnières\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"259\",\"longnamedutch\":\"CHARLEROI-CENTRAL\",\"longnamefrench\":\"CHARLEROI-CENTRAL\",\"commerciallongnamedutch\":\"Charleroi-Centraal\",\"commerciallongnamefrench\":\"Charleroi-Central\",\"classification\":\"Station\"},{\"ptcarid\":\"324\",\"longnamedutch\":\"DIEPENBEEK\",\"longnamefrench\":\"DIEPENBEEK\",\"commerciallongnamedutch\":\"Diepenbeek\",\"commerciallongnamefrench\":\"Diepenbeek\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"326\",\"longnamedutch\":\"DIEST\",\"longnamefrench\":\"DIEST\",\"commerciallongnamedutch\":\"Diest\",\"commerciallongnamefrench\":\"Diest\",\"classification\":\"Station\"},{\"ptcarid\":\"336\",\"longnamedutch\":\"DUFFEL\",\"longnamefrench\":\"DUFFEL\",\"commerciallongnamedutch\":\"Duffel\",\"commerciallongnamefrench\":\"Duffel\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"342\",\"longnamedutch\":\"ECAUSSINNES\",\"longnamefrench\":\"ECAUSSINNES\",\"commerciallongnamedutch\":\"Ecaussinnes\",\"commerciallongnamefrench\":\"Ecaussinnes\",\"classification\":\"Station\"},{\"ptcarid\":\"352\",\"longnamedutch\":\"EKEREN\",\"longnamefrench\":\"EKEREN\",\"commerciallongnamedutch\":\"Ekeren\",\"commerciallongnamefrench\":\"Ekeren\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"363\",\"longnamedutch\":\"EPPEGEM\",\"longnamefrench\":\"EPPEGEM\",\"commerciallongnamedutch\":\"Eppegem\",\"commerciallongnamefrench\":\"Eppegem\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"376\",\"longnamedutch\":\"ESSEN\",\"longnamefrench\":\"ESSEN\",\"commerciallongnamedutch\":\"Essen\",\"commerciallongnamefrench\":\"Essen\",\"classification\":\"Station\"},{\"ptcarid\":\"391\",\"longnamedutch\":\"FAMILLEUREUX\",\"longnamefrench\":\"FAMILLEUREUX\",\"commerciallongnamedutch\":\"Familleureux\",\"commerciallongnamefrench\":\"Familleureux\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"413\",\"longnamedutch\":\"FORCHIES\",\"longnamefrench\":\"FORCHIES\",\"commerciallongnamedutch\":\"Forchies\",\"commerciallongnamefrench\":\"Forchies\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"415\",\"longnamedutch\":\"VORST-ZUID\",\"longnamefrench\":\"FOREST-MIDI\",\"commerciallongnamedutch\":\"Vorst-Zuid\",\"commerciallongnamefrench\":\"Forest-Midi\",\"classification\":\"Station\"},{\"ptcarid\":\"427\",\"longnamedutch\":\"FROYENNES\",\"longnamefrench\":\"FROYENNES\",\"commerciallongnamedutch\":\"Froyennes\",\"commerciallongnamefrench\":\"Froyennes\",\"classification\":\"Station\"},{\"ptcarid\":\"436\",\"longnamedutch\":\"GEEL\",\"longnamefrench\":\"GEEL\",\"commerciallongnamedutch\":\"Geel\",\"commerciallongnamefrench\":\"Geel\",\"classification\":\"Station\"},{\"ptcarid\":\"504\",\"longnamedutch\":\"HALLE\",\"longnamefrench\":\"HALLE\",\"commerciallongnamedutch\":\"Halle\",\"commerciallongnamefrench\":\"Hal\",\"classification\":\"Station\"},{\"ptcarid\":\"519\",\"longnamedutch\":\"HARCHIES\",\"longnamefrench\":\"HARCHIES\",\"commerciallongnamedutch\":\"Harchies\",\"commerciallongnamefrench\":\"Harchies\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"523\",\"longnamedutch\":\"HASSELT\",\"longnamefrench\":\"HASSELT\",\"commerciallongnamedutch\":\"Hasselt\",\"commerciallongnamefrench\":\"Hasselt\",\"classification\":\"Station\"},{\"ptcarid\":\"535\",\"longnamedutch\":\"HAVRE\",\"longnamefrench\":\"HAVRE\",\"commerciallongnamedutch\":\"Havré\",\"commerciallongnamefrench\":\"Havré\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"539\",\"longnamedutch\":\"HEIDE\",\"longnamefrench\":\"HEIDE\",\"commerciallongnamedutch\":\"Heide\",\"commerciallongnamefrench\":\"Heide\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"541\",\"longnamedutch\":\"HEIST-OP-DEN-BERG\",\"longnamefrench\":\"HEIST-OP-DEN-BERG\",\"commerciallongnamedutch\":\"Heist-op-den-Berg\",\"commerciallongnamefrench\":\"Heist-op-den-Berg\",\"classification\":\"Station\"},{\"ptcarid\":\"546\",\"longnamedutch\":\"HEMIKSEM\",\"longnamefrench\":\"HEMIKSEM\",\"commerciallongnamedutch\":\"Hemiksem\",\"commerciallongnamefrench\":\"Hemiksem\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"550\",\"longnamedutch\":\"HENNUYERES\",\"longnamefrench\":\"HENNUYERES\",\"commerciallongnamedutch\":\"Hennuyères\",\"commerciallongnamefrench\":\"Hennuyères\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"551\",\"longnamedutch\":\"HENNUYERES-GARAGE\",\"longnamefrench\":\"HENNUYERES-GARAGE\",\"commerciallongnamedutch\":\"Hennuyères-Garage\",\"commerciallongnamefrench\":\"Hennuyères-Garage\",\"classification\":\"Station\"},{\"ptcarid\":\"554\",\"longnamedutch\":\"HERENTALS\",\"longnamefrench\":\"HERENTALS\",\"commerciallongnamedutch\":\"Herentals\",\"commerciallongnamefrench\":\"Herentals\",\"classification\":\"Station\"},{\"ptcarid\":\"560\",\"longnamedutch\":\"HERSEAUX\",\"longnamefrench\":\"HERSEAUX\",\"commerciallongnamedutch\":\"Herseaux\",\"commerciallongnamefrench\":\"Herseaux\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"570\",\"longnamedutch\":\"HOBOKEN-POLDER\",\"longnamefrench\":\"HOBOKEN-POLDER\",\"commerciallongnamedutch\":\"Hoboken-Polder\",\"commerciallongnamefrench\":\"Hoboken-Polder\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"615\",\"longnamedutch\":\"JEMAPPES\",\"longnamefrench\":\"JEMAPPES\",\"commerciallongnamedutch\":\"Jemappes\",\"commerciallongnamefrench\":\"Jemappes\",\"classification\":\"Station\"},{\"ptcarid\":\"630\",\"longnamedutch\":\"KALMTHOUT\",\"longnamefrench\":\"KALMTHOUT\",\"commerciallongnamedutch\":\"Kalmthout\",\"commerciallongnamefrench\":\"Kalmthout\",\"classification\":\"Station\"},{\"ptcarid\":\"632\",\"longnamedutch\":\"KAPELLEN\",\"longnamefrench\":\"KAPELLEN\",\"commerciallongnamedutch\":\"Kapellen\",\"commerciallongnamefrench\":\"Kapellen\",\"classification\":\"Station\"},{\"ptcarid\":\"635\",\"longnamedutch\":\"KESSEL\",\"longnamefrench\":\"KESSEL\",\"commerciallongnamedutch\":\"Kessel\",\"commerciallongnamefrench\":\"Kessel\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"637\",\"longnamedutch\":\"KIJKUIT\",\"longnamefrench\":\"KIJKUIT\",\"commerciallongnamedutch\":\"Kijkuit\",\"commerciallongnamefrench\":\"Kijkuit\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"673\",\"longnamedutch\":\"LA LOUVIERE-CENTRE\",\"longnamefrench\":\"LA LOUVIERE-CENTRE\",\"commerciallongnamedutch\":\"La Louvière-Centrum\",\"commerciallongnamefrench\":\"La Louvière-Centre\",\"classification\":\"Station\"},{\"ptcarid\":\"674\",\"longnamedutch\":\"LA LOUVIERE-GARE INDUSTRIELLE\",\"longnamefrench\":\"LA LOUVIERE-GARE INDUSTRIELLE\",\"commerciallongnamedutch\":\"La Louvière-Industriestation\",\"commerciallongnamefrench\":\"La Louvière-Gare Industrielle\",\"classification\":\"Station\"},{\"ptcarid\":\"686\",\"longnamedutch\":\"LANGDORP\",\"longnamefrench\":\"LANGDORP\",\"commerciallongnamedutch\":\"Langdorp\",\"commerciallongnamefrench\":\"Langdorp\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"706\",\"longnamedutch\":\"LEMBEEK\",\"longnamefrench\":\"LEMBEEK\",\"commerciallongnamedutch\":\"Lembeek\",\"commerciallongnamefrench\":\"Lembeek\",\"classification\":\"Station\"},{\"ptcarid\":\"715\",\"longnamedutch\":\"LEUVEN\",\"longnamefrench\":\"LEUVEN\",\"commerciallongnamedutch\":\"Leuven\",\"commerciallongnamefrench\":\"Louvain\",\"classification\":\"Station\"},{\"ptcarid\":\"720\",\"longnamedutch\":\"LEVAL\",\"longnamefrench\":\"LEVAL\",\"commerciallongnamedutch\":\"Leval\",\"commerciallongnamefrench\":\"Leval\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"732\",\"longnamedutch\":\"LIER\",\"longnamefrench\":\"LIER\",\"commerciallongnamedutch\":\"Lier\",\"commerciallongnamefrench\":\"Lierre\",\"classification\":\"Station\"},{\"ptcarid\":\"733\",\"longnamedutch\":\"LIERS\",\"longnamefrench\":\"LIERS\",\"commerciallongnamedutch\":\"Liers\",\"commerciallongnamefrench\":\"Liers\",\"classification\":\"Station\"},{\"ptcarid\":\"750\",\"longnamedutch\":\"LOMMEL\",\"longnamefrench\":\"LOMMEL\",\"commerciallongnamedutch\":\"Lommel\",\"commerciallongnamefrench\":\"Lommel\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"759\",\"longnamedutch\":\"LOT\",\"longnamefrench\":\"LOT\",\"commerciallongnamedutch\":\"Lot\",\"commerciallongnamefrench\":\"Lot\",\"classification\":\"Station\"},{\"ptcarid\":\"764\",\"longnamedutch\":\"ANTWERPEN-LUCHTBAL\",\"longnamefrench\":\"ANTWERPEN-LUCHTBAL\",\"commerciallongnamedutch\":\"Antwerpen-Luchtbal\",\"commerciallongnamefrench\":\"Anvers-Luchtbal\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"790\",\"longnamedutch\":\"MARCHE-LEZ-ECAUSSINNES\",\"longnamefrench\":\"MARCHE-LEZ-ECAUSSINNES\",\"commerciallongnamedutch\":\"Marche-lez-Ecaussinnes\",\"commerciallongnamefrench\":\"Marche-lez-Ecaussinnes\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"791\",\"longnamedutch\":\"MARCHIENNE-AU-PONT\",\"longnamefrench\":\"MARCHIENNE-AU-PONT\",\"commerciallongnamedutch\":\"Marchienne-au-Pont\",\"commerciallongnamefrench\":\"Marchienne-au-Pont\",\"classification\":\"Station\"},{\"ptcarid\":\"807\",\"longnamedutch\":\"MAUBRAY\",\"longnamefrench\":\"MAUBRAY\",\"commerciallongnamedutch\":\"Maubray\",\"commerciallongnamefrench\":\"Maubray\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"810\",\"longnamedutch\":\"MECHELEN\",\"longnamefrench\":\"MECHELEN\",\"commerciallongnamedutch\":\"Mechelen\",\"commerciallongnamefrench\":\"Malines\",\"classification\":\"Station\"},{\"ptcarid\":\"811\",\"longnamedutch\":\"MECHELEN-NEKKERSPOEL\",\"longnamefrench\":\"MECHELEN-NEKKERSPOEL\",\"commerciallongnamedutch\":\"Mechelen-Nekkerspoel\",\"commerciallongnamefrench\":\"Malines-Nekkerspoel\",\"classification\":\"Station\"},{\"ptcarid\":\"814\",\"longnamedutch\":\"MELKOUWEN\",\"longnamefrench\":\"MELKOUWEN\",\"commerciallongnamedutch\":\"Melkouwen\",\"commerciallongnamefrench\":\"Melkouwen\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"840\",\"longnamedutch\":\"MOL\",\"longnamefrench\":\"MOL\",\"commerciallongnamedutch\":\"Mol\",\"commerciallongnamefrench\":\"Mol\",\"classification\":\"Station\"},{\"ptcarid\":\"848\",\"longnamedutch\":\"MONS\",\"longnamefrench\":\"MONS\",\"commerciallongnamedutch\":\"Bergen\",\"commerciallongnamefrench\":\"Mons\",\"classification\":\"Station\"},{\"ptcarid\":\"862\",\"longnamedutch\":\"MORLANWELZ\",\"longnamefrench\":\"MORLANWELZ\",\"commerciallongnamedutch\":\"Morlanwelz\",\"commerciallongnamefrench\":\"Morlanwelz\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"863\",\"longnamedutch\":\"MORTSEL\",\"longnamefrench\":\"MORTSEL\",\"commerciallongnamedutch\":\"Mortsel\",\"commerciallongnamefrench\":\"Mortsel\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"868\",\"longnamedutch\":\"MOESKROEN\",\"longnamefrench\":\"MOUSCRON\",\"commerciallongnamedutch\":\"Moeskroen\",\"commerciallongnamefrench\":\"Mouscron\",\"classification\":\"Station\"},{\"ptcarid\":\"899\",\"longnamedutch\":\"NEERPELT\",\"longnamefrench\":\"NEERPELT\",\"commerciallongnamedutch\":\"Neerpelt\",\"commerciallongnamefrench\":\"Neerpelt\",\"classification\":\"Station\"},{\"ptcarid\":\"905\",\"longnamedutch\":\"NIEL\",\"longnamefrench\":\"NIEL\",\"commerciallongnamedutch\":\"Niel\",\"commerciallongnamefrench\":\"Niel\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"907\",\"longnamedutch\":\"NIJLEN\",\"longnamefrench\":\"NIJLEN\",\"commerciallongnamedutch\":\"Nijlen\",\"commerciallongnamefrench\":\"Nijlen\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"908\",\"longnamedutch\":\"NIMY\",\"longnamefrench\":\"NIMY\",\"commerciallongnamedutch\":\"Nimy\",\"commerciallongnamefrench\":\"Nimy\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"920\",\"longnamedutch\":\"OBOURG\",\"longnamefrench\":\"OBOURG\",\"commerciallongnamedutch\":\"Obourg\",\"commerciallongnamefrench\":\"Obourg\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"921\",\"longnamedutch\":\"OBOURG-MARCHANDISES\",\"longnamefrench\":\"OBOURG-MARCHANDISES\",\"commerciallongnamedutch\":\"Obourg-Marchandises\",\"commerciallongnamefrench\":\"Obourg-Marchandises\",\"classification\":\"Station\"},{\"ptcarid\":\"924\",\"longnamedutch\":\"OLEN\",\"longnamefrench\":\"OLEN\",\"commerciallongnamedutch\":\"Olen\",\"commerciallongnamefrench\":\"Olen\",\"classification\":\"Station\"},{\"ptcarid\":\"958\",\"longnamedutch\":\"PERUWELZ\",\"longnamefrench\":\"PERUWELZ\",\"commerciallongnamedutch\":\"Péruwelz\",\"commerciallongnamefrench\":\"Péruwelz\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"962\",\"longnamedutch\":\"PIETON\",\"longnamefrench\":\"PIETON\",\"commerciallongnamedutch\":\"Piéton\",\"commerciallongnamefrench\":\"Piéton\",\"classification\":\"Station\"},{\"ptcarid\":\"977\",\"longnamedutch\":\"PUURS\",\"longnamefrench\":\"PUURS\",\"commerciallongnamedutch\":\"Puurs\",\"commerciallongnamefrench\":\"Puurs\",\"classification\":\"Station\"},{\"ptcarid\":\"979\",\"longnamedutch\":\"QUAREGNON\",\"longnamefrench\":\"QUAREGNON\",\"commerciallongnamedutch\":\"Quaregnon\",\"commerciallongnamefrench\":\"Quaregnon\",\"classification\":\"Station\"},{\"ptcarid\":\"1017\",\"longnamedutch\":\"RUISBROEK-SAUVEGARDE\",\"longnamefrench\":\"RUISBROEK-SAUVEGARDE\",\"commerciallongnamedutch\":\"Ruisbroek-Sauvegarde\",\"commerciallongnamefrench\":\"Ruisbroek-Sauvegarde\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1021\",\"longnamedutch\":\"RUISBROEK\",\"longnamefrench\":\"RUISBROEK\",\"commerciallongnamedutch\":\"Ruisbroek\",\"commerciallongnamefrench\":\"Ruisbroek\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1034\",\"longnamedutch\":\"SAINT-GHISLAIN\",\"longnamefrench\":\"SAINT-GHISLAIN\",\"commerciallongnamedutch\":\"Saint-Ghislain\",\"commerciallongnamefrench\":\"Saint-Ghislain\",\"classification\":\"Station\"},{\"ptcarid\":\"1048\",\"longnamedutch\":\"SCHAARBEEK\",\"longnamefrench\":\"SCHAERBEEK\",\"commerciallongnamedutch\":\"Schaarbeek\",\"commerciallongnamefrench\":\"Schaerbeek\",\"classification\":\"Station\"},{\"ptcarid\":\"1061\",\"longnamedutch\":\"SCHULEN\",\"longnamefrench\":\"SCHULEN\",\"commerciallongnamedutch\":\"Schulen\",\"commerciallongnamefrench\":\"Schulen\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1066\",\"longnamedutch\":\"SCHELLE\",\"longnamefrench\":\"SCHELLE\",\"commerciallongnamedutch\":\"Schelle\",\"commerciallongnamefrench\":\"Schelle\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1083\",\"longnamedutch\":\"SINT-KATELIJNE-WAVER\",\"longnamefrench\":\"SINT-KATELIJNE-WAVER\",\"commerciallongnamedutch\":\"Sint-Katelijne-Waver\",\"commerciallongnamefrench\":\"Sint-Katelijne-Waver\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1084\",\"longnamedutch\":\"SINT-MARIABURG\",\"longnamefrench\":\"SINT-MARIABURG\",\"commerciallongnamedutch\":\"Sint-Mariaburg\",\"commerciallongnamefrench\":\"Sint-Mariaburg\",\"classification\":\"Station\"},{\"ptcarid\":\"1085\",\"longnamedutch\":\"LIERDE\",\"longnamefrench\":\"LIERDE\",\"commerciallongnamedutch\":\"Lierde\",\"commerciallongnamefrench\":\"Lierde\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1134\",\"longnamedutch\":\"TESTELT\",\"longnamefrench\":\"TESTELT\",\"commerciallongnamedutch\":\"Testelt\",\"commerciallongnamefrench\":\"Testelt\",\"classification\":\"Station\"},{\"ptcarid\":\"1136\",\"longnamedutch\":\"THIEU\",\"longnamefrench\":\"THIEU\",\"commerciallongnamedutch\":\"Thieu\",\"commerciallongnamefrench\":\"Thieu\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1144\",\"longnamedutch\":\"TIELEN\",\"longnamefrench\":\"TIELEN\",\"commerciallongnamedutch\":\"Tielen\",\"commerciallongnamefrench\":\"Tielen\",\"classification\":\"Station\"},{\"ptcarid\":\"1151\",\"longnamedutch\":\"TONGEREN\",\"longnamefrench\":\"TONGEREN\",\"commerciallongnamedutch\":\"Tongeren\",\"commerciallongnamefrench\":\"Tongres\",\"classification\":\"Station\"},{\"ptcarid\":\"1154\",\"longnamedutch\":\"TOURNAI\",\"longnamefrench\":\"TOURNAI\",\"commerciallongnamedutch\":\"Doornik\",\"commerciallongnamefrench\":\"Tournai\",\"classification\":\"Station\"},{\"ptcarid\":\"1160\",\"longnamedutch\":\"TUBIZE\",\"longnamefrench\":\"TUBIZE\",\"commerciallongnamedutch\":\"Tubeke\",\"commerciallongnamefrench\":\"Tubize\",\"classification\":\"Station\"},{\"ptcarid\":\"1161\",\"longnamedutch\":\"TURNHOUT\",\"longnamefrench\":\"TURNHOUT\",\"commerciallongnamedutch\":\"Turnhout\",\"commerciallongnamefrench\":\"Turnhout\",\"classification\":\"Station\"},{\"ptcarid\":\"1187\",\"longnamedutch\":\"VILLE-POMMEROEUL\",\"longnamefrench\":\"VILLE-POMMEROEUL\",\"commerciallongnamedutch\":\"Ville-Pommeroeul\",\"commerciallongnamefrench\":\"Ville-Pommeroeul\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1192\",\"longnamedutch\":\"VILVOORDE\",\"longnamefrench\":\"VILVOORDE\",\"commerciallongnamedutch\":\"Vilvoorde\",\"commerciallongnamefrench\":\"Vilvorde\",\"classification\":\"Station\"},{\"ptcarid\":\"1224\",\"longnamedutch\":\"WEERDE\",\"longnamefrench\":\"WEERDE\",\"commerciallongnamedutch\":\"Weerde\",\"commerciallongnamefrench\":\"Weerde\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1232\",\"longnamedutch\":\"WOLFSTEE\",\"longnamefrench\":\"WOLFSTEE\",\"commerciallongnamedutch\":\"Wolfstee\",\"commerciallongnamefrench\":\"Wolfstee\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1238\",\"longnamedutch\":\"WEZEMAAL\",\"longnamefrench\":\"WEZEMAAL\",\"commerciallongnamedutch\":\"Wezemaal\",\"commerciallongnamefrench\":\"Wezemaal\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1244\",\"longnamedutch\":\"WILDERT\",\"longnamefrench\":\"WILDERT\",\"commerciallongnamedutch\":\"Wildert\",\"commerciallongnamefrench\":\"Wildert\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1270\",\"longnamedutch\":\"ZICHEM\",\"longnamefrench\":\"ZICHEM\",\"commerciallongnamedutch\":\"Zichem\",\"commerciallongnamefrench\":\"Zichem\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1302\",\"longnamedutch\":\"TURNHOUT-BUNDEL\",\"longnamefrench\":\"TURNHOUT-BUNDEL\",\"commerciallongnamedutch\":\"Turnhout-Bundel\",\"commerciallongnamefrench\":\"Turnhout-Bundel\",\"classification\":\"Station\"},{\"ptcarid\":\"1368\",\"longnamedutch\":\"HAMONT\",\"longnamefrench\":\"HAMONT\",\"commerciallongnamedutch\":\"Hamont\",\"commerciallongnamefrench\":\"Hamont\",\"classification\":\"Station\"},{\"ptcarid\":\"1419\",\"longnamedutch\":\"KAPELLEN-WIJKSPOOR\",\"longnamefrench\":\"KAPELLEN-WIJKSPOOR\",\"commerciallongnamedutch\":\"Kapellen-Wijkspoor\",\"commerciallongnamefrench\":\"Kapellen-Wijkspoor\",\"classification\":\"Station\"},{\"ptcarid\":\"1666\",\"longnamedutch\":\"OVERPELT\",\"longnamefrench\":\"OVERPELT\",\"commerciallongnamedutch\":\"Overpelt\",\"commerciallongnamefrench\":\"Overpelt\",\"classification\":\"Stopplaats\"},{\"ptcarid\":\"1744\",\"longnamedutch\":\"LA LOUVIERE-SUD\",\"longnamefrench\":\"LA LOUVIERE-SUD\",\"commerciallongnamedutch\":\"La Louvière-Zuid\",\"commerciallongnamefrench\":\"La Louvière-Sud\",\"classification\":\"Station\"},{\"ptcarid\":\"2222\",\"longnamedutch\":\"OLEN-SAS\",\"longnamefrench\":\"OLEN-SAS\",\"commerciallongnamedutch\":\"Olen-Sas\",\"commerciallongnamefrench\":\"Olen-Sas\",\"classification\":\"Station\"},{\"ptcarid\":\"2279\",\"longnamedutch\":\"ANTWERPEN-BERCHEM-LCI\",\"longnamefrench\":\"ANTWERPEN-BERCHEM-LCI\",\"commerciallongnamedutch\":\"Antwerpen-Berchem-LCI\",\"commerciallongnamefrench\":\"Anvers-Berchem-CLI\",\"classification\":\"Dienstinstallatie\"}]}\n",
+     "store/days/2026-10-15.json.gz": "@gzip:{\"schema\":\"sncb-delay/day@1\",\"date\":\"2026-10-15\",\"dataset\":\"Data_raw_punctuality_202610.csv\",\"url\":\"u\",\"license\":\"CC0 1.0\",\"ingestedAt\":\"t\",\"trains\":[[\"4238\",\"IC 30\",[[139,1,1,1,1]]]]}"
+    }
+   }
+  ]
+ },
+ {
+  "name": "timetable-assumption",
+  "steps": [
+   {
+    "name": "check",
+    "irail": false,
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Turnhout&date=051226&time=1000&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796461200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC9101\",\"vehicleinfo\":{\"shortname\":\"IC 9101\"}},\"arrival\":{\"station\":\"Turnhout\",\"stationinfo\":{\"id\":\"BE.NMBS.008821907\",\"name\":\"Turnhout\"},\"time\":\"1796464200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9102\",\"vehicleinfo\":{\"shortname\":\"L 9102\"}},\"vias\":{\"via\":[{\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796462100\",\"delay\":\"1200\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC9101\",\"vehicleinfo\":{\"shortname\":\"IC 9101\"}},\"departure\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796462400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9102\",\"vehicleinfo\":{\"shortname\":\"L 9102\"}}}]}}]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=051226&time=0930&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=051226&time=1000&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821311&to=BE.NMBS.008821907&date=051226&time=1007&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796464200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}},\"arrival\":{\"station\":\"Turnhout\",\"stationinfo\":{\"id\":\"BE.NMBS.008821907\",\"name\":\"Turnhout\"},\"time\":\"1796466000\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}}}]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821311&to=BE.NMBS.008821907&date=051226&time=1037&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796464200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}},\"arrival\":{\"station\":\"Turnhout\",\"stationinfo\":{\"id\":\"BE.NMBS.008821907\",\"name\":\"Turnhout\"},\"time\":\"1796466000\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}}}]}"
+     }
+    },
+    "args": [
+     "check",
+     "--date",
+     "2026-12-05",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "10:00"
+    ]
+   },
+   {
+    "name": "scan",
+    "irail": false,
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Turnhout&date=051226&time=1000&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796461200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC9101\",\"vehicleinfo\":{\"shortname\":\"IC 9101\"}},\"arrival\":{\"station\":\"Turnhout\",\"stationinfo\":{\"id\":\"BE.NMBS.008821907\",\"name\":\"Turnhout\"},\"time\":\"1796464200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9102\",\"vehicleinfo\":{\"shortname\":\"L 9102\"}},\"vias\":{\"via\":[{\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796462100\",\"delay\":\"1200\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC9101\",\"vehicleinfo\":{\"shortname\":\"IC 9101\"}},\"departure\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796462400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9102\",\"vehicleinfo\":{\"shortname\":\"L 9102\"}}}]}}]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=051226&time=0930&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=051226&time=1000&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821311&to=BE.NMBS.008821907&date=051226&time=1007&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796464200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}},\"arrival\":{\"station\":\"Turnhout\",\"stationinfo\":{\"id\":\"BE.NMBS.008821907\",\"name\":\"Turnhout\"},\"time\":\"1796466000\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}}}]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008821311&to=BE.NMBS.008821907&date=051226&time=1037&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796464200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}},\"arrival\":{\"station\":\"Turnhout\",\"stationinfo\":{\"id\":\"BE.NMBS.008821907\",\"name\":\"Turnhout\"},\"time\":\"1796466000\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.L9104\",\"vehicleinfo\":{\"shortname\":\"L 9104\"}}}]}"
+     }
+    },
+    "args": [
+     "scan",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "10:00",
+     "--since",
+     "2026-12-05",
+     "--until",
+     "2026-12-05"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "d1",
+  "steps": [
+   {
+    "name": "ingest-yesterday",
+    "args": [
+     "ingest",
+     "--yesterday",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     },
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C": {
+      "status": 200,
+      "body": "@infrabel/d1.csv"
+     }
+    }
+   },
+   {
+    "name": "store-inferred",
+    "dump": true
+   },
+   {
+    "name": "ingest-month",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-12",
+     "--file",
+     "$TMP/input.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "input.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n05DEC2026,1,4238,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,27,05DEC2026,17:51:13,05DEC2026,17:52:09,05DEC2026,17:51:00,17:52:00,05DEC2026,13,9,IC 30: X -> Y,27\n05DEC2026,1,4238,IC 30,SNCB/NMBS,P,D,863,MORTSEL,27,05DEC2026,17:54:31,05DEC2026,17:54:31,05DEC2026,17:55:00,17:55:00,05DEC2026,-29,-29,IC 30: X -> Y,27\n05DEC2026,1,4238,IC 30,SNCB/NMBS,,,1161,TURNHOUT,,05DEC2026,18:38:29,,,05DEC2026,18:38:00,,,29,,IC 30: X -> Y,29\n"
+    }
+   },
+   {
+    "name": "ingest-yesterday-again",
+    "args": [
+     "ingest",
+     "--yesterday",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     },
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C": {
+      "status": 200,
+      "body": "@infrabel/d1.csv"
+     }
+    }
+   },
+   {
+    "name": "store-monthly",
+    "dump": true
+   }
+  ]
+ },
+ {
+  "name": "autumn-night-monthly",
+  "steps": [
+   {
+    "name": "ingest",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--file",
+     "$TMP/input.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "input.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n25OCT2026,1,1974,S1,SNCB/NMBS,=,=,977,PUURS,,,,25OCT2026,2:01:14,,,0:49:00,25OCT2026,,4334,S1: X -> Y,\n25OCT2026,1,1974,S1,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,25OCT2026,2:54:17,25OCT2026,2:55:43,25OCT2026,1:46:00,1:47:00,25OCT2026,4097,4123,S1: X -> Y,\n25OCT2026,1,1974,S1,SNCB/NMBS,=,=,863,MORTSEL,,25OCT2026,2:02:17,25OCT2026,2:03:03,25OCT2026,1:53:10,1:54:00,25OCT2026,547,543,S1: X -> Y,\n25OCT2026,1,1974,S1,SNCB/NMBS,=,=,37,ANTWERPEN-CENTRAAL,,25OCT2026,2:09:26,,,25OCT2026,2:02:00,,,446,,S1: X -> Y,\n25OCT2026,1,9999,L 23,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,25OCT2026,2:31:00,,,2:30:00,25OCT2026,,60,L 23: X -> Y,\n25OCT2026,1,9999,L 23,SNCB/NMBS,=,=,732,LIER,,25OCT2026,3:01:00,,,25OCT2026,3:00:00,,,60,,L 23: X -> Y,\n"
+    }
+   },
+   {
+    "name": "store",
+    "dump": true
+   }
+  ]
+ },
+ {
+  "name": "autumn-night-d1",
+  "steps": [
+   {
+    "name": "ingest",
+    "now": "2026-10-26T09:00:00+01:00",
+    "args": [
+     "ingest",
+     "--yesterday",
+     "--file",
+     "$TMP/d1.csv",
+     "--store",
+     "$STORE",
+     "--refresh-points"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "d1.csv": "﻿datdep,train_no,relation,train_serv,line_no_dep,real_time_arr,real_time_dep,planned_time_arr,planned_time_dep,delay_arr,delay_dep,relation_direction,ptcar_lg_nm_nl,line_no_arr,planned_date_arr,planned_date_dep,real_date_arr,real_date_dep\r\n2026-10-25,1974,S1,SNCB/NMBS,,,02:01:14,,00:49:00,,,S1: X -> Y,PUURS,,,2026-10-25,,2026-10-25\n2026-10-25,1974,S1,SNCB/NMBS,,02:54:17,02:55:43,01:46:00,01:47:00,,,S1: X -> Y,ANTWERPEN-BERCHEM,,2026-10-25,2026-10-25,2026-10-25,2026-10-25\n2026-10-25,1974,S1,SNCB/NMBS,,02:02:17,02:03:03,01:53:10,01:54:00,,,S1: X -> Y,MORTSEL,,2026-10-25,2026-10-25,2026-10-25,2026-10-25\n2026-10-25,1974,S1,SNCB/NMBS,,02:09:26,,02:02:00,,,,S1: X -> Y,ANTWERPEN-CENTRAAL,,2026-10-25,,2026-10-25,\n2026-10-25,9999,L 23,SNCB/NMBS,,,02:31:00,,02:30:00,,,L 23: X -> Y,ANTWERPEN-BERCHEM,,,2026-10-25,,2026-10-25\n2026-10-25,9999,L 23,SNCB/NMBS,,03:01:00,,03:00:00,,,,L 23: X -> Y,LIER,,2026-10-25,,2026-10-25,\n2026-10-25,77,X,SNCB/NMBS,,,,,,,,X: A -> B,NOWHERE STATION,,,,,\n"
+    }
+   },
+   {
+    "name": "store",
+    "dump": true
+   }
+  ]
+ },
+ {
+  "name": "merge",
+  "steps": [
+   {
+    "name": "ingest",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-12",
+     "--file",
+     "$TMP/input.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "input.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n01DEC2026,1,1,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,27,01DEC2026,17:51:13,01DEC2026,17:52:09,01DEC2026,17:51:00,17:52:00,01DEC2026,13,9,IC 30: X -> Y,27\n01DEC2026,1,1,IC 30,SNCB/NMBS,P,D,863,MORTSEL,27,01DEC2026,17:54:31,01DEC2026,17:54:31,01DEC2026,17:55:00,17:55:00,01DEC2026,-29,-29,IC 30: X -> Y,27\n01DEC2026,1,1,IC 30,SNCB/NMBS,,,1161,TURNHOUT,,01DEC2026,18:38:29,,,01DEC2026,18:38:00,,,29,,IC 30: X -> Y,29\n02DEC2026,1,2,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,27,02DEC2026,17:51:13,02DEC2026,17:52:09,02DEC2026,17:51:00,17:52:00,02DEC2026,13,9,IC 30: X -> Y,27\n02DEC2026,1,2,IC 30,SNCB/NMBS,P,D,863,MORTSEL,27,02DEC2026,17:54:31,02DEC2026,17:54:31,02DEC2026,17:55:00,17:55:00,02DEC2026,-29,-29,IC 30: X -> Y,27\n02DEC2026,1,2,IC 30,SNCB/NMBS,,,1161,TURNHOUT,,02DEC2026,18:38:29,,,02DEC2026,18:38:00,,,29,,IC 30: X -> Y,29\n01DEC2026,1,3,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,27,01DEC2026,17:51:13,01DEC2026,17:52:09,01DEC2026,17:51:00,17:52:00,01DEC2026,13,9,IC 30: X -> Y,27\n01DEC2026,1,3,IC 30,SNCB/NMBS,P,D,863,MORTSEL,27,01DEC2026,17:54:31,01DEC2026,17:54:31,01DEC2026,17:55:00,17:55:00,01DEC2026,-29,-29,IC 30: X -> Y,27\n01DEC2026,1,3,IC 30,SNCB/NMBS,,,1161,TURNHOUT,,01DEC2026,18:38:29,,,01DEC2026,18:38:00,,,29,,IC 30: X -> Y,29\n"
+    }
+   },
+   {
+    "name": "store",
+    "dump": true
+   }
+  ]
+ },
+ {
+  "name": "download",
+  "steps": [
+   {
+    "name": "ingest",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     },
+     "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv": {
+      "status": 200,
+      "body": "@infrabel/monthly-202610.csv"
+     }
+    }
+   },
+   {
+    "name": "store",
+    "dump": true
+   }
+  ]
+ }
+]

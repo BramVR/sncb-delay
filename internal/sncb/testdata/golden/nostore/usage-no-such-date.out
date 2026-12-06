@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "--date: no such calendar date \"2026-02-30\""
+  }
+}

@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "unknown command \"frobnicate\"; run sncb-delay --help"
+  }
+}

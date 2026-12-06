@@ -1,0 +1,25 @@
+exit 0
+{
+  "schema": "sncb-delay/ingest@1",
+  "dataset": "Data_raw_punctuality_202612.csv",
+  "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv",
+  "file": "$TMP/dec.csv",
+  "store": "$STORE",
+  "points": {
+    "count": 123,
+    "fetched": true
+  },
+  "days": [
+    {
+      "date": "2026-12-01",
+      "trains": 4,
+      "stops": 8,
+      "written": true
+    }
+  ],
+  "attribution": {
+    "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+    "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+  },
+  "notes": []
+}

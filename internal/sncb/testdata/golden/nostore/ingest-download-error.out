@@ -1,0 +1,8 @@
+exit 1
+{
+  "error": {
+    "code": "download_error",
+    "message": "download failed: HTTP 503",
+    "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202611.csv"
+  }
+}

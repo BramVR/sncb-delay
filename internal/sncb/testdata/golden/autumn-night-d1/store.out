@@ -1,0 +1,996 @@
+== days/2026-10-25.json.gz
+{"schema":"sncb-delay/day@2","date":"2026-10-25","dataset":"ruwe-gegevens-van-stiptheid-d-1","url":"https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C","license":"CC0 1.0","ingestedAt":"2026-10-26T08:00:00.000Z","trainFields":["number","relation","operator","stops"],"stopFields":["ptcar","plannedArr","plannedDep","actualArr","actualDep"],"trains":[["1974","S1","SNCB/NMBS",[[977,null,1792882140,null,1792886474],[139,1792885560,1792885620,1792889657,1792889743],[863,1792885990,1792886040,1792890137,1792890183],[37,1792886520,null,1792890566,null]]],["9999","L 23","SNCB/NMBS",[[139,null,1792891800,null,1792891860],[732,1792893600,null,1792893660,null]]]]}
+== points.json
+{
+ "schema": "sncb-delay/points@1",
+ "url": "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification",
+ "fetchedAt": "2026-10-26T08:00:00.000Z",
+ "license": "CC0 1.0",
+ "points": [
+  {
+   "ptcar": 9,
+   "nameNl": "AARSCHOT",
+   "nameFr": "AARSCHOT",
+   "commercialNl": "Aarschot",
+   "commercialFr": "Aarschot",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 35,
+   "nameNl": "ANTOING",
+   "nameFr": "ANTOING",
+   "commercialNl": "Antoing",
+   "commercialFr": "Antoing",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 37,
+   "nameNl": "ANTWERPEN-CENTRAAL",
+   "nameFr": "ANTWERPEN-CENTRAAL",
+   "commercialNl": "Antwerpen-Centraal",
+   "commercialFr": "Anvers-Central",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 58,
+   "nameNl": "ANTWERPEN-NOORDERDOKKEN",
+   "nameFr": "ANTWERPEN-NOORDERDOKKEN",
+   "commercialNl": "Antwerpen-Noorderdokken",
+   "commercialFr": "Anvers-Noorderdokken",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 64,
+   "nameNl": "ANTWERPEN-ZUID",
+   "nameFr": "ANTWERPEN-ZUID",
+   "commercialNl": "Antwerpen-Zuid",
+   "commercialFr": "Anvers-Sud",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 108,
+   "nameNl": "BALEN-WERKPLAATSEN",
+   "nameFr": "BALEN-WERKPLAATSEN",
+   "commercialNl": "Balen-Werkplaatsen",
+   "commercialFr": "Balen-Usines",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 117,
+   "nameNl": "SCHULEN-SAS",
+   "nameFr": "SCHULEN-SAS",
+   "commercialNl": "Schulen-Sas",
+   "commercialFr": "Schulen-Sas",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 132,
+   "nameNl": "BEGIJNENDIJK",
+   "nameFr": "BEGIJNENDIJK",
+   "commercialNl": "Begijnendijk",
+   "commercialFr": "Begijnendijk",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 139,
+   "nameNl": "ANTWERPEN-BERCHEM",
+   "nameFr": "ANTWERPEN-BERCHEM",
+   "commercialNl": "Antwerpen-Berchem",
+   "commercialFr": "Anvers-Berchem",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 142,
+   "nameNl": "BERLAAR",
+   "nameFr": "BERLAAR",
+   "commercialNl": "Berlaar",
+   "commercialFr": "Berlaar",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 157,
+   "nameNl": "BILZEN",
+   "nameFr": "BILZEN",
+   "commercialNl": "Bilzen",
+   "commercialFr": "Bilzen",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 158,
+   "nameNl": "BINCHE",
+   "nameFr": "BINCHE",
+   "commercialNl": "Binche",
+   "commercialFr": "Binche",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 169,
+   "nameNl": "BLATON",
+   "nameFr": "BLATON",
+   "commercialNl": "Blaton",
+   "commercialFr": "Blaton",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 177,
+   "nameNl": "BOECHOUT",
+   "nameFr": "BOECHOUT",
+   "commercialNl": "Boechout",
+   "commercialFr": "Boechout",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 187,
+   "nameNl": "BOOISCHOT",
+   "nameFr": "BOOISCHOT",
+   "commercialNl": "Booischot",
+   "commercialFr": "Booischot",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 188,
+   "nameNl": "BOOM",
+   "nameFr": "BOOM",
+   "commercialNl": "Boom",
+   "commercialFr": "Boom",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 199,
+   "nameNl": "BOUWEL",
+   "nameFr": "BOUWEL",
+   "commercialNl": "Bouwel",
+   "commercialFr": "Bouwel",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 201,
+   "nameNl": "BRACQUEGNIES",
+   "nameFr": "BRACQUEGNIES",
+   "commercialNl": "Bracquegnies",
+   "commercialFr": "Bracquegnies",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 205,
+   "nameNl": "BRAINE-LE-COMTE",
+   "nameFr": "BRAINE-LE-COMTE",
+   "commercialNl": "'s-Gravenbrakel",
+   "commercialFr": "Braine-le-Comte",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 215,
+   "nameNl": "BRUSSEL-CENTRAAL",
+   "nameFr": "BRUXELLES-CENTRAL",
+   "commercialNl": "Brussel-Centraal",
+   "commercialFr": "Bruxelles-Central",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 216,
+   "nameNl": "BRUSSEL-CONGRES",
+   "nameFr": "BRUXELLES-CONGRES",
+   "commercialNl": "Brussel-Congres",
+   "commercialFr": "Bruxelles-Congrès",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 217,
+   "nameNl": "BRUSSEL-KAPELLEKERK",
+   "nameFr": "BRUXELLES-CHAPELLE",
+   "commercialNl": "Brussel-Kapellekerk",
+   "commercialFr": "Bruxelles-Chapelle",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 220,
+   "nameNl": "BRUSSEL-ZUID",
+   "nameFr": "BRUXELLES-MIDI",
+   "commercialNl": "Brussel-Zuid",
+   "commercialFr": "Bruxelles-Midi",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 221,
+   "nameNl": "BRUSSEL-NOORD",
+   "nameFr": "BRUXELLES-NORD",
+   "commercialNl": "Brussel-Noord",
+   "commercialFr": "Bruxelles-Nord",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 229,
+   "nameNl": "BUDA",
+   "nameFr": "BUDA",
+   "commercialNl": "Buda",
+   "commercialFr": "Buda",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 232,
+   "nameNl": "BUIZINGEN",
+   "nameFr": "BUIZINGEN",
+   "commercialNl": "Buizingen",
+   "commercialFr": "Buizingen",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 233,
+   "nameNl": "BILZEN-WIJKSPOOR",
+   "nameFr": "BILZEN-WIJKSPOOR",
+   "commercialNl": "Bilzen-Wijkspoor",
+   "commercialFr": "Bilzen-Wijkspoor",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 243,
+   "nameNl": "SINT-AGATHA-BERCHEM",
+   "nameFr": "BERCHEM-SAINTE-AGATHE",
+   "commercialNl": "Sint-Agatha-Berchem",
+   "commercialFr": "Berchem-Sainte-Agathe",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 246,
+   "nameNl": "CALLENELLE",
+   "nameFr": "CALLENELLE",
+   "commercialNl": "Callenelle",
+   "commercialFr": "Callenelle",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 250,
+   "nameNl": "CARNIERES",
+   "nameFr": "CARNIERES",
+   "commercialNl": "Carnières",
+   "commercialFr": "Carnières",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 259,
+   "nameNl": "CHARLEROI-CENTRAL",
+   "nameFr": "CHARLEROI-CENTRAL",
+   "commercialNl": "Charleroi-Centraal",
+   "commercialFr": "Charleroi-Central",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 324,
+   "nameNl": "DIEPENBEEK",
+   "nameFr": "DIEPENBEEK",
+   "commercialNl": "Diepenbeek",
+   "commercialFr": "Diepenbeek",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 326,
+   "nameNl": "DIEST",
+   "nameFr": "DIEST",
+   "commercialNl": "Diest",
+   "commercialFr": "Diest",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 336,
+   "nameNl": "DUFFEL",
+   "nameFr": "DUFFEL",
+   "commercialNl": "Duffel",
+   "commercialFr": "Duffel",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 342,
+   "nameNl": "ECAUSSINNES",
+   "nameFr": "ECAUSSINNES",
+   "commercialNl": "Ecaussinnes",
+   "commercialFr": "Ecaussinnes",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 352,
+   "nameNl": "EKEREN",
+   "nameFr": "EKEREN",
+   "commercialNl": "Ekeren",
+   "commercialFr": "Ekeren",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 363,
+   "nameNl": "EPPEGEM",
+   "nameFr": "EPPEGEM",
+   "commercialNl": "Eppegem",
+   "commercialFr": "Eppegem",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 376,
+   "nameNl": "ESSEN",
+   "nameFr": "ESSEN",
+   "commercialNl": "Essen",
+   "commercialFr": "Essen",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 391,
+   "nameNl": "FAMILLEUREUX",
+   "nameFr": "FAMILLEUREUX",
+   "commercialNl": "Familleureux",
+   "commercialFr": "Familleureux",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 413,
+   "nameNl": "FORCHIES",
+   "nameFr": "FORCHIES",
+   "commercialNl": "Forchies",
+   "commercialFr": "Forchies",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 415,
+   "nameNl": "VORST-ZUID",
+   "nameFr": "FOREST-MIDI",
+   "commercialNl": "Vorst-Zuid",
+   "commercialFr": "Forest-Midi",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 427,
+   "nameNl": "FROYENNES",
+   "nameFr": "FROYENNES",
+   "commercialNl": "Froyennes",
+   "commercialFr": "Froyennes",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 436,
+   "nameNl": "GEEL",
+   "nameFr": "GEEL",
+   "commercialNl": "Geel",
+   "commercialFr": "Geel",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 504,
+   "nameNl": "HALLE",
+   "nameFr": "HALLE",
+   "commercialNl": "Halle",
+   "commercialFr": "Hal",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 519,
+   "nameNl": "HARCHIES",
+   "nameFr": "HARCHIES",
+   "commercialNl": "Harchies",
+   "commercialFr": "Harchies",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 523,
+   "nameNl": "HASSELT",
+   "nameFr": "HASSELT",
+   "commercialNl": "Hasselt",
+   "commercialFr": "Hasselt",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 535,
+   "nameNl": "HAVRE",
+   "nameFr": "HAVRE",
+   "commercialNl": "Havré",
+   "commercialFr": "Havré",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 539,
+   "nameNl": "HEIDE",
+   "nameFr": "HEIDE",
+   "commercialNl": "Heide",
+   "commercialFr": "Heide",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 541,
+   "nameNl": "HEIST-OP-DEN-BERG",
+   "nameFr": "HEIST-OP-DEN-BERG",
+   "commercialNl": "Heist-op-den-Berg",
+   "commercialFr": "Heist-op-den-Berg",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 546,
+   "nameNl": "HEMIKSEM",
+   "nameFr": "HEMIKSEM",
+   "commercialNl": "Hemiksem",
+   "commercialFr": "Hemiksem",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 550,
+   "nameNl": "HENNUYERES",
+   "nameFr": "HENNUYERES",
+   "commercialNl": "Hennuyères",
+   "commercialFr": "Hennuyères",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 551,
+   "nameNl": "HENNUYERES-GARAGE",
+   "nameFr": "HENNUYERES-GARAGE",
+   "commercialNl": "Hennuyères-Garage",
+   "commercialFr": "Hennuyères-Garage",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 554,
+   "nameNl": "HERENTALS",
+   "nameFr": "HERENTALS",
+   "commercialNl": "Herentals",
+   "commercialFr": "Herentals",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 560,
+   "nameNl": "HERSEAUX",
+   "nameFr": "HERSEAUX",
+   "commercialNl": "Herseaux",
+   "commercialFr": "Herseaux",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 570,
+   "nameNl": "HOBOKEN-POLDER",
+   "nameFr": "HOBOKEN-POLDER",
+   "commercialNl": "Hoboken-Polder",
+   "commercialFr": "Hoboken-Polder",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 615,
+   "nameNl": "JEMAPPES",
+   "nameFr": "JEMAPPES",
+   "commercialNl": "Jemappes",
+   "commercialFr": "Jemappes",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 630,
+   "nameNl": "KALMTHOUT",
+   "nameFr": "KALMTHOUT",
+   "commercialNl": "Kalmthout",
+   "commercialFr": "Kalmthout",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 632,
+   "nameNl": "KAPELLEN",
+   "nameFr": "KAPELLEN",
+   "commercialNl": "Kapellen",
+   "commercialFr": "Kapellen",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 635,
+   "nameNl": "KESSEL",
+   "nameFr": "KESSEL",
+   "commercialNl": "Kessel",
+   "commercialFr": "Kessel",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 637,
+   "nameNl": "KIJKUIT",
+   "nameFr": "KIJKUIT",
+   "commercialNl": "Kijkuit",
+   "commercialFr": "Kijkuit",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 673,
+   "nameNl": "LA LOUVIERE-CENTRE",
+   "nameFr": "LA LOUVIERE-CENTRE",
+   "commercialNl": "La Louvière-Centrum",
+   "commercialFr": "La Louvière-Centre",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 674,
+   "nameNl": "LA LOUVIERE-GARE INDUSTRIELLE",
+   "nameFr": "LA LOUVIERE-GARE INDUSTRIELLE",
+   "commercialNl": "La Louvière-Industriestation",
+   "commercialFr": "La Louvière-Gare Industrielle",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 686,
+   "nameNl": "LANGDORP",
+   "nameFr": "LANGDORP",
+   "commercialNl": "Langdorp",
+   "commercialFr": "Langdorp",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 706,
+   "nameNl": "LEMBEEK",
+   "nameFr": "LEMBEEK",
+   "commercialNl": "Lembeek",
+   "commercialFr": "Lembeek",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 715,
+   "nameNl": "LEUVEN",
+   "nameFr": "LEUVEN",
+   "commercialNl": "Leuven",
+   "commercialFr": "Louvain",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 720,
+   "nameNl": "LEVAL",
+   "nameFr": "LEVAL",
+   "commercialNl": "Leval",
+   "commercialFr": "Leval",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 732,
+   "nameNl": "LIER",
+   "nameFr": "LIER",
+   "commercialNl": "Lier",
+   "commercialFr": "Lierre",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 733,
+   "nameNl": "LIERS",
+   "nameFr": "LIERS",
+   "commercialNl": "Liers",
+   "commercialFr": "Liers",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 750,
+   "nameNl": "LOMMEL",
+   "nameFr": "LOMMEL",
+   "commercialNl": "Lommel",
+   "commercialFr": "Lommel",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 759,
+   "nameNl": "LOT",
+   "nameFr": "LOT",
+   "commercialNl": "Lot",
+   "commercialFr": "Lot",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 764,
+   "nameNl": "ANTWERPEN-LUCHTBAL",
+   "nameFr": "ANTWERPEN-LUCHTBAL",
+   "commercialNl": "Antwerpen-Luchtbal",
+   "commercialFr": "Anvers-Luchtbal",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 790,
+   "nameNl": "MARCHE-LEZ-ECAUSSINNES",
+   "nameFr": "MARCHE-LEZ-ECAUSSINNES",
+   "commercialNl": "Marche-lez-Ecaussinnes",
+   "commercialFr": "Marche-lez-Ecaussinnes",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 791,
+   "nameNl": "MARCHIENNE-AU-PONT",
+   "nameFr": "MARCHIENNE-AU-PONT",
+   "commercialNl": "Marchienne-au-Pont",
+   "commercialFr": "Marchienne-au-Pont",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 807,
+   "nameNl": "MAUBRAY",
+   "nameFr": "MAUBRAY",
+   "commercialNl": "Maubray",
+   "commercialFr": "Maubray",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 810,
+   "nameNl": "MECHELEN",
+   "nameFr": "MECHELEN",
+   "commercialNl": "Mechelen",
+   "commercialFr": "Malines",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 811,
+   "nameNl": "MECHELEN-NEKKERSPOEL",
+   "nameFr": "MECHELEN-NEKKERSPOEL",
+   "commercialNl": "Mechelen-Nekkerspoel",
+   "commercialFr": "Malines-Nekkerspoel",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 814,
+   "nameNl": "MELKOUWEN",
+   "nameFr": "MELKOUWEN",
+   "commercialNl": "Melkouwen",
+   "commercialFr": "Melkouwen",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 840,
+   "nameNl": "MOL",
+   "nameFr": "MOL",
+   "commercialNl": "Mol",
+   "commercialFr": "Mol",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 848,
+   "nameNl": "MONS",
+   "nameFr": "MONS",
+   "commercialNl": "Bergen",
+   "commercialFr": "Mons",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 862,
+   "nameNl": "MORLANWELZ",
+   "nameFr": "MORLANWELZ",
+   "commercialNl": "Morlanwelz",
+   "commercialFr": "Morlanwelz",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 863,
+   "nameNl": "MORTSEL",
+   "nameFr": "MORTSEL",
+   "commercialNl": "Mortsel",
+   "commercialFr": "Mortsel",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 868,
+   "nameNl": "MOESKROEN",
+   "nameFr": "MOUSCRON",
+   "commercialNl": "Moeskroen",
+   "commercialFr": "Mouscron",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 899,
+   "nameNl": "NEERPELT",
+   "nameFr": "NEERPELT",
+   "commercialNl": "Neerpelt",
+   "commercialFr": "Neerpelt",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 905,
+   "nameNl": "NIEL",
+   "nameFr": "NIEL",
+   "commercialNl": "Niel",
+   "commercialFr": "Niel",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 907,
+   "nameNl": "NIJLEN",
+   "nameFr": "NIJLEN",
+   "commercialNl": "Nijlen",
+   "commercialFr": "Nijlen",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 908,
+   "nameNl": "NIMY",
+   "nameFr": "NIMY",
+   "commercialNl": "Nimy",
+   "commercialFr": "Nimy",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 920,
+   "nameNl": "OBOURG",
+   "nameFr": "OBOURG",
+   "commercialNl": "Obourg",
+   "commercialFr": "Obourg",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 921,
+   "nameNl": "OBOURG-MARCHANDISES",
+   "nameFr": "OBOURG-MARCHANDISES",
+   "commercialNl": "Obourg-Marchandises",
+   "commercialFr": "Obourg-Marchandises",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 924,
+   "nameNl": "OLEN",
+   "nameFr": "OLEN",
+   "commercialNl": "Olen",
+   "commercialFr": "Olen",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 958,
+   "nameNl": "PERUWELZ",
+   "nameFr": "PERUWELZ",
+   "commercialNl": "Péruwelz",
+   "commercialFr": "Péruwelz",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 962,
+   "nameNl": "PIETON",
+   "nameFr": "PIETON",
+   "commercialNl": "Piéton",
+   "commercialFr": "Piéton",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 977,
+   "nameNl": "PUURS",
+   "nameFr": "PUURS",
+   "commercialNl": "Puurs",
+   "commercialFr": "Puurs",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 979,
+   "nameNl": "QUAREGNON",
+   "nameFr": "QUAREGNON",
+   "commercialNl": "Quaregnon",
+   "commercialFr": "Quaregnon",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1017,
+   "nameNl": "RUISBROEK-SAUVEGARDE",
+   "nameFr": "RUISBROEK-SAUVEGARDE",
+   "commercialNl": "Ruisbroek-Sauvegarde",
+   "commercialFr": "Ruisbroek-Sauvegarde",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1021,
+   "nameNl": "RUISBROEK",
+   "nameFr": "RUISBROEK",
+   "commercialNl": "Ruisbroek",
+   "commercialFr": "Ruisbroek",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1034,
+   "nameNl": "SAINT-GHISLAIN",
+   "nameFr": "SAINT-GHISLAIN",
+   "commercialNl": "Saint-Ghislain",
+   "commercialFr": "Saint-Ghislain",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1048,
+   "nameNl": "SCHAARBEEK",
+   "nameFr": "SCHAERBEEK",
+   "commercialNl": "Schaarbeek",
+   "commercialFr": "Schaerbeek",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1061,
+   "nameNl": "SCHULEN",
+   "nameFr": "SCHULEN",
+   "commercialNl": "Schulen",
+   "commercialFr": "Schulen",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1066,
+   "nameNl": "SCHELLE",
+   "nameFr": "SCHELLE",
+   "commercialNl": "Schelle",
+   "commercialFr": "Schelle",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1083,
+   "nameNl": "SINT-KATELIJNE-WAVER",
+   "nameFr": "SINT-KATELIJNE-WAVER",
+   "commercialNl": "Sint-Katelijne-Waver",
+   "commercialFr": "Sint-Katelijne-Waver",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1084,
+   "nameNl": "SINT-MARIABURG",
+   "nameFr": "SINT-MARIABURG",
+   "commercialNl": "Sint-Mariaburg",
+   "commercialFr": "Sint-Mariaburg",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1085,
+   "nameNl": "LIERDE",
+   "nameFr": "LIERDE",
+   "commercialNl": "Lierde",
+   "commercialFr": "Lierde",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1134,
+   "nameNl": "TESTELT",
+   "nameFr": "TESTELT",
+   "commercialNl": "Testelt",
+   "commercialFr": "Testelt",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1136,
+   "nameNl": "THIEU",
+   "nameFr": "THIEU",
+   "commercialNl": "Thieu",
+   "commercialFr": "Thieu",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1144,
+   "nameNl": "TIELEN",
+   "nameFr": "TIELEN",
+   "commercialNl": "Tielen",
+   "commercialFr": "Tielen",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1151,
+   "nameNl": "TONGEREN",
+   "nameFr": "TONGEREN",
+   "commercialNl": "Tongeren",
+   "commercialFr": "Tongres",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1154,
+   "nameNl": "TOURNAI",
+   "nameFr": "TOURNAI",
+   "commercialNl": "Doornik",
+   "commercialFr": "Tournai",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1160,
+   "nameNl": "TUBIZE",
+   "nameFr": "TUBIZE",
+   "commercialNl": "Tubeke",
+   "commercialFr": "Tubize",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1161,
+   "nameNl": "TURNHOUT",
+   "nameFr": "TURNHOUT",
+   "commercialNl": "Turnhout",
+   "commercialFr": "Turnhout",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1187,
+   "nameNl": "VILLE-POMMEROEUL",
+   "nameFr": "VILLE-POMMEROEUL",
+   "commercialNl": "Ville-Pommeroeul",
+   "commercialFr": "Ville-Pommeroeul",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1192,
+   "nameNl": "VILVOORDE",
+   "nameFr": "VILVOORDE",
+   "commercialNl": "Vilvoorde",
+   "commercialFr": "Vilvorde",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1224,
+   "nameNl": "WEERDE",
+   "nameFr": "WEERDE",
+   "commercialNl": "Weerde",
+   "commercialFr": "Weerde",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1232,
+   "nameNl": "WOLFSTEE",
+   "nameFr": "WOLFSTEE",
+   "commercialNl": "Wolfstee",
+   "commercialFr": "Wolfstee",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1238,
+   "nameNl": "WEZEMAAL",
+   "nameFr": "WEZEMAAL",
+   "commercialNl": "Wezemaal",
+   "commercialFr": "Wezemaal",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1244,
+   "nameNl": "WILDERT",
+   "nameFr": "WILDERT",
+   "commercialNl": "Wildert",
+   "commercialFr": "Wildert",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1270,
+   "nameNl": "ZICHEM",
+   "nameFr": "ZICHEM",
+   "commercialNl": "Zichem",
+   "commercialFr": "Zichem",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1302,
+   "nameNl": "TURNHOUT-BUNDEL",
+   "nameFr": "TURNHOUT-BUNDEL",
+   "commercialNl": "Turnhout-Bundel",
+   "commercialFr": "Turnhout-Bundel",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1368,
+   "nameNl": "HAMONT",
+   "nameFr": "HAMONT",
+   "commercialNl": "Hamont",
+   "commercialFr": "Hamont",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1419,
+   "nameNl": "KAPELLEN-WIJKSPOOR",
+   "nameFr": "KAPELLEN-WIJKSPOOR",
+   "commercialNl": "Kapellen-Wijkspoor",
+   "commercialFr": "Kapellen-Wijkspoor",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 1666,
+   "nameNl": "OVERPELT",
+   "nameFr": "OVERPELT",
+   "commercialNl": "Overpelt",
+   "commercialFr": "Overpelt",
+   "classification": "Stopplaats"
+  },
+  {
+   "ptcar": 1744,
+   "nameNl": "LA LOUVIERE-SUD",
+   "nameFr": "LA LOUVIERE-SUD",
+   "commercialNl": "La Louvière-Zuid",
+   "commercialFr": "La Louvière-Sud",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 2222,
+   "nameNl": "OLEN-SAS",
+   "nameFr": "OLEN-SAS",
+   "commercialNl": "Olen-Sas",
+   "commercialFr": "Olen-Sas",
+   "classification": "Station"
+  },
+  {
+   "ptcar": 2279,
+   "nameNl": "ANTWERPEN-BERCHEM-LCI",
+   "nameFr": "ANTWERPEN-BERCHEM-LCI",
+   "commercialNl": "Antwerpen-Berchem-LCI",
+   "commercialFr": "Anvers-Berchem-CLI",
+   "classification": "Dienstinstallatie"
+  }
+ ]
+}
+

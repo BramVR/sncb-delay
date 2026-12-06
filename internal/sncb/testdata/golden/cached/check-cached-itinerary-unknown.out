@@ -1,0 +1,27 @@
+exit 1
+{
+  "error": {
+    "code": "itinerary_unknown",
+    "message": "iRail failed (iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=071026&time=1706&timesel=departure&results=6&format=json&lang=nl) and no train in the Infrabel data for 2026-10-07 left Puurs for Turnhout at 17:06; a train canceled that day is absent from Infrabel data, so the planned itinerary is unknown",
+    "nearest": [
+      {
+        "departure": "17:36",
+        "trains": [
+          "S32 2367",
+          "IC 4239"
+        ]
+      },
+      {
+        "departure": "18:06",
+        "trains": [
+          "S32 2568",
+          "IC 4239"
+        ]
+      }
+    ],
+    "nextSteps": [
+      "Rerun when iRail is reachable: its timetable tells a canceled train from one that never ran at that time.",
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE or --observed-arrival HH:MM."
+    ]
+  }
+}

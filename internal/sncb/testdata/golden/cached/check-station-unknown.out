@@ -1,0 +1,19 @@
+exit 1
+{
+  "error": {
+    "code": "unknown_station",
+    "message": "--from: no Infrabel station named exactly \"Berchem\"",
+    "candidates": [
+      {
+        "ptcar": 139,
+        "name": "Antwerpen-Berchem",
+        "classification": "Station"
+      },
+      {
+        "ptcar": 243,
+        "name": "Sint-Agatha-Berchem",
+        "classification": "Stopplaats"
+      }
+    ]
+  }
+}

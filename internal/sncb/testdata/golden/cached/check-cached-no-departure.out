@@ -1,0 +1,69 @@
+exit 2
+{
+  "error": {
+    "code": "no_matching_departure",
+    "message": "no connection from Puurs to Turnhout departs at 17:06 on 2026-10-10",
+    "nearest": [
+      {
+        "departure": "17:36",
+        "trains": [
+          "S32 2367",
+          "IC 4918",
+          "L 4441",
+          "IC 13269",
+          "IC 4241"
+        ]
+      },
+      {
+        "departure": "18:36",
+        "trains": [
+          "S32 2368",
+          "IC 4919",
+          "L 4442",
+          "IC 13270",
+          "IC 4242"
+        ]
+      },
+      {
+        "departure": "07:06",
+        "trains": [
+          "S32 2557",
+          "IC 4908",
+          "L 4431",
+          "IC 13259",
+          "IC 4231"
+        ]
+      },
+      {
+        "departure": "08:06",
+        "trains": [
+          "S32 2558",
+          "IC 4909",
+          "L 4432",
+          "IC 13260",
+          "IC 4232"
+        ]
+      },
+      {
+        "departure": "09:06",
+        "trains": [
+          "S32 2559",
+          "IC 4910",
+          "L 4433",
+          "IC 13261",
+          "IC 4233"
+        ]
+      },
+      {
+        "departure": "10:06",
+        "trains": [
+          "S32 2560",
+          "IC 4911",
+          "L 4434",
+          "IC 13262",
+          "IC 4234"
+        ]
+      }
+    ]
+  }
+}

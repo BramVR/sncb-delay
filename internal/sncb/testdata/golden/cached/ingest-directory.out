@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "input_error",
+    "message": "--file: $STORE is not a file"
+  }
+}
