@@ -205,7 +205,7 @@ sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --unt
 
 Runs `check` for the same departure on every matching date (at most 366 days) and prints `sncb-delay/scan@1`:
 
-- `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`.
+- `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`. So is a date whose computed arrival assumed a train ran on time for want of an actual: a reroute train without an actual arrival (`fastestAlternative.assumedOnTime`), or a faster route in `fasterIfOnTime` that would put the delay in another band (under 30, 30-59, 60+). `reason` names the trains, `nextStep` points to the delay certificate or `--delay`. `check` on that date still computes the arrival and lists the assumption. Cached alternatives only board trains with official times, so this comes up on the iRail realtime path (the last two days).
 - `claims`: the claim form values for every 60+ minute date, with `deadlinePassed`, the exact `actualArrival` and `delaySeconds`, the official evidence and the check's notes. Each measured day carries `delaySeconds` too.
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source.
 - `summary` counts and attribution for both data sources.

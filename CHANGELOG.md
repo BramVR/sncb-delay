@@ -10,6 +10,6 @@
 - Cached alternatives only board trains a domestic ticket covers (operator SNCB/NMBS; no Eurostar, TGV, European Sleeper or charter trains); day files now store each train's operator (`sncb-delay/day@2`; older files ask for a re-ingest).
 - `ingest`: times in the hour repeated by the autumn clock change are placed by each train's route order instead of all landing in the second instance.
 - `check` on an uncached past date: notes say which `ingest` command covers it, or when Infrabel publishes that month.
-- `scan`: check one departure across a date range (up to 366 days) and list per-date status, ready claim forms for 60+ minute delays and the season-ticket frequent-delay count; dates without data are `unknown`, never on time.
+- `scan`: check one departure across a date range (up to 366 days) and list per-date status, ready claim forms for 60+ minute delays and the season-ticket frequent-delay count; dates without data are `unknown`, never on time, and so are dates whose arrival assumed a train on time for want of an actual.
 - `--store DIR` / `SNCB_DELAY_STORE` choose the local store (default: the platform data directory).
 - `check` output: `attribution` is now a list (iRail CC BY 4.0, Infrabel CC0 1.0).

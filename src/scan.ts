@@ -43,8 +43,34 @@ const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUT
 
 const CERTIFICATE_STEP = `Get the delay certificate (${DELAY_CERTIFICATE_URL}, about 7 days back) and run check with manual actuals.`;
 
+// 0: under 30 minutes, 1: 30-59, 2: 60 or more.
+const band = (minutes: number) => (minutes >= LONG_DELAY_MINUTES ? 2 : minutes >= QUALIFYING_MINUTES ? 1 : 0);
+
+// Trains the day's verdict rests on without an actual: the reroute's assumed arrivals, and those of a
+// faster unverified route when it would land in another delay band.
+function assumedOnTime(check: CheckOutput): string[] {
+  if (check.delayMinutes === null) return [];
+  const trains = [...(check.fastestAlternative?.assumedOnTime ?? [])];
+  const faster = check.fasterIfOnTime;
+  if (faster) {
+    const minutes = Math.floor((Date.parse(faster.arrival) - Date.parse(check.planned.arrival)) / 60_000);
+    if (band(minutes) !== band(check.delayMinutes)) trains.push(...faster.assumedOnTime);
+  }
+  return [...new Set(trains)];
+}
+
 function classify(date: string, check: CheckOutput, nowMs: number): ScanDay {
   const base = { date, weekday: weekdayOf(date) };
+  // A computed arrival that assumed a train on time is a timetable estimate, not a measured result.
+  const assumed = assumedOnTime(check);
+  if (check.actualArrival !== null && assumed.length) {
+    return {
+      ...base,
+      status: "unknown",
+      reason: `the computed arrival (${hhmm(check.actualArrival)}) assumes ${assumed.join(", ")} ran on time: no actual time for them on ${date}`,
+      nextStep: `${CERTIFICATE_STEP} Or rerun check with --delay "TRAIN=MIN" for ${assumed.join(", ")}.`,
+    };
+  }
   if (check.actualArrival === null || check.delayMinutes === null || check.delaySeconds === null) {
     const official = check.actuals.sources.some((s) => s.kind === "infrabel");
     const reason = official

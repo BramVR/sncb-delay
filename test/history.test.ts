@@ -7,6 +7,7 @@ import { type Deps, runCheck, runIngest, runScan } from "../src/cli.ts";
 import { CliError } from "../src/errors.ts";
 import { day as dayModel } from "../src/history.ts";
 import { parsePoints, POINTS_URL, stations } from "../src/infrabel.ts";
+import { connectionsUrl } from "../src/irail.ts";
 import { defaultStoreDir, readDay } from "../src/store.ts";
 import { deps, fixtureFetch, infrabelFixture, monthlyRows, tempStore } from "./helpers.ts";
 
@@ -254,6 +255,53 @@ describe("ticket validity on cached alternatives", () => {
       assert.match(err.message, /older sncb-delay \(sncb-delay\/day@1, need sncb-delay\/day@2\); rerun `sncb-delay ingest --month 2026-10`/);
       return true;
     });
+  });
+});
+
+describe("scan never counts a timetable assumption as a measured day", () => {
+  // Synthetic iRail realtime for 2026-12-05 (no Infrabel day cached): IC 9101 reaches Lier 20 min late,
+  // L 9102 left on time, so the traveller reroutes onto L 9104, whose response carries no realtime.
+  const BERCHEM = "BE.NMBS.008821121";
+  const LIER = "BE.NMBS.008821311";
+  const TURNHOUT = "BE.NMBS.008821907";
+  const at = (hhmm: string) => Date.parse(`2026-12-05T${hhmm}:00+01:00`);
+  const end = (station: string, id: string, hhmm: string, delayMin: number, train: string) => ({
+    station,
+    stationinfo: { id, name: station },
+    time: String(at(hhmm) / 1000),
+    delay: String(delayMin * 60),
+    canceled: "0",
+    vehicle: `BE.NMBS.${train.replace(" ", "")}`,
+    vehicleinfo: { shortname: train },
+  });
+  const planned = {
+    departure: end("Antwerpen-Berchem", BERCHEM, "10:00", 0, "IC 9101"),
+    arrival: end("Turnhout", TURNHOUT, "10:50", 0, "L 9102"),
+    vias: { via: [{ arrival: end("Lier", LIER, "10:15", 20, "IC 9101"), departure: end("Lier", LIER, "10:20", 0, "L 9102") }] },
+  };
+  const reroute = { departure: end("Lier", LIER, "10:50", 0, "L 9104"), arrival: end("Turnhout", TURNHOUT, "11:20", 0, "L 9104") };
+  const body = (...connection: unknown[]) => ({ status: 200, body: JSON.stringify({ connection }) });
+  const served = {
+    [connectionsUrl("Antwerpen-Berchem", "Turnhout", at("10:00"))]: body(planned),
+    [connectionsUrl(BERCHEM, TURNHOUT, at("09:30"))]: body(),
+    [connectionsUrl(BERCHEM, TURNHOUT, at("10:00"))]: body(),
+    [connectionsUrl(LIER, TURNHOUT, at("10:07"))]: body(reroute),
+    [connectionsUrl(LIER, TURNHOUT, at("10:37"))]: body(reroute),
+  };
+  const route = ["--from", "Antwerpen-Berchem", "--to", "Turnhout", "--dep", "10:00"];
+  const d = () => ({ ...deps(), fetch: fixtureFetch(served, { irail: false }), now: () => NOW });
+
+  it("reports unknown when the reroute's arrival has no actual (check still lists the assumption)", async () => {
+    const out = await check(["--date", "2026-12-05", ...route], d());
+    assert.equal(out.delayMinutes, 30);
+    assert.deepEqual(out.trainsTaken, ["IC 9101", "L 9104"]);
+    assert.deepEqual(out.fastestAlternative.assumedOnTime, ["L 9104"]);
+
+    const scanned: any = (await runScan([...route, "--since", "2026-12-05", "--until", "2026-12-05"], d())).output;
+    assert.deepEqual(scanned.days.map((day: any) => [day.status, day.delayMinutes ?? null]), [["unknown", null]]);
+    assert.match(scanned.days[0].reason, /assumes L 9104 ran on time/);
+    assert.match(scanned.days[0].nextStep, /delay-certificate.*--delay "TRAIN=MIN" for L 9104/);
+    assert.deepEqual([scanned.claims, scanned.frequentDelays.dates], [[], []]);
   });
 });
 
