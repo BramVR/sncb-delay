@@ -5,9 +5,11 @@ description: "Belgian train delay check and SNCB/NMBS compensation claim prep."
 
 # sncb-delay
 
-Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form values, for today and for past trips within the 3-month claim window. Never log in to My NMBS and never submit a claim; the traveller does that.
+Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form values, for today and for past trips within the 3-month claim window. Never log in to My NMBS and never submit a claim. `claim` only prints values; the traveller copies them into the form and submits it.
 
-Run the `sncb-delay` binary (`go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` / `go run . ...` in the repo). Every command prints one JSON object on stdout; exit codes: 0 ok, 1 error, 2 no matching departure, 3 not eligible.
+Install with Go 1.24 or newer: `go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` (or `go run . ...`) in a clone.
+
+Output: `check`, `claim`, `ingest` and `scan` print one JSON object on stdout (`claim --format text` prints text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching or ambiguous departure, 3 claim refused.
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM [--ticket single|return|flex|student-flex|season] [--price EUR]
@@ -27,6 +29,24 @@ scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--mi
 
 Store: `--store DIR`, else `$SNCB_DELAY_STORE`, else the platform data dir (macOS `~/Library/Application Support/sncb-delay`, Windows `%LOCALAPPDATA%\sncb-delay`, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`). About 14 MB per month; the ~340 MB monthly download is streamed, not kept.
 
+Sources: iRail (CC BY 4.0) for timetables and realtime, Infrabel open data (CC0 1.0) for past trips. No API key. The binary sends its own `User-Agent` and spaces iRail requests 350 ms apart within one process; separate processes do not share that spacing, so run checks one after another, not in parallel. No other source is used (no GTFS or GTFS-RT, no train-archive).
+
+## Ticket type and rules
+
+Rules from the NMBS compensation page (https://www.belgiantrain.be/nl/support/customer-service/compensation), read 2026-12-07. Ask which ticket the traveller used and pass:
+
+- `single` or `return`: ordinary ticket.
+- `flex`: Flex ticket or Half-Time season ticket (multi-tickets). 60-minute track only.
+- `student-flex`: Student Flex Trips. 60-minute track only.
+- `season`: standard season ticket. Gets both tracks.
+
+Tracks, reported separately in `compensation.tracks`:
+
+- `occasional-long-delay`, every type: 60+ minutes late at the destination gives 100% of the journey value. Claim within 3 months. Does not apply if another train could have arrived less than 60 minutes late; `check` already uses the fastest catchable alternative.
+- `frequent-delays`, `season` only: 10 delays of minimum 30 minutes on the same route within 6 months give 50% per delay, filed 6 to 9 months after the first. Never fold 30-minute delays into the 60-minute track.
+
+Tell the traveller about the exclusions the tool does not check: delay caused by another company (De Lijn, TEC, MIVB or STIB), a free-travel pass, being told of the delay before buying the ticket, and, for frequent delays, a delayed outward and return journey with fewer than 2 hours between outward arrival and return departure. A delay certificate is not required to claim. A traveller with a Flex season ticket (Flex abonnement, not a Flex ticket): the page names its number under frequent delays, but the tool has no type for it; point them to the NMBS page.
+
 ## Past trips: ingest first
 
 iRail realtime is gone after about 2 days. For older trips, load official Infrabel actuals into the local store once:
@@ -39,7 +59,7 @@ iRail realtime is gone after about 2 days. For older trips, load official Infrab
 
 ## One trip
 
-1. Collect: travel date, from and to stations, planned departure time (HH:MM, Belgian time), ticket type (`single`, `return`, `flex`, `student-flex`, `season`), optional ticket price.
+1. Collect: travel date, from and to stations, planned departure time (HH:MM, Belgian time), ticket type (see above), optional ticket price.
 2. Run `check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T`.
    - Exit 2 `no_matching_departure`: show `error.nearest` and ask which departure was meant.
    - Exit 2 `ambiguous_departure` (a `--dep` in the hour repeated by the autumn clock change, trains leaving at both instants): show `error.departures` (time, UTC offset, trains). The tool cannot pick one; the delay certificate for the train they took settles it.
@@ -48,9 +68,11 @@ iRail realtime is gone after about 2 days. For older trips, load official Infrab
    - Exit 1 `store_error` naming an older `sncb-delay/day@` schema: run the `ingest` command it gives.
 3. Read `actuals.available`.
    - `true`: `delayMinutes`, `fastestAlternative` and `compensation.tracks[].reached` are the answer, if `certainty.definite` is `true`. When it is `false`, the numbers are not proof: tell the traveller each of `certainty.reasons` and follow `certainty.nextSteps`. Missing official times are never estimated. With `actuals.sources[].kind == "infrabel"` the times are official; `actuals.evidence` holds the exact records (seconds) to cite. `delayMinutes` counts whole minutes down from `delaySeconds` (59:48 is 59, below 60); a note flags delays within 2 minutes of a threshold, where NMBS's rounding may differ.
-   - `false`: the actual arrival is unknown (`actualArrival: null`). Do not guess. Run the `ingest` command from `notes` if there is one; otherwise ask the traveller for values from the delay certificate (link in `notes`, about 7 days back) or what they observed, then rerun with `--delay "TRAIN=MIN"` (arrival delay of that train where they got off), `--observed-arrival HH:MM`, or `--actuals FILE` (format in README). On the autumn clock-change night an observed arrival between 02:00 and 02:59 is ambiguous, and a result it sets is never definite: prefer `--delay` from the certificate.
+   - `false`: the actual arrival is unknown (`actualArrival: null`). Do not guess. Run the `ingest` command from `notes` if there is one; otherwise ask the traveller for values from the delay certificate (link in `notes`, about 7 days back) or what they observed, then rerun with `--delay "TRAIN=MIN"` (arrival delay of that train where they got off), `--observed-arrival HH:MM`, or `--actuals FILE` (format in README). Give a delay for every train in `fastestAlternative.assumedOnTime` too, or the check stays not definite. On the autumn clock-change night an observed arrival between 02:00 and 02:59 is ambiguous, and a result it sets is never definite: prefer `--delay` from the certificate.
 4. Report `delayMinutes`, missed connections, the alternative taken and each track's `reached` and `claimDeadline`. Mention `assumedOnTime` trains: their times are timetable, not realtime. If `fasterIfOnTime` is set, tell the traveller that train may have been a faster catchable option; NMBS can refuse the claim if it ran on time. A leg marked `canceled` on a cached date means the train is not in Infrabel's data at that station: it did not run or did not stop.
-5. If `occasional-long-delay` is reached, pipe the check into `claim --format text` and hand the traveller the values. Exit 3 `claim_not_eligible` means below 60 minutes, unknown arrival, or a check that is not definite (its message lists `certainty.reasons`); only use `--force` if the traveller asks. A reason ending "rerun check" means a check saved by an older version: run the same `check` again and claim from the new result.
+5. If `occasional-long-delay` is reached, pipe the check into `claim --format text` and hand the traveller the values to paste into My NMBS. Exit 3 `claim_not_eligible` means below 60 minutes, unknown arrival, or a check that is not definite (its message lists `certainty.reasons`); only use `--force` if the traveller asks. A reason ending "rerun check" means a check saved by an older version: run the same `check` again and claim from the new result.
+
+Real example (golden runs in `internal/sncb/testdata/golden/nostore/`): `check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --delay "S32 2567=25" --delay "IC 4239=0"` gives `delayMinutes: 60`, `certainty.definite: true`, and `claim` prints the form values. With only `--delay "S32 2567=25"`, IC 4239 is in `assumedOnTime`, the check is not definite, and `claim` exits 3.
 
 ## A commute: save it once
 
@@ -68,5 +90,5 @@ Never hardcode a route, in commands you keep, files you write or this skill. Ask
 A late train in the data is not proof the traveller rode it. A claim needs that they made that trip with a valid ticket. `scan` lists dates the train was late, not trips taken (its `caveat` field says so). Ask the traveller to confirm each date, and prepare claims only for confirmed dates.
 
 - `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true` and those the traveller has not confirmed.
-- `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months.
+- `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this, so flag such days when you scan both directions.
 - `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. A check that is not definite is unknown too, with `certainty.reasons` as its `reason`: "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest; "iRail timetable unavailable" means the itinerary was derived from Infrabel data, where a canceled train is invisible and the planned train may differ, so no delay on it is proof, 60+ included (scan again when iRail answers, or use the delay certificate); "skipped stops with a planned time but no official one" means a faster route through that stop cannot be ruled out (delay certificate). An `ambiguous_departure` date is unknown as well.

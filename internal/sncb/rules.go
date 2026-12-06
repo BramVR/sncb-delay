@@ -1,6 +1,7 @@
 package sncb
 
-// Rules as given in the maintainer's brief (2026-12). The site answers automated fetches with HTTP 403, so they were not re-fetched.
+// Rules as given in the maintainer's brief (2026-12), checked against the NL and EN pages in a browser on 2026-12-07.
+// The site answers automated fetches with HTTP 403, so the CLI cannot re-fetch them.
 const (
 	compensationURLNL   = "https://www.belgiantrain.be/nl/support/customer-service/compensation"
 	delayCertificateURL = "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
