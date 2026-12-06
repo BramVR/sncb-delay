@@ -34,6 +34,21 @@ export function brusselsToEpoch(date: string, time: string): number {
   return wall - offsetMinutes(first) * MINUTE;
 }
 
+// Ingest converts millions of Infrabel timestamps: cache each local hour's start, since Belgian
+// offsets only change on the hour. Accepts "H:MM:SS" or "HH:MM:SS" (Infrabel drops leading zeros).
+const hourStart = new Map<string, number>();
+
+export function brusselsToEpochSeconds(date: string, time: string): number {
+  const [h, mi, s] = time.split(":") as [string, string, string | undefined];
+  const key = `${date}T${h}`;
+  let start = hourStart.get(key);
+  if (start === undefined) {
+    start = brusselsToEpoch(date, `${h}:00`) / 1000;
+    hourStart.set(key, start);
+  }
+  return start + Number(mi) * 60 + Number(s ?? 0);
+}
+
 export function toIso(epochMs: number): string {
   const p = localParts(epochMs);
   const off = offsetMinutes(epochMs);

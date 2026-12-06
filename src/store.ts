@@ -1,0 +1,119 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { CliError } from "./errors.ts";
+import { type DayData, LICENSE, type Point, type StopRecord, type TrainRun } from "./infrabel.ts";
+
+const DAY_SCHEMA = "sncb-delay/day@1";
+const POINTS_SCHEMA = "sncb-delay/points@1";
+
+export function defaultStoreDir(env: Record<string, string | undefined>, platform: string, home: string): string {
+  if (env.SNCB_DELAY_STORE) return env.SNCB_DELAY_STORE;
+  if (platform === "darwin") return join(home, "Library", "Application Support", "sncb-delay");
+  if (platform === "win32") return join(env.LOCALAPPDATA || join(home, "AppData", "Local"), "sncb-delay");
+  return join(env.XDG_DATA_HOME || join(home, ".local", "share"), "sncb-delay");
+}
+
+// Temp file + rename: a crash never leaves a half-written file, and a rerun converges.
+async function writeAtomic(path: string, data: Uint8Array | string): Promise<void> {
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    await writeFile(tmp, data);
+    await rename(tmp, path);
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw new CliError("store_error", `cannot write ${path}: ${(err as Error).message}`);
+  }
+}
+
+async function readOptional(path: string): Promise<Buffer | null> {
+  try {
+    return await readFile(path);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw new CliError("store_error", `cannot read ${path}: ${(err as Error).message}`);
+  }
+}
+
+const dayPath = (dir: string, date: string) => join(dir, "days", `${date}.json.gz`);
+
+// On disk a stop is [ptcar, plannedArr, plannedDep, actualArr, actualDep] and a train [number, relation, stops].
+type StopTuple = [number, number | null, number | null, number | null, number | null];
+type TrainTuple = [string, string, StopTuple[]];
+
+export async function writeDay(dir: string, day: DayData): Promise<void> {
+  await mkdir(join(dir, "days"), { recursive: true });
+  const trains: TrainTuple[] = day.trains.map((t) => [
+    t.number,
+    t.relation,
+    t.stops.map((s): StopTuple => [s.ptcar, s.plannedArr, s.plannedDep, s.actualArr, s.actualDep]),
+  ]);
+  const doc = {
+    schema: DAY_SCHEMA,
+    date: day.date,
+    dataset: day.dataset,
+    url: day.url,
+    license: day.license,
+    ingestedAt: day.ingestedAt,
+    stopFields: ["ptcar", "plannedArr", "plannedDep", "actualArr", "actualDep"],
+    trains,
+  };
+  await writeAtomic(dayPath(dir, day.date), gzipSync(JSON.stringify(doc)));
+}
+
+const isTime = (v: unknown) => v === null || Number.isInteger(v);
+const isStopTuple = (s: any): s is StopTuple => Array.isArray(s) && s.length === 5 && Number.isInteger(s[0]) && s.slice(1).every(isTime);
+const isTrainTuple = (t: any): t is TrainTuple =>
+  Array.isArray(t) && typeof t[0] === "string" && typeof t[1] === "string" && Array.isArray(t[2]) && t[2].every(isStopTuple);
+
+export async function readDay(dir: string, date: string): Promise<DayData | null> {
+  const path = dayPath(dir, date);
+  const gz = await readOptional(path);
+  if (!gz) return null;
+  let doc: any;
+  try {
+    doc = JSON.parse(gunzipSync(gz).toString("utf8"));
+  } catch (err) {
+    throw new CliError("store_error", `${path} is unreadable (${(err as Error).message}); rerun ingest for that month`);
+  }
+  const valid =
+    doc?.schema === DAY_SCHEMA &&
+    doc.date === date &&
+    typeof doc.dataset === "string" &&
+    typeof doc.url === "string" &&
+    typeof doc.ingestedAt === "string" &&
+    Array.isArray(doc.trains) &&
+    doc.trains.every(isTrainTuple);
+  if (!valid) throw new CliError("store_error", `${path} is not a valid ${DAY_SCHEMA} file; rerun ingest for that month`);
+  const trains = (doc.trains as TrainTuple[]).map(
+    ([number, relation, stops]): TrainRun => ({
+      number,
+      relation,
+      stops: stops.map(([ptcar, plannedArr, plannedDep, actualArr, actualDep]): StopRecord => ({ ptcar, plannedArr, plannedDep, actualArr, actualDep })),
+    }),
+  );
+  return { date, dataset: doc.dataset, url: doc.url, license: LICENSE, ingestedAt: doc.ingestedAt, trains };
+}
+
+const pointsPath = (dir: string) => join(dir, "points.json");
+
+export async function writePoints(dir: string, points: Point[], meta: { url: string; fetchedAt: string }): Promise<void> {
+  await mkdir(dir, { recursive: true });
+  await writeAtomic(pointsPath(dir), `${JSON.stringify({ schema: POINTS_SCHEMA, ...meta, license: LICENSE, points }, null, 1)}\n`);
+}
+
+export async function readPoints(dir: string): Promise<Point[] | null> {
+  const text = await readOptional(pointsPath(dir));
+  if (!text) return null;
+  let doc: any;
+  try {
+    doc = JSON.parse(text.toString("utf8"));
+  } catch {
+    doc = null;
+  }
+  if (doc?.schema !== POINTS_SCHEMA || !Array.isArray(doc.points)) {
+    throw new CliError("store_error", `${pointsPath(dir)} is not valid; rerun ingest with --refresh-points`);
+  }
+  return doc.points as Point[];
+}

@@ -5,7 +5,13 @@ export type ErrorCode =
   | "invalid_check"
   | "no_matching_departure"
   | "irail_error"
-  | "claim_not_eligible";
+  | "claim_not_eligible"
+  | "invalid_data"
+  | "not_published"
+  | "download_error"
+  | "store_error"
+  | "unknown_station"
+  | "ambiguous_station";
 
 export class CliError extends Error {
   readonly code: ErrorCode;

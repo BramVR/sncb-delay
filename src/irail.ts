@@ -6,10 +6,11 @@ export const VERSION = "0.1.0";
 export const USER_AGENT = `sncb-delay/${VERSION} (+https://github.com/BramVR/sncb-delay)`;
 export const IRAIL_BASE = "https://api.irail.be/v1";
 
+// `body` streams large downloads (Infrabel monthly files are ~340 MB); `text()` reads small ones.
 export type FetchLike = (
   url: string,
   init: { headers: Record<string, string> },
-) => Promise<{ status: number; text(): Promise<string> }>;
+) => Promise<{ status: number; text(): Promise<string>; body?: ReadableStream<Uint8Array> | null }>;
 
 export type Connections = { url: string; journeys: Journey[]; realtime: boolean };
 
@@ -94,7 +95,8 @@ export function parseConnections(url: string, body: unknown, useRealtime: boolea
 }
 
 export type IrailClient = {
-  connections(from: string, to: string, atMs: number): Promise<Connections>;
+  // `realtime` defaults to the client's useRealtime; false asks for the timetable only.
+  connections(from: string, to: string, atMs: number, realtime?: boolean): Promise<Connections>;
 };
 
 export function createIrailClient(opts: {
@@ -137,9 +139,9 @@ export function createIrailClient(opts: {
   }
 
   return {
-    async connections(from, to, atMs) {
+    async connections(from, to, atMs, realtime = opts.useRealtime ?? true) {
       const url = connectionsUrl(from, to, atMs);
-      return parseConnections(url, await get(url), opts.useRealtime ?? true, (opts.now ?? Date.now)());
+      return parseConnections(url, await get(url), realtime, (opts.now ?? Date.now)());
     },
   };
 }
