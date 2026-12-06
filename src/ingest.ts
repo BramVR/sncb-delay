@@ -1,5 +1,5 @@
 import { constants, createReadStream } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { CliError } from "./errors.ts";
 import {
@@ -63,6 +63,8 @@ async function open(source: IngestSource, url: string, deps: IngestDeps): Promis
     } catch (err) {
       throw new CliError("input_error", `--file: cannot read ${source.file} (${(err as Error).message})`);
     }
+    // A directory passes the access check and only fails mid-stream (EISDIR), outside any handler.
+    if (!(await stat(source.file)).isFile()) throw new CliError("input_error", `--file: ${source.file} is not a file`);
     return Readable.toWeb(createReadStream(source.file)) as ReadableStream<Uint8Array>;
   }
   let res: Awaited<ReturnType<FetchLike>>;

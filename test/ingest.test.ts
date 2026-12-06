@@ -139,7 +139,7 @@ describe("ingest", () => {
     assert.deepEqual((await readDay(store, "2026-12-01"))!.trains.map((t) => t.number), ["1", "3"]);
   });
 
-  it("refuses rows outside --month and an unreadable --file", async () => {
+  it("refuses rows outside --month, an unreadable --file and a directory", async () => {
     const store = tempStore();
     await assert.rejects(
       runIngest(["--month", "2026-11", "--file", infrabelFixture("monthly-202610.csv"), "--store", store], ingestDeps()),
@@ -148,6 +148,10 @@ describe("ingest", () => {
     await assert.rejects(
       runIngest(["--month", "2026-10", "--file", join(store, "missing.csv"), "--store", store], ingestDeps()),
       (err: unknown) => err instanceof CliError && err.code === "input_error",
+    );
+    await assert.rejects(
+      runIngest(["--month", "2026-10", "--file", store, "--store", store], ingestDeps()),
+      (err: unknown) => err instanceof CliError && err.code === "input_error" && /is not a file/.test(err.message),
     );
     await assert.rejects(runIngest(["--store", store], ingestDeps()), (err: unknown) => err instanceof CliError && err.code === "usage");
   });
