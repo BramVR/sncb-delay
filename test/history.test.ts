@@ -100,7 +100,7 @@ describe("check on a date with cached Infrabel data", () => {
     assert.deepEqual(out.actuals.sources.map((s: any) => s.kind), ["infrabel", "manual"]);
   });
 
-  it("marks the official records a manual value replaced (2026-10-15)", async () => {
+  it("marks the official records a manual value replaced and says what manual values cannot change (2026-10-15)", async () => {
     const out = await check([...trip("2026-10-15"), "--delay", "S32 2567=15"]);
     const alighting = out.actuals.evidence[0].alighting;
     assert.equal(alighting.actual, "2026-10-15T17:49:21+02:00");
@@ -114,7 +114,10 @@ describe("check on a date with cached Infrabel data", () => {
     assert.equal(observed.actuals.evidence[1].alighting.overriddenBy, "manual");
     assert.ok(observed.notes.includes("Observed arrival 18:30:00 (--delay/--observed-arrival flags) replaces the official 18:38:29 of IC 4238 at Turnhout."));
 
+    assert.ok(out.notes.some((n: string) => n.startsWith("Manual actuals on a cached date only adjust trains the alternative search already found")));
+
     const plain = await check(trip("2026-10-15"));
+    assert.ok(!plain.notes.some((n: string) => n.startsWith("Manual actuals on a cached date")));
     assert.ok(plain.actuals.evidence.every((e: any) => e.boarding?.overriddenBy === undefined && e.alighting?.overriddenBy === undefined));
   });
 

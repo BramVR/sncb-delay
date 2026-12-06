@@ -246,6 +246,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
   const evidence = day ? day.evidence(taken) : [];
   if (day && q.manual) {
     notes.push(...markOverrides(evidence, taken, q.manual));
+    notes.push("Manual actuals on a cached date only adjust trains the alternative search already found on official times; a train the official times rule out is never added back.");
   }
   const actuals: ActualsStatus = { available: finished, sources, tried, evidence };
 

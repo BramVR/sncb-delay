@@ -294,6 +294,7 @@ Pass `--actuals FILE` (or `-` for stdin). Every field is optional; unknown keys 
 - `--delay "TRAIN=MIN"` (repeatable) sets an arrival delay and `--observed-arrival HH:MM` sets the observed arrival; both apply on top of the file.
 - `observedArrival`: the final actual arrival becomes the earlier of the observed and the computed arrival, or the observed arrival alone when nothing can be computed. `arrivalBasis` says which.
 - Manual values override iRail for the trains they name, wherever that train appears (planned legs and alternatives). They are bound to the train, not to a station.
+- On a cached date the alternative search runs on official Infrabel times; manual values only adjust the candidates it found. A train the official times rule out (for example one that left before the traveller could reach it) is not added back by a manual delay. A note says so.
 
 ## iRail realtime heuristic
 
