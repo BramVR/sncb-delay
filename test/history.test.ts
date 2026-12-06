@@ -544,9 +544,12 @@ describe("an iRail departure in the repeated autumn hour", () => {
     }
   });
 
-  it("is not ambiguous when the matches leave in the same minute at one offset", async () => {
-    const out = await check(["--date", "2026-10-25", ...route], d(first, trip("2026-10-25T02:03:30+02:00", "2026-10-25T02:06:00+02:00", "S1 1990")));
-    assert.deepEqual(out.planned.legs.map((l: any) => l.train), ["S1 1996"]);
+  it("is not ambiguous when the matches leave in the same minute at one offset, and takes the earliest planned arrival", async () => {
+    const earlier = trip("2026-10-25T02:03:30+02:00", "2026-10-25T02:06:00+02:00", "S1 1990");
+    for (const order of [[first, earlier], [earlier, first]]) {
+      const out = await check(["--date", "2026-10-25", ...route], d(...order));
+      assert.deepEqual(out.planned.legs.map((l: any) => l.train), ["S1 1990"]);
+    }
   });
 
   it("is not ambiguous when the matches leave at the same instant", async () => {
