@@ -66,15 +66,16 @@ export function day(data: DayData, places: Stations) {
 
   const ref = (ptcar: number): StationRef => ({ id: `ptcar:${ptcar}`, name: places.byPtcar.get(ptcar)?.commercialNl ?? `PTCAR ${ptcar}` });
 
-  // iRail station ids map to PTCARs by name; Infrabel-built legs carry "ptcar:N".
+  // iRail station ids map to PTCARs by name (remembered per id); Infrabel-built legs carry "ptcar:N".
   function ptcarOf(station: StationRef): number | null {
-    if (station.id.startsWith("ptcar:")) return Number(station.id.slice(6));
-    if (!ptcarById.has(station.id)) {
+    if (!station.id.startsWith("ptcar:") && !ptcarById.has(station.id)) {
       const hit = places.find(station.name);
       ptcarById.set(station.id, "ptcar" in hit ? hit.ptcar : null);
     }
-    return ptcarById.get(station.id)!;
+    return ptcarOfId(station.id);
   }
+
+  const ptcarOfId = (id: string) => (id.startsWith("ptcar:") ? Number(id.slice(6)) : (ptcarById.get(id) ?? null));
 
   function stop(ptcar: number, planned: number, actual: number | null, mode: Mode): Stop {
     return { station: ref(ptcar), planned: iso(planned), delay: mode === "planned" || actual === null ? null : minutes(actual - planned), canceled: false };
@@ -160,7 +161,7 @@ export function day(data: DayData, places: Stations) {
     // each the earliest actual arrival at `to` when boarding that train first. Per arrival time only the
     // candidate with the fewest legs is kept, so a direct train beats a detour that arrives together.
     alternatives(stationId: string, atMs: number, to: number, minTransfer: number): Journey[] {
-      const from = ptcarOf({ id: stationId, name: "" });
+      const from = ptcarOfId(stationId);
       if (from === null) return [];
       const at = atMs / 1000;
       const list = departures("actual").get(from) ?? [];

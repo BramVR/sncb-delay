@@ -66,7 +66,6 @@ export function trainLabel(run: Pick<TrainRun, "number" | "relation">): string {
 // `unmapped`: a D-1 station name with no operational point; the row is skipped and reported.
 export type Row = { date: string; number: string; relation: string; stop: StopRecord | null; unmapped?: string };
 export type RowParser = (fields: string[]) => Row;
-export type Format = { header: string[]; parser(header: string[], ptcarByName: Map<string, number>): RowParser };
 
 const MONTHS: Record<string, string> = {
   JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06",
@@ -87,12 +86,14 @@ function epoch(date: string | undefined, time: string | undefined): EpochSeconds
   return brusselsToEpochSeconds(isoDate(date), time);
 }
 
-function columns(header: string[], names: readonly string[]): number[] {
-  return names.map((name) => {
+function columns<const N extends string>(header: string[], names: readonly N[]): Record<N, number> {
+  const out = {} as Record<N, number>;
+  for (const name of names) {
     const i = header.indexOf(name);
     if (i < 0) throw new CliError("invalid_data", `Infrabel CSV lacks column ${name}; header: ${header.join(",")}`);
-    return i;
-  });
+    out[name] = i;
+  }
+  return out;
 }
 
 const MONTHLY_COLUMNS = [
@@ -103,27 +104,22 @@ const MONTHLY_COLUMNS = [
 
 // OP1_COD (real) / THOP1_COD (planned): P and D are pass-throughs; =, empty and the rare split/merge
 // codes are stops. A planned stop the train skipped has real P and is dropped.
-export const MONTHLY: Format = {
-  header: [...MONTHLY_COLUMNS],
-  parser(header) {
-    const [dat, no, rel, op, thop, ptcar, rda, rta, rdd, rtd, pda, pta, pdd, ptd] = columns(header, MONTHLY_COLUMNS) as number[] as [
-      number, number, number, number, number, number, number, number, number, number, number, number, number, number,
-    ];
-    return (f) => {
-      const row: Row = { date: isoDate(f[dat]!), number: f[no]!, relation: f[rel]!, stop: null };
-      const codes = [f[op], f[thop]];
-      if (codes.includes("P") || codes.includes("D")) return row;
-      row.stop = {
-        ptcar: Number(f[ptcar]),
-        plannedArr: epoch(f[pda], f[pta]),
-        plannedDep: epoch(f[pdd], f[ptd]),
-        actualArr: epoch(f[rda], f[rta]),
-        actualDep: epoch(f[rdd], f[rtd]),
-      };
-      return row;
+export function monthlyParser(header: string[]): RowParser {
+  const c = columns(header, MONTHLY_COLUMNS);
+  return (f) => {
+    const row: Row = { date: isoDate(f[c.DATDEP]!), number: f[c.TRAIN_NO]!, relation: f[c.RELATION]!, stop: null };
+    const codes = [f[c.OP1_COD], f[c.THOP1_COD]];
+    if (codes.includes("P") || codes.includes("D")) return row;
+    row.stop = {
+      ptcar: Number(f[c.PTCAR_NO]),
+      plannedArr: epoch(f[c.PLANNED_DATE_ARR], f[c.PLANNED_TIME_ARR]),
+      plannedDep: epoch(f[c.PLANNED_DATE_DEP], f[c.PLANNED_TIME_DEP]),
+      actualArr: epoch(f[c.REAL_DATE_ARR], f[c.REAL_TIME_ARR]),
+      actualDep: epoch(f[c.REAL_DATE_DEP], f[c.REAL_TIME_DEP]),
     };
-  },
-};
+    return row;
+  };
+}
 
 const D1_COLUMNS = [
   "datdep", "train_no", "relation", "ptcar_lg_nm_nl",
@@ -134,27 +130,23 @@ const D1_COLUMNS = [
 // D-1 has no stop codes. Heuristic: a middle row is a pass-through iff planned arrival equals planned
 // departure and real arrival equals real departure. On September 2026 monthly data it agrees with the
 // codes on 99.7% of rows (2807 stops look like pass-throughs, 651 pass-throughs look like stops, of 1.87M).
-export const D1: Format = {
-  header: [...D1_COLUMNS],
-  parser(header, ptcarByName) {
-    const [dat, no, rel, name, rda, rta, rdd, rtd, pda, pta, pdd, ptd] = columns(header, D1_COLUMNS) as number[] as [
-      number, number, number, number, number, number, number, number, number, number, number, number,
-    ];
-    return (f) => {
-      const row: Row = { date: f[dat]!, number: f[no]!, relation: f[rel]!, stop: null };
-      const plannedArr = epoch(f[pda], f[pta]);
-      const plannedDep = epoch(f[pdd], f[ptd]);
-      const actualArr = epoch(f[rda], f[rta]);
-      const actualDep = epoch(f[rdd], f[rtd]);
-      const middle = (plannedArr !== null || actualArr !== null) && (plannedDep !== null || actualDep !== null);
-      if (middle && plannedArr === plannedDep && actualArr === actualDep) return row;
-      const ptcar = ptcarByName.get(f[name]!.toUpperCase());
-      if (ptcar === undefined) return { ...row, unmapped: f[name]! };
-      row.stop = { ptcar, plannedArr, plannedDep, actualArr, actualDep };
-      return row;
-    };
-  },
-};
+export function d1Parser(header: string[], ptcarByName: Map<string, number>): RowParser {
+  const c = columns(header, D1_COLUMNS);
+  return (f) => {
+    const row: Row = { date: f[c.datdep]!, number: f[c.train_no]!, relation: f[c.relation]!, stop: null };
+    const plannedArr = epoch(f[c.planned_date_arr], f[c.planned_time_arr]);
+    const plannedDep = epoch(f[c.planned_date_dep], f[c.planned_time_dep]);
+    const actualArr = epoch(f[c.real_date_arr], f[c.real_time_arr]);
+    const actualDep = epoch(f[c.real_date_dep], f[c.real_time_dep]);
+    const middle = (plannedArr !== null || actualArr !== null) && (plannedDep !== null || actualDep !== null);
+    if (middle && plannedArr === plannedDep && actualArr === actualDep) return row;
+    const name = f[c.ptcar_lg_nm_nl]!;
+    const ptcar = ptcarByName.get(name.toUpperCase());
+    if (ptcar === undefined) return { ...row, unmapped: name };
+    row.stop = { ptcar, plannedArr, plannedDep, actualArr, actualDep };
+    return row;
+  };
+}
 
 // Infrabel CSVs carry no quoted fields today; handle quotes anyway rather than misread a row.
 export function splitCsv(line: string): string[] {

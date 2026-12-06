@@ -1,18 +1,18 @@
-import { createReadStream } from "node:fs";
+import { constants, createReadStream } from "node:fs";
+import { access } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { CliError } from "./errors.ts";
 import {
-  D1,
   D1_DATASET,
   D1_URL,
   type DayData,
   expectedPublication,
-  type Format,
   INFRABEL_ATTRIBUTION,
   isMonthlyDataset,
   LICENSE,
+  d1Parser,
   lines,
-  MONTHLY,
+  monthlyParser,
   monthlyDataset,
   monthlyUrl,
   type Point,
@@ -58,11 +58,12 @@ export async function ensurePoints(dir: string, deps: IngestDeps, refresh: boole
 
 async function open(source: IngestSource, url: string, deps: IngestDeps): Promise<ReadableStream<Uint8Array>> {
   if (source.file) {
-    const file = createReadStream(source.file);
-    await new Promise<void>((resolve, reject) => file.once("open", () => resolve()).once("error", reject)).catch((err: Error) => {
-      throw new CliError("input_error", `--file: cannot read ${source.file} (${err.message})`);
-    });
-    return Readable.toWeb(file) as ReadableStream<Uint8Array>;
+    try {
+      await access(source.file, constants.R_OK);
+    } catch (err) {
+      throw new CliError("input_error", `--file: cannot read ${source.file} (${(err as Error).message})`);
+    }
+    return Readable.toWeb(createReadStream(source.file)) as ReadableStream<Uint8Array>;
   }
   let res: Awaited<ReturnType<FetchLike>>;
   try {
@@ -106,14 +107,13 @@ function merge(into: Map<string, TrainRun>, trains: TrainRun[]): void {
 export async function ingest(source: IngestSource, dir: string, deps: IngestDeps, refreshPoints: boolean) {
   const dataset = source.kind === "month" ? monthlyDataset(source.month) : D1_DATASET;
   const url = source.kind === "month" ? monthlyUrl(source.month) : D1_URL;
-  const format: Format = source.kind === "month" ? MONTHLY : D1;
   const { points, fetched } = await ensurePoints(dir, deps, refreshPoints);
   const input = lines(await open(source, url, deps));
   const ingestedAt = new Date(deps.now()).toISOString();
 
   const first = await input.next();
   const header = first.done ? [] : splitCsv(first.value.replace(/^﻿/, ""));
-  const parse = format.parser(header, stations(points).ptcarByLongName);
+  const parse = source.kind === "month" ? monthlyParser(header) : d1Parser(header, stations(points).ptcarByLongName);
 
   const days: DaySummary[] = [];
   const written = new Set<string>();
