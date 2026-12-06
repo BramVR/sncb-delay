@@ -74,6 +74,11 @@ Usage:
   sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
                   [--min-transfer MIN] [--store DIR]
+  sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                         [--train TRAIN] [--store DIR]
+  sncb-delay log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                      [--reason TEXT] [--store DIR]
+  sncb-delay log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `
@@ -824,6 +829,8 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 		output, err = runScan(rest, d)
 	case command == "profile":
 		output, err = runProfile(rest, d)
+	case command == "log":
+		output, err = runLog(rest, d)
 	case len(argv) == 0 || command == "--help" || command == "-h" || command == "help":
 		io.WriteString(stdout, usage)
 		if len(argv) == 0 {
