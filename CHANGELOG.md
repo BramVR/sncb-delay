@@ -5,3 +5,9 @@
 - `check`: find the planned SNCB/NMBS connection via iRail, merge iRail realtime with manual actuals, reroute missed transfers to the fastest catchable alternative, and evaluate compensation tracks per ticket type (JSON output).
 - `claim`: turn a check result into My NMBS compensation form values (JSON or text); refuses below 60 minutes unless `--force`; never submits.
 - Agent skill `skills/sncb-delay/SKILL.md`.
+- `ingest`: cache official Infrabel actuals locally, from the monthly punctuality file (`--month`, streamed, bounded memory) or the D-1 dataset (`--yesterday`), plus operational points; idempotent temp-file writes; monthly data supersedes D-1; `not_published` with the expected date for months not out yet.
+- `check` on a cached date: actuals from Infrabel only, planned itinerary from the iRail timetable or derived from Infrabel planned times (`planned.basis`), trains missing from the data treated as canceled, fastest catchable alternative from the trains that actually ran, and the official records cited in `actuals.evidence`.
+- `check` on an uncached past date: notes say which `ingest` command covers it, or when Infrabel publishes that month.
+- `scan`: check one departure across a date range (up to 366 days) and list per-date status, ready claim forms for 60+ minute delays and the season-ticket frequent-delay count; dates without data are `unknown`, never on time.
+- `--store DIR` / `SNCB_DELAY_STORE` choose the local store (default: the platform data directory).
+- `check` output: `attribution` is now a list (iRail CC BY 4.0, Infrabel CC0 1.0).
