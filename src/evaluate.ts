@@ -65,7 +65,7 @@ type Walk = {
 // Rounded to whole ms: a fractional-minute delay (seconds / 60) times MINUTE is off by float error.
 const late = (planned: string, delay: Minutes) => fromIso(planned) + Math.round(delay * MINUTE);
 
-function departureTime(leg: Leg): number {
+export function departureTime(leg: Leg): number {
   return late(leg.from.planned, leg.from.delay ?? 0);
 }
 

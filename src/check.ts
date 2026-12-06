@@ -1,12 +1,12 @@
 import { type ActualsSource, type ActualsStatus, applyActuals, type ManualActuals, trainKey, unmatchedTrains } from "./actuals.ts";
 import { CliError } from "./errors.ts";
-import { type Alternative, type ArrivalBasis, evaluate, type FindAlternatives, type Journey, type Leg, type MissedConnection } from "./evaluate.ts";
+import { type Alternative, type ArrivalBasis, departureTime, evaluate, type FindAlternatives, type Journey, type Leg, type MissedConnection } from "./evaluate.ts";
 import { type Day, day as dayModel, type Evidence } from "./history.ts";
 import { expectedPublication, INFRABEL_ATTRIBUTION, type Stations, stations } from "./infrabel.ts";
 import type { Connections, IrailClient } from "./irail.ts";
 import { COMPENSATION_URL_NL, compensation, DELAY_CERTIFICATE_URL, type TicketType, trackRule } from "./rules.ts";
 import { readDay, readPoints } from "./store.ts";
-import { addDays, brusselsInstants, brusselsToEpoch, fromIso, inRepeatedHour, localDate, localTime, toIso } from "./time.ts";
+import { addDays, brusselsInstants, brusselsToEpoch, fromIso, inRepeatedHour, localDate, localTime, MINUTE, toIso } from "./time.ts";
 
 export const IRAIL_ATTRIBUTION = {
   data: "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
@@ -245,9 +245,9 @@ function markOverrides(evidence: Evidence[], legs: Leg[], manual: ManualActuals)
   return notes;
 }
 
-// The instants an observed wall time may name: on the travel date (both in the repeated autumn hour),
-// then the next day. Checked before any request: a time earlier on the clock than --dep means the next
-// day, and must exist there.
+// The instants an observed wall time may name: on the travel date (both in the repeated autumn hour)
+// and the next day. Checked before any request: a time in the spring gap on the day the trip reaches it
+// (the travel date from --dep on, else the next day) does not exist.
 function observedCandidates(q: CheckQuery, wall: string): number[] {
   const sameDay = brusselsInstants(q.date, wall);
   const nextDay = brusselsInstants(addDays(q.date, 1), wall);
@@ -257,14 +257,25 @@ function observedCandidates(q: CheckQuery, wall: string): number[] {
   return [...sameDay, ...nextDay];
 }
 
-const MAX_OBSERVED_AFTER_MS = 24 * 3600_000;
+const MAX_OBSERVED_OFF_PLAN_MS = 12 * 3600_000;
 
-// The earliest candidate at or after the selected journey's planned departure, never --dep's instant:
-// on the autumn change --dep 02:50 names two, and an arrival at 02:10+01:00 follows the first.
-function observedInstant(wall: string, candidates: number[], departureMs: number): string {
-  const at = candidates.find((ms) => ms >= departureMs);
-  if (at === undefined || at - departureMs > MAX_OBSERVED_AFTER_MS) {
-    throw new CliError("invalid_actuals", `observed arrival ${wall} is not within 24 hours after the planned departure ${toIso(departureMs).slice(11)}`);
+// The candidate nearest the selected journey's planned arrival. Never ordered from a departure: --dep
+// may name another instant than the train's (02:50+01:00 for 02:50+02:00), and an HH:MM read against a
+// departure with seconds (17:10:20) rolled 17:10 to the next day. It cannot precede the departure's minute.
+function observedInstant(wall: string, candidates: number[], journey: Journey): string {
+  const first = journey.legs[0]!;
+  const plannedArrival = fromIso(journey.legs.at(-1)!.to.planned);
+  const off = (ms: number) => Math.abs(ms - plannedArrival);
+  const at = candidates.reduce((best, ms) => (off(ms) < off(best) ? ms : best));
+  if (off(at) > MAX_OBSERVED_OFF_PLAN_MS) {
+    throw new CliError("invalid_actuals", `observed arrival ${wall} is not within 12 hours of the planned arrival ${toIso(plannedArrival).slice(11)}`);
+  }
+  const departed = Math.floor(Math.max(fromIso(first.from.planned), departureTime(first)) / MINUTE) * MINUTE;
+  if (at < departed) {
+    throw new CliError(
+      "invalid_actuals",
+      `observed arrival ${wall} (${toIso(at).slice(11)}, nearest the planned arrival) is before the train left ${first.from.station.name} at ${toIso(departed).slice(11)}`,
+    );
   }
   return toIso(at);
 }
@@ -356,7 +367,7 @@ export async function checkTrip(q: CheckQuery, ctx: CheckContext): Promise<Check
 
   const first = planned.legs[0]!;
   const last = planned.legs.at(-1)!;
-  const observedArrival = observedWall === null ? null : observedInstant(observedWall, candidates, fromIso(first.from.planned));
+  const observedArrival = observedWall === null ? null : observedInstant(observedWall, candidates, planned);
 
   const ev = await evaluate(planned, { minTransfer: q.minTransfer, observedArrival }, findAlternatives);
 

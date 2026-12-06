@@ -207,7 +207,7 @@ describe("check", () => {
   it("is not definite with an observed arrival in the repeated autumn hour (02:30 on 2026-10-25)", async () => {
     const run = async (observed: string) => (await runCheck([...AUTUMN_NIGHT, "--offline", "--observed-arrival", observed], autumnNightDeps(0))).output as Check;
     const ambiguous = await run("02:30");
-    // The earliest instance after the 01:40+02:00 departure; the other is as likely.
+    // The instance nearest the planned 01:50+02:00; the other is as likely.
     assert.deepEqual([ambiguous.actualArrival, ambiguous.arrivalBasis, ambiguous.certainty.definite], ["2026-10-25T02:30:00+02:00", "observed", false]);
     assert.deepEqual(ambiguous.certainty.reasons, [
       "the observed arrival 02:30 (--delay/--observed-arrival flags) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart",
@@ -217,9 +217,9 @@ describe("check", () => {
     assert.equal((await run("03:30")).certainty.definite, true);
   });
 
-  // The reviewer's case: --dep 02:50 names 02:50+01:00, but the one train left at 02:50+02:00. Read
-  // after that instant, 02:10 is 02:10+01:00 the same night, not 02:10 the next day (1,450 min, definite).
-  it("places an observed arrival after the selected train's departure, not after --dep's instant (02:50+02:00, observed 02:10)", async () => {
+  // --dep 02:50 names 02:50+01:00, but the one train left at 02:50+02:00 and was planned at 02:00+01:00.
+  // 02:10 is 02:10+01:00 the same night, nearest the plan, not 02:10 the next day (1,450 min, definite).
+  it("places an observed arrival nearest the selected train's planned arrival (02:50+02:00, planned 02:00+01:00, observed 02:10)", async () => {
     const departure = "2026-10-25T02:50:00+02:00";
     const deps = oneTrainDeps(departure, "2026-10-25T02:00:00+01:00", 0);
     const out = (await runCheck([...oneTrainArgs(departure), "--offline", "--ticket", "flex", "--observed-arrival", "02:10"], deps)).output as Check;
@@ -227,18 +227,47 @@ describe("check", () => {
     await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(out) }), (err) => err instanceof CliError && err.code === "claim_not_eligible");
   });
 
-  it("rolls an observed arrival earlier on the clock than the departure to the next day (23:30, observed 00:20)", async () => {
+  it("reads an observed arrival past midnight as the next day when that is nearest the planned arrival (23:30, planned 23:55, observed 00:20)", async () => {
     const departure = "2026-12-04T23:30:00+01:00";
-    const deps = oneTrainDeps(departure, "2026-12-04T23:50:00+01:00", 0);
+    const deps = oneTrainDeps(departure, "2026-12-04T23:55:00+01:00", 0);
     const out = (await runCheck([...oneTrainArgs(departure), "--offline", "--observed-arrival", "00:20"], deps)).output as Check;
-    assert.deepEqual([out.actualArrival, out.delayMinutes, out.certainty.definite], ["2026-12-05T00:20:00+01:00", 30, true]);
+    assert.deepEqual([out.actualArrival, out.delayMinutes, out.certainty.definite], ["2026-12-05T00:20:00+01:00", 25, true]);
   });
 
-  // The autumn night has 25 hours: 01:20 the next day is 24 h 40 min after 01:40+02:00.
-  it("rejects an observed arrival more than 24 hours after the planned departure", async () => {
+  // The reviewer's case A: an HH:MM has no seconds, so 17:10 against a 17:10:20 departure is the same
+  // minute, 20 min early, not 17:10 the next day (a definite 1,420-min claim).
+  it("reads an observed arrival in the departure's own minute as that day (17:10:20, planned 17:30, observed 17:10)", async () => {
+    const departure = "2026-12-04T17:10:20+01:00";
+    const deps = oneTrainDeps(departure, "2026-12-04T17:30:00+01:00", 0);
+    const out = (await runCheck([...oneTrainArgs(departure), "--offline", "--ticket", "flex", "--observed-arrival", "17:10"], deps)).output as Check;
+    assert.deepEqual([out.actualArrival, out.delayMinutes], ["2026-12-04T17:10:00+01:00", -20]);
+    await assert.rejects(runClaim([], { readInput: async () => JSON.stringify(out) }), (err) => err instanceof CliError && err.code === "claim_not_eligible");
+  });
+
+  // The reviewer's case B: 17:00 is nearest the planned 17:30 that day, and the train had not left yet
+  // (main read it as 17:00 the next day, a 1,410-min claim).
+  it("rejects an observed arrival before the train left (17:10:20, planned 17:30, observed 17:00)", async () => {
+    const departure = "2026-12-04T17:10:20+01:00";
     await assert.rejects(
-      runCheck([...AUTUMN_NIGHT, "--offline", "--observed-arrival", "01:20"], autumnNightDeps(0)),
-      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /not within 24 hours after the planned departure 01:40:00\+02:00/.test(err.message),
+      runCheck([...oneTrainArgs(departure), "--offline", "--observed-arrival", "17:00"], oneTrainDeps(departure, "2026-12-04T17:30:00+01:00", 0)),
+      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /before the train left/.test(err.message),
+    );
+  });
+
+  it("rejects an observed arrival before the train's actual departure (17:10 left 30 min late, observed 17:35)", async () => {
+    const departure = "2026-12-04T17:10:00+01:00";
+    await assert.rejects(
+      runCheck([...oneTrainArgs(departure), "--observed-arrival", "17:35"], oneTrainDeps(departure, "2026-12-04T17:30:00+01:00", 1800)),
+      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /before the train left Puurs at 17:40/.test(err.message),
+    );
+  });
+
+  // 14:00 that day is 12 h 10 min after the planned 01:50; the next day is further.
+  it("rejects an observed arrival more than 12 hours from the planned arrival (01:40, planned 01:50, observed 14:00)", async () => {
+    const departure = "2026-12-04T01:40:00+01:00";
+    await assert.rejects(
+      runCheck([...oneTrainArgs(departure), "--offline", "--observed-arrival", "14:00"], oneTrainDeps(departure, "2026-12-04T01:50:00+01:00", 0)),
+      (err: unknown) => err instanceof CliError && err.code === "invalid_actuals" && /within 12 hours of the planned arrival/.test(err.message),
     );
   });
 
