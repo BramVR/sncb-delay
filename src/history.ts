@@ -23,6 +23,9 @@ const iso = (seconds: number) => toIso(seconds * 1000);
 // Exact official delay as fractional minutes: evaluate then lands on the official second.
 const minutes = (seconds: number) => seconds / 60;
 
+// An overlaid stop carries only the official outcome: never an iRail forecast flag.
+const official = (s: Stop, delay: number | null, canceled: boolean): Stop => ({ station: s.station, planned: s.planned, delay, canceled });
+
 const departs = (s: StopRecord, mode: Mode) => (s.plannedDep === null ? null : mode === "planned" ? s.plannedDep : s.actualDep);
 const arrives = (s: StopRecord, mode: Mode) => (s.plannedArr === null ? null : mode === "planned" ? s.plannedArr : s.actualArr);
 
@@ -184,7 +187,7 @@ export function day(data: DayData, places: Stations) {
         if (from === null || to === null) {
           const missing = from === null ? leg.from.station.name : leg.to.station.name;
           notes.push(`${missing} is not an Infrabel operational point by that name; actuals for ${leg.train} stay unknown.`);
-          return { ...leg, from: { ...leg.from, delay: null }, to: { ...leg.to, delay: null } };
+          return { ...leg, from: official(leg.from, null, leg.from.canceled), to: official(leg.to, null, leg.to.canceled) };
         }
         const number = trainNumber(leg.train);
         if (number !== null) labels.set(number, leg.train);
@@ -194,7 +197,7 @@ export function day(data: DayData, places: Stations) {
         if (!run || b < 0 || a < 0) {
           const where = !run ? "" : b < 0 ? ` at ${leg.from.station.name}` : ` at ${leg.to.station.name}`;
           notes.push(`${leg.train} not in Infrabel data for ${data.date}${where}: did not run or did not stop; treated as canceled.`);
-          return { ...leg, from: { ...leg.from, delay: null, canceled: !run || b < 0 }, to: { ...leg.to, delay: null, canceled: true } };
+          return { ...leg, from: official(leg.from, null, !run || b < 0), to: official(leg.to, null, true) };
         }
         const board = run.stops[b]!;
         const alight = run.stops[a]!;
@@ -211,8 +214,8 @@ export function day(data: DayData, places: Stations) {
         // Delays against the itinerary's planned time, so planned + delay lands on the official actual time.
         return {
           ...leg,
-          from: { ...leg.from, delay: board.actualDep === null ? null : minutes(board.actualDep - planDep), canceled: false },
-          to: { ...leg.to, delay: alight.actualArr === null ? null : minutes(alight.actualArr - planArr), canceled: false },
+          from: official(leg.from, board.actualDep === null ? null : minutes(board.actualDep - planDep), false),
+          to: official(leg.to, alight.actualArr === null ? null : minutes(alight.actualArr - planArr), false),
         };
       });
       return { journey: { legs }, notes };
