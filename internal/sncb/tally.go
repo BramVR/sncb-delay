@@ -215,10 +215,10 @@ type tallyWindow struct {
 // filingWindows splits the counted trips into deadlines' disjoint bundles, so a denser later bundle
 // never hides an earlier one that closes sooner. A bundle holds every counted trip dated first to
 // last; no candidate pair touches them, so a later answer about another trip leaves it intact.
-// Open windows come first, soonest closing first; passed ones last.
+// Windows not passed yet come first by closing date; passed ones last.
 func filingWindows(qualifying []tallyTrip, today string) []tallyWindow {
 	out := []tallyWindow{}
-	for _, b := range bundles(tripDates(qualifying, func(t tallyTrip) string { return t.Date })) {
+	for _, b := range bundles(tripDates(qualifying)) {
 		w := tallyWindow{First: b[0], Last: b[len(b)-1], Count: len(b), Basis: bundleBasis}
 		fw := filingWindow(w.First, bundleBasis)
 		w.Opens, w.Closes = fw.Opens, fw.Closes
@@ -242,10 +242,10 @@ func windowLast(dates []string, first string) string {
 	return last
 }
 
-func tripDates[T any](items []T, date func(T) string) []string {
-	out := make([]string, len(items))
-	for i, it := range items {
-		out[i] = date(it)
+func tripDates(trips []tallyTrip) []string {
+	out := make([]string, len(trips))
+	for i, t := range trips {
+		out[i] = t.Date
 	}
 	return out
 }
@@ -411,7 +411,7 @@ func runTally(args []string, d Deps) (any, error) {
 		}
 	}
 
-	dates := tripDates(qualifying, func(t tallyTrip) string { return t.Date })
+	dates := tripDates(qualifying)
 	known := bestWindow(dates)
 	var reached *bool
 	switch {
@@ -420,10 +420,11 @@ func runTally(args []string, d Deps) (any, error) {
 	case bestWindow(possible).Count < frequentCount:
 		reached = ptr(false)
 	}
-	window := Obj{{"first", known.First}, {"last", nil}, {"count", known.Count}, {"reached", reached}}
+	var last any
 	if known.First != nil {
-		window[1].Value = windowLast(dates, *known.First)
+		last = windowLast(dates, *known.First)
 	}
+	window := Obj{{"first", known.First}, {"last", last}, {"count", known.Count}, {"reached", reached}}
 
 	doc := Obj{{"schema", tallySchema}, {"store", store}}
 	if p != nil {
