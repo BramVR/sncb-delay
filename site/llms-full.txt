@@ -161,7 +161,7 @@ sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] 
                      [--format json|ics] [--store DIR]
 ```
 
-Run `deadlines` first. It lists every claim window from the travel log, soonest first. Add `--include unlogged` to see scanned trips that still need a `log confirm`, and ask the traveller about each. Start with `expires-soon` items. For each confirmed `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file of the closing days.
+Run `deadlines` first. It lists every claim window from the travel log, soonest first. Add `--include unlogged` to see scanned trips that still need a `log confirm`, and ask the traveller about each. Start with `expires-soon` items. For each confirmed `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file, one all-day event per item (the closing day, or the whole filing window for `frequent-delays`); with no items it exits 1 with `no_deadlines`.
 
 ## Output schemas
 

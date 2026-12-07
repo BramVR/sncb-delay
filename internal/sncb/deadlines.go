@@ -87,27 +87,24 @@ func qualifies(t scannedTrip) bool {
 	return t.definite && t.delayMinutes != nil && *t.delayMinutes >= qualifyingMinutes
 }
 
-// bundles splits sorted qualifying dates into disjoint bundles of 10+ within 6 months: scan's densest
-// window first, so the first bundle matches scan's filingWindow, then the densest of the dates left.
-// A denser later bundle must not hide an earlier one that is about to close.
+// bundles splits sorted qualifying dates into disjoint bundles, earliest first: each starts at the
+// earliest date left with 10+ dates within 6 months of it, and takes them all. Not scan's densest
+// window: a denser later bundle must not hide an earlier one that closes sooner. On one cluster the two agree.
 func bundles(dates []string) [][]string {
 	var out [][]string
-	for {
-		best := bestWindow(dates)
-		if best.Count < frequentCount {
-			return out
+	for i := 0; i < len(dates); {
+		end := addMonths(dates[i], frequentWindowMonths)
+		j := i
+		for j < len(dates) && dates[j] < end {
+			j++
 		}
-		end := addMonths(*best.First, frequentWindowMonths)
-		var in, rest []string
-		for _, d := range dates {
-			if d >= *best.First && d < end {
-				in = append(in, d)
-			} else {
-				rest = append(rest, d)
-			}
+		if j-i < frequentCount {
+			i++
+			continue
 		}
-		out, dates = append(out, in), rest
+		out, i = append(out, dates[i:j]), j
 	}
+	return out
 }
 
 // bundleItems finds a route's frequent-delays bundles (trips in date order): from confirmed dates

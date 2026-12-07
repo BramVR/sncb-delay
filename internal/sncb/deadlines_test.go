@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -150,9 +149,14 @@ func TestDeadlineEveryDisjointBundle(t *testing.T) {
 		items[1]["opensOn"] != "2027-04-01" || items[1]["status"] != "not-yet-open" || len(items[1]["dates"].([]any)) != 11 {
 		t.Fatalf("bundles: %v", items)
 	}
-	// The first bundle is scan's: the densest window of all the dates.
-	if fw := filingWindow(*bestWindow(append(slices.Clone(march), october...)).First, bundleBasis); items[1]["closesOn"] != fw.Closes {
-		t.Errorf("densest bundle %v, scan says %v", items[1], fw)
+	// A bundle borrows a later date when that makes ten: March 7-15 plus September 6 close today, and
+	// September 7-16 still make a second bundle.
+	split := deadlinesDeps(t, "2026-12-07")
+	seedLog(t, split, fixtureRoute, logConfirmed, 35, true, march[:9]...)
+	seedLog(t, split, fixtureRoute, logConfirmed, 35, true, "2026-09-06", "2026-09-07", "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-12", "2026-09-13", "2026-09-14", "2026-09-15", "2026-09-16")
+	got := deadlineItemsOf(t, mustRun(t, []string{"deadlines"}, split, 0))
+	if len(got) != 2 || got[0]["closesOn"] != "2026-12-07" || len(got[0]["dates"].([]any)) != 10 || got[1]["opensOn"] != "2027-03-07" {
+		t.Errorf("split bundles: %v", got)
 	}
 
 	seedLog(t, d, fixtureRoute, logUnlogged, 35, true, "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10")

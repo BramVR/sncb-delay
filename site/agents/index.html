@@ -124,7 +124,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <pre tabindex="0" aria-label="deadlines synopsis" data-lang="sh">sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged]
                      [--format json|ics] [--store DIR]
 </pre>
-      <p>Run <code>deadlines</code> first. It lists every claim window from the travel log, soonest first. Add <code>--include unlogged</code> to see scanned trips that still need a <code>log confirm</code>, and ask the traveller about each. Start with <code>expires-soon</code> items. For each confirmed <code>occasional-long-delay</code> item, run <code>check</code> and <code>claim</code> for that date. <code>--format ics</code> gives the traveller a calendar file of the closing days.</p>
+      <p>Run <code>deadlines</code> first. It lists every claim window from the travel log, soonest first. Add <code>--include unlogged</code> to see scanned trips that still need a <code>log confirm</code>, and ask the traveller about each. Start with <code>expires-soon</code> items. For each confirmed <code>occasional-long-delay</code> item, run <code>check</code> and <code>claim</code> for that date. <code>--format ics</code> gives the traveller a calendar file, one all-day event per item (the closing day, or the whole filing window for <code>frequent-delays</code>); with no items it exits 1 with <code>no_deadlines</code>.</p>
     </section>
 
     <section id="schemas" aria-labelledby="schemas-h">
