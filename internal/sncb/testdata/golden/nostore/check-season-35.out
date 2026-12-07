@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 2,
+  "rulesVersion": 3,
   "query": {
     "date": "2026-12-04",
     "from": "Puurs",
@@ -199,7 +199,7 @@ exit 0
           "basis": "if this trip is the first qualifying delay"
         },
         "conditions": [
-          "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
           "50% of the journey price per qualifying delay.",
           "File between 6 and 9 months after the first qualifying delay.",
           "A single check only tells whether this trip counts as one qualifying delay."

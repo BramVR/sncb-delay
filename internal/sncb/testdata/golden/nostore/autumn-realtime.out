@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 2,
+  "rulesVersion": 3,
   "query": {
     "date": "2026-10-25",
     "from": "Puurs",
@@ -102,6 +102,24 @@ exit 0
           "Ticket must be valid at the time of the delay.",
           "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
           "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      },
+      {
+        "track": "frequent-delays",
+        "reached": true,
+        "thresholdMinutes": 30,
+        "rate": 0.5,
+        "filingWindow": {
+          "opens": "2027-04-25",
+          "closes": "2027-07-25",
+          "basis": "if this trip is the first qualifying delay"
+        },
+        "conditions": [
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "50% of the journey price per qualifying delay.",
+          "File between 6 and 9 months after the first qualifying delay.",
+          "A single check only tells whether this trip counts as one qualifying delay."
         ],
         "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
       }
