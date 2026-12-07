@@ -209,7 +209,7 @@ The frequent-delays tally for one corridor, from `tally`. `route` is the station
 - `2`: no matching departure, or an ambiguous one.
 - `3`: `claim` refused.
 
-Errors print `{"error": {"code", "message"}}` on stdout, sometimes with more fields. What to do per code:
+Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines), sometimes with more fields. What to do per code:
 
 | Code | Exit | What to do |
 | --- | --- | --- |

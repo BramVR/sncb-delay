@@ -280,7 +280,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
         <li><code>2</code>: no matching departure, or an ambiguous one.</li>
         <li><code>3</code>: <code>claim</code> refused.</li>
       </ul>
-      <p>Errors print <code>{"error": {"code", "message"}}</code> on stdout, sometimes with more fields. What to do per code:</p>
+      <p>Errors print <code>{"error": {"code", "message"}}</code> on stdout (a <code>claim --format text</code> refusal prints the same as text lines), sometimes with more fields. What to do per code:</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Code</th><th>Exit</th><th>What to do</th></tr></thead>
