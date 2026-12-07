@@ -394,15 +394,21 @@ func pagesByTime(t *testing.T, pages map[string]string) Fetch {
 	}
 }
 
-// A window that saw 02:00 at both autumn instants, on two pages, holds two trips in one wall minute:
-// it reports ambiguous_departure, never the train of the first page.
-func TestWindowSeesBothAutumnInstantsOfAMinute(t *testing.T) {
+// In the hour repeated by the autumn clock change a wall minute names two instants, and the window's
+// pages need not agree with a minute's own reply on which; the window settles no departure there, not
+// even one the travel log confirms by its wall minute.
+func TestWindowSettlesNothingInTheRepeatedAutumnHour(t *testing.T) {
 	first := time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC).Unix() // 02:00+02:00
 	d := testDeps(t, nil)
-	d.Fetch = pagesByTime(t, map[string]string{"0159": oneTrainPage(first), "0201": oneTrainPage(first + 3600)})
-	doc := mustRun(t, checkArgs("2026-10-25", "--dep-from", "01:59", "--dep-to", "02:00"), d, 2)
-	if errorCode(doc) != "ambiguous_departure" {
-		t.Fatalf("one wall minute at two instants resolved: %v", doc)
+	d.StoreDir = filepath.Join(t.TempDir(), "store")
+	d.Fetch = pagesByTime(t, map[string]string{"0159": oneTrainPage(first), "0200": oneTrainPage(first), "0201": oneTrainPage(first + 3600)})
+	window := checkArgs("2026-10-25", "--dep-from", "01:59", "--dep-to", "02:00")
+	if doc := mustRun(t, window, d, 2); errorCode(doc) != "ambiguous_window" || !strings.Contains(errorMessage(doc), "repeated by the autumn clock change") {
+		t.Fatalf("a repeated-hour departure settled the window: %v", doc)
+	}
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-25", "--dep", "02:00"}, octTrip...), d, 0)
+	if doc := mustRun(t, window, d, 2); errorCode(doc) != "ambiguous_window" {
+		t.Fatalf("a wall-minute confirmation settled a repeated-hour window: %v", doc)
 	}
 }
 
