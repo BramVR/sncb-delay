@@ -214,8 +214,7 @@ func userVersion(t *testing.T, d Deps) string {
 	return sqlRows(t, d, "PRAGMA user_version")[0]
 }
 
-// claimOn is the golden eligible check moved to r, its query and the first and last station of its
-// journey, as check writes them for r; so claim consults the log for r.
+// claimOn is the golden eligible check with its query moved to r, so claim consults the log for r.
 func claimOn(t *testing.T, r route) string {
 	t.Helper()
 	var doc map[string]any
@@ -224,9 +223,6 @@ func claimOn(t *testing.T, r route) string {
 	}
 	q := doc["query"].(map[string]any)
 	q["from"], q["to"], q["dep"] = r.from, r.to, r.dep
-	legs := doc["planned"].(map[string]any)["legs"].([]any)
-	legs[0].(map[string]any)["from"].(map[string]any)["station"].(map[string]any)["name"] = r.from
-	legs[len(legs)-1].(map[string]any)["to"].(map[string]any)["station"].(map[string]any)["name"] = r.to
 	text, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -1017,153 +1013,42 @@ func TestDatedReadsUseTheDateIndex(t *testing.T) {
 	}
 }
 
-// puursOnceBerchem is a SYNTHETIC earlier catalog: ptcar 977 (Puurs) is not in it yet and ptcar 139
-// (Antwerpen-Berchem) carries Puurs as its French name. A write under it pins "puurs" to 139; the
-// fixture catalog then gives the name to 977, as Infrabel reassigning a name would.
-func puursOnceBerchem(t *testing.T) []Point {
-	t.Helper()
-	var old []Point
-	for _, p := range fixturePoints(t) {
-		if p.Ptcar == 977 {
-			continue
-		}
-		if p.Ptcar == 139 {
-			p.CommercialFr = "Puurs"
-		}
-		old = append(old, p)
-	}
-	return old
-}
-
-// The recorded 2026-10-07 17:06 from Puurs ran 60 minutes late, definite. With "puurs" pinned to
-// ptcar 139, where the Antwerpen-Berchem trip of that day is confirmed, scan must not save that delay
-// as the confirmed trip's: check measured the journey from today's Puurs, ptcar 977 (review round 3).
-func TestScanNeverCountsAnotherStationsDelay(t *testing.T) {
-	const date = "2026-10-07"
-	for name, scanArgs := range map[string][]string{
-		"exact":  onRoute(fixtureRoute, "scan", "--since", date, "--until", date),
-		"window": {"scan", "--since", date, "--until", date, "--from", fixtureRoute.from, "--to", fixtureRoute.to, "--dep", "17:06", "--window", "30"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := octoberDeps(t)
-			withCatalog(t, d, puursOnceBerchem(t))
-			mustRun(t, onRoute(claimNL, "log", "confirm", "--date", date), d, 0)
-			if got := sqlRows(t, d, "SELECT point FROM stations WHERE name = 'puurs'"); !reflect.DeepEqual(got, []string{"PTCAR:139"}) {
-				t.Fatalf("puurs pinned to %v", got)
-			}
-			withCatalog(t, d, fixturePoints(t))
-			if check := mustRun(t, onRoute(fixtureRoute, "check", "--date", date), d, 0); check["delayMinutes"] != 60.0 {
-				t.Fatalf("the Puurs journey measures %v min", check["delayMinutes"])
-			}
-
-			doc := mustRun(t, scanArgs, d, 0)
-			day := daysByDate(t, doc)[date]
-			reason, _ := day["reason"].(string)
-			if day["status"] != "unknown" || day["delayMinutes"] != nil || len(claimDates(doc)) != 0 ||
-				!strings.Contains(reason, "Infrabel point 139") || !strings.Contains(reason, "point 977") {
-				t.Errorf("scan reports the Puurs journey for the route pinned to 139: %v, claims %v", day, doc["claims"])
-			}
-			saved := sqlRows(t, d, "SELECT route, delay_minutes, definite FROM scanned ORDER BY route")
-			if len(saved) == 0 || saved[0] != "PTCAR:139|PTCAR:1161|17:06 NULL 0" {
-				t.Errorf("the day is saved without a result, so tally sees the trip: %v", saved)
-			}
-			for _, row := range saved {
-				if !strings.HasSuffix(row, " NULL 0") {
-					t.Errorf("a result measured from ptcar 977 is saved: %s", row)
-				}
-			}
-			counted := mustRun(t, []string{"tally", "--from", claimNL.from, "--to", claimNL.to, "--since", date, "--until", date}, d, 0)
-			if got := listOf(t, counted, "qualifying"); len(got) != 0 {
-				t.Errorf("tally counts the Puurs delay for the confirmed Antwerpen-Berchem trip: %v", got)
-			}
-		})
-	}
-}
-
-// claim reads the log entry of the route its check's query names only when the checked journey runs
-// between that route's stations. With "puurs" pinned to ptcar 139, a check of today's Puurs (ptcar
-// 977) is neither vouched for by the confirmed Antwerpen-Berchem trip nor stopped as that trip's skip.
-func TestClaimNeverReadsAnotherStationsLogEntry(t *testing.T) {
-	const date = "2026-10-07"
-	d := octoberDeps(t)
-	withCatalog(t, d, puursOnceBerchem(t))
-	mustRun(t, onRoute(claimNL, "log", "confirm", "--date", date), d, 0)
-	withCatalog(t, d, fixturePoints(t))
-	code, check := runAny(onRoute(fixtureRoute, "check", "--date", date), d)
-	if code != 0 {
-		t.Fatalf("check: exit %d\n%s", code, check)
-	}
-	d.ReadInput = func(string) (string, error) { return check, nil }
-	for _, logged := range []string{"confirm", "skip"} {
-		mustRun(t, onRoute(claimNL, "log", logged, "--date", date), d, 0)
-		doc := mustRun(t, []string{"claim"}, d, 3)
-		e := doc["error"].(map[string]any)
-		if msg := errorMessage(doc); e["log"] != nil || !strings.Contains(msg, "Infrabel point 139") || !strings.Contains(msg, "point 977") {
-			t.Errorf("after log %s of the Antwerpen-Berchem trip: %v", logged, doc)
-		}
-	}
-	forced := mustRun(t, []string{"claim", "--force"}, d, 0)
-	if w, _ := forced["warning"].(string); !strings.Contains(w, "point 977") {
-		t.Errorf("forced: %v", forced)
-	}
-}
-
 // The recorded 2026-10-25 01:40 Puurs → Antwerpen-Berchem ran 72 minutes late, definite, and iRail
-// answers with the Dutch name whichever name was asked. Under a SYNTHETIC catalog in which that name
-// finds no single point (ptcar 139 keeps only its French names, or a second station carries the Dutch
-// one), the journey's station is unknown, not another station: the trip confirmed under the French
-// name keeps its scan result and its claim, as before #41 (review round 6).
-func TestJourneyStationOfNoSinglePointIsNotAnotherStation(t *testing.T) {
+// answers with the Dutch name whichever name was asked. Its reply is trusted to match the stations
+// queried, as before #41: a scan under the French name is saved for the route queried, which is the
+// trip confirmed under the Dutch name, and claim reads the log entry of the route its check queried.
+func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
 	const date = "2026-10-25"
-	r := route{"Puurs", "Anvers-Berchem", "01:40"}
+	nl, fr := route{"Puurs", "Antwerpen-Berchem", "01:40"}, route{"Puurs", "Anvers-Berchem", "01:40"}
 	recorded := goldenStepNamed(t, "autumn-realtime").Served
 	served := maps.Clone(recorded)
 	for u, reply := range recorded {
 		served[strings.Replace(u, "&to=Antwerpen-Berchem&", "&to=Anvers-Berchem&", 1)] = reply
 	}
-	for name, catalog := range map[string]func(Point) []Point{
-		"unnamed": func(berchem Point) []Point {
-			berchem.NameNl, berchem.CommercialNl, berchem.NameFr = "", "", "ANVERS-BERCHEM"
-			return []Point{berchem}
-		},
-		"ambiguous": func(berchem Point) []Point {
-			return []Point{berchem, {Ptcar: 99139, CommercialNl: "Antwerpen-Berchem", Classification: berchem.Classification}}
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := profileDeps(t, nil)
-			d.Fetch = fixtureFetch(t, served, false, nil)
-			var points []Point
-			for _, p := range fixturePoints(t) {
-				if p.Ptcar == 139 {
-					points = append(points, catalog(p)...)
-				} else {
-					points = append(points, p)
-				}
-			}
-			withCatalog(t, d, points)
-			mustRun(t, onRoute(r, "log", "confirm", "--date", date), d, 0)
-			if got := sqlRows(t, d, "SELECT name FROM stations WHERE point = 'PTCAR:139'"); !reflect.DeepEqual(got, []string{"anvers-berchem"}) {
-				t.Fatalf("names pinned to ptcar 139: %v", got)
-			}
-			code, check := runAny(onRoute(r, "check", "--date", date, "--ticket", "flex"), d)
-			if code != 0 || !strings.Contains(check, `"name": "Antwerpen-Berchem"`) || !strings.Contains(check, `"delayMinutes": 72,`) {
-				t.Fatalf("check: exit %d\n%s", code, check)
-			}
+	d := profileDeps(t, nil)
+	d.Fetch = fixtureFetch(t, served, false, nil)
+	withCatalog(t, d, fixturePoints(t))
+	mustRun(t, onRoute(nl, "log", "confirm", "--date", date), d, 0)
 
-			doc := mustRun(t, onRoute(r, "scan", "--since", date, "--until", date, "--ticket", "flex"), d, 0)
-			day := daysByDate(t, doc)[date]
-			if day["status"] != "delayed" || day["delayMinutes"] != 72.0 || day["log"] != "confirmed" || !reflect.DeepEqual(claimDates(doc), []any{date}) {
-				t.Errorf("scan: %v, claims %v", day, claimDates(doc))
-			}
-			if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || delayOf(entries[0]) != 72.0 {
-				t.Errorf("log show: want the confirmed trip with its 72-minute scan: %v", entries)
-			}
-			d.ReadInput = func(string) (string, error) { return check, nil }
-			if code, out := runAny([]string{"claim", "--format", "text"}, d); code != 0 {
-				t.Errorf("claim on the confirmed trip: exit %d\n%s", code, out)
-			}
-		})
+	doc := mustRun(t, onRoute(fr, "scan", "--since", date, "--until", date, "--ticket", "flex"), d, 0)
+	day := daysByDate(t, doc)[date]
+	if day["status"] != "delayed" || day["delayMinutes"] != 72.0 || day["log"] != "confirmed" || !reflect.DeepEqual(claimDates(doc), []any{date}) {
+		t.Errorf("scan under the French name: %v, claims %v", day, claimDates(doc))
+	}
+	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || delayOf(entries[0]) != 72.0 {
+		t.Errorf("log show: want the one confirmed trip with its 72-minute scan: %v", entries)
+	}
+	counted := mustRun(t, []string{"tally", "--from", nl.from, "--to", nl.to, "--since", date, "--until", date}, d, 0)
+	if got := listOf(t, counted, "qualifying"); len(got) != 1 {
+		t.Errorf("tally: want the trip counted once: %v", got)
+	}
+	code, check := runAny(onRoute(fr, "check", "--date", date, "--ticket", "flex"), d)
+	if code != 0 || !strings.Contains(check, `"name": "Antwerpen-Berchem"`) {
+		t.Fatalf("check under the French name: exit %d\n%s", code, check)
+	}
+	d.ReadInput = func(string) (string, error) { return check, nil }
+	if code, out := runAny([]string{"claim", "--format", "text"}, d); code != 0 {
+		t.Errorf("claim on the confirmed trip: exit %d\n%s", code, out)
 	}
 }
 

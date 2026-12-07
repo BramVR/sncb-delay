@@ -231,12 +231,9 @@ func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *str
 
 func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	var dates []scannedDate
-	id, err := readIdentity(ctx.store)
-	if err != nil {
-		return nil, err
-	}
 	confirmed := map[string][]string{}
 	if q.Window != nil {
+		var err error
 		if confirmed, err = confirmedInWindow(ctx.store, q.From, q.To, *q.Window, q.Since, q.Until); err != nil {
 			return nil, err
 		}
@@ -265,11 +262,6 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 				d.cands = []candidateCheck{{dep: q.Dep, err: ce}}
 			} else {
 				d.none = ce
-			}
-		}
-		for i, c := range d.cands {
-			if c.check != nil {
-				d.cands[i].err = id.strayedCheck(route{q.From, q.To, c.dep}, c.check)
 			}
 		}
 		dates = append(dates, d)

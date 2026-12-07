@@ -773,7 +773,7 @@ func runClaim(args []string, d Deps) (any, error) {
 	}
 	var logged logStatus
 	if c.trip != nil {
-		reason, status, err := claimLogReason(d.store(f.str("store")), f.str("store"), c.date, *c.trip, c.from, c.to)
+		reason, status, err := claimLogReason(d.store(f.str("store")), f.str("store"), c.date, *c.trip)
 		if err != nil {
 			return nil, err
 		}
