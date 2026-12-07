@@ -1,17 +1,15 @@
 package sncb
 
-// Replays testdata/golden/scenarios.json: every scenario of the original TypeScript test suite, with
-// the exact stdout and exit code the TypeScript CLI printed. Run `go test ./... -update` to rewrite
-// the expected output after an intended behavior change.
+// Replays testdata/golden/scenarios.json and compares each step's exact stdout and exit code with its
+// .out file. The scenarios started as the old TypeScript test suite; edit scenarios.json by hand to add
+// one. Run `go test ./internal/sncb -update` to rewrite the .out files after an intended behavior change.
 
 import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,20 +20,15 @@ import (
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
-type servedResponse struct {
-	Status int     `json:"status"`
-	Body   *string `json:"body"`
-}
-
 type goldenStep struct {
-	Name   string                    `json:"name"`
-	Args   []string                  `json:"args"`
-	Dump   bool                      `json:"dump"`
-	Now    string                    `json:"now"`
-	Irail  *bool                     `json:"irail"`
-	Served map[string]servedResponse `json:"served"`
-	Stdin  *string                   `json:"stdin"`
-	Files  map[string]string         `json:"files"`
+	Name   string            `json:"name"`
+	Args   []string          `json:"args"`
+	Dump   bool              `json:"dump"`
+	Now    string            `json:"now"`
+	Irail  *bool             `json:"irail"`
+	Served map[string]Served `json:"served"`
+	Stdin  *string           `json:"stdin"`
+	Files  map[string]string `json:"files"`
 }
 
 type goldenGroup struct {
@@ -54,48 +47,26 @@ func fixturesDir(t *testing.T) string {
 }
 
 func readFixture(t *testing.T, ref string) string {
-	if !strings.HasPrefix(ref, "@") {
-		return ref
-	}
-	b, err := os.ReadFile(filepath.Join(fixturesDir(t), ref[1:]))
+	text, err := ReadFixture(fixturesDir(t), ref)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	return text
 }
 
 type fetchCall struct{ url, userAgent string }
 
-// fixtureFetch serves `served` first, then recorded iRail responses by URL (unless irail is false).
-func fixtureFetch(t *testing.T, served map[string]servedResponse, irail bool, calls *[]fetchCall) Fetch {
-	var requests map[string]string
-	b, err := os.ReadFile(filepath.Join(fixturesDir(t), "irail/requests.json"))
+// fixtureFetch is FixtureFetch over test/fixtures, recording each request in calls when it is not nil.
+func fixtureFetch(t *testing.T, served map[string]Served, irail bool, calls *[]fetchCall) Fetch {
+	fetch, err := FixtureFetch(fixturesDir(t), served, irail)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, &requests); err != nil {
-		t.Fatal(err)
-	}
-	byURL := map[string]string{}
-	for name, u := range requests {
-		byURL[u] = name
 	}
 	return func(u string, headers map[string]string) (*Response, error) {
 		if calls != nil {
 			*calls = append(*calls, fetchCall{u, headers["User-Agent"]})
 		}
-		if r, ok := served[u]; ok {
-			body := ""
-			if r.Body != nil {
-				body = readFixture(t, *r.Body)
-			}
-			return &Response{r.Status, io.NopCloser(strings.NewReader(body))}, nil
-		}
-		name, ok := byURL[u]
-		if !ok || !irail {
-			return nil, errors.New("unmapped iRail request in test: " + u)
-		}
-		return &Response{200, io.NopCloser(strings.NewReader(readFixture(t, "@irail/"+name+".json")))}, nil
+		return fetch(u, headers)
 	}
 }
 
@@ -235,7 +206,7 @@ func TestGolden(t *testing.T) {
 					t.Fatal(err)
 				}
 				if got != string(want) {
-					t.Errorf("%s/%s differs from the TypeScript output at %s", group.Name, step.Name, firstDifference(string(want), got))
+					t.Errorf("%s/%s differs from its golden output at %s", group.Name, step.Name, firstDifference(string(want), got))
 				}
 			}
 		})

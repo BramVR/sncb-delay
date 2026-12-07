@@ -350,12 +350,25 @@ Usage:
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
-  sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+  sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
                   [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
+  sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
+                         --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
+  sncb-delay profile list [--store DIR]
+  sncb-delay profile show [--name NAME] [--store DIR]
+  sncb-delay profile remove --name NAME [--store DIR]
+  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
+  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
+                  [--min-transfer MIN] [--store DIR]
+  sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                         [--train TRAIN] [--store DIR]
+  sncb-delay log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                      [--reason TEXT] [--store DIR]
+  sncb-delay log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 ```
@@ -480,7 +493,12 @@ Excerpt: the summary and days fields
     "delayed60": 1,
     "ok": 1,
     "unknown": 0,
-    "noDeparture": 0
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 3
+    }
   },
   "days": [
     {
@@ -495,7 +513,8 @@ Excerpt: the summary and days fields
         "IC 4238"
       ],
       "basis": "irail-timetable",
-      "status": "ok"
+      "status": "ok",
+      "log": "unlogged"
     },
     {
       "date": "2026-10-06",
@@ -510,6 +529,7 @@ Excerpt: the summary and days fields
       ],
       "basis": "irail-timetable",
       "status": "delayed",
+      "log": "unlogged",
       "reached60": false
     },
     {
@@ -525,6 +545,7 @@ Excerpt: the summary and days fields
       ],
       "basis": "irail-timetable",
       "status": "delayed",
+      "log": "unlogged",
       "reached60": true
     }
   ]
@@ -561,11 +582,17 @@ Excerpt: the summary and days fields
     "delayed60": 1,
     "ok": 1,
     "unknown": 0,
-    "noDeparture": 0
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 3
+    }
   },
   "claims": [
     {
       "date": "2026-10-07",
+      "log": "unlogged",
       "deadlinePassed": false,
       "actualArrival": "2026-10-07T19:38:24+02:00",
       "delaySeconds": 3624,
@@ -671,7 +698,8 @@ Excerpt: the summary and days fields
         "IC 4238"
       ],
       "basis": "irail-timetable",
-      "status": "ok"
+      "status": "ok",
+      "log": "unlogged"
     },
     {
       "date": "2026-10-06",
@@ -686,6 +714,7 @@ Excerpt: the summary and days fields
       ],
       "basis": "irail-timetable",
       "status": "delayed",
+      "log": "unlogged",
       "reached60": false
     },
     {
@@ -701,6 +730,7 @@ Excerpt: the summary and days fields
       ],
       "basis": "irail-timetable",
       "status": "delayed",
+      "log": "unlogged",
       "reached60": true
     }
   ],

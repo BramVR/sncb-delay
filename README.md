@@ -40,7 +40,7 @@ go run . --help            # or run without building
 
 Development: `go vet ./...` and `go test ./...`. Tests never touch the network: they replay recorded iRail responses and Infrabel slices from `test/fixtures/`, and `internal/sncb/testdata/golden/` pins the exact stdout and exit code of every test scenario (`go test ./internal/sncb -update` rewrites it after an intended change). Fixtures: `go run ./scripts/record-fixtures` (iRail, network) and `go run ./scripts/slice-infrabel-fixtures MONTHLY_DIR POINTS_JSON D1_CSV` (cuts `test/fixtures/infrabel/` from local Infrabel downloads).
 
-Website: `site/` is published to GitHub Pages. Its examples, rule numbers, install commands and Markdown twins come from real CLI runs on the test fixtures and from this README. After you change install, usage or rules text, run `node scripts/site-examples.ts --write` (Node 24) and commit the result. CI runs `node scripts/site-examples.ts` and `node --test test/site.test.ts`, which fail on any drift. The generator runs the TypeScript reference CLI in `src/`, whose output is byte-identical to the Go binary.
+Website: `site/` is published to GitHub Pages. Its examples, rule numbers, install commands and Markdown twins come from Go CLI runs on the test fixtures (`go run ./scripts/site-run`, the same offline replay as the golden tests) and from this README. After you change install, usage, output or rules text, run `node scripts/site-examples.ts --write` (Node 24 and Go) and commit the result. CI runs `node scripts/site-examples.ts` and `node --test test/site.test.ts`, which fail on any drift.
 
 ## Output and exit codes
 

@@ -99,7 +99,7 @@ func TestOverlayReadsIneligibleOwnTrain(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := testDeps(t, nil)
-	d.Fetch = fixtureFetch(t, map[string]servedResponse{pointsURL: {200, ptr("@infrabel/points.json")}}, false, nil)
+	d.Fetch = fixtureFetch(t, map[string]Served{pointsURL: {200, ptr("@infrabel/points.json")}}, false, nil)
 	if code, doc := runCLI(t, []string{"ingest", "--month", "2026-12", "--file", file, "--store", store}, d); code != 0 {
 		t.Fatalf("ingest: %v", doc)
 	}

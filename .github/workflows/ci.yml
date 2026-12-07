@@ -23,12 +23,15 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
-  # The site's examples, rule numbers, install text and Markdown twins are generated from real CLI runs
-  # (the TypeScript reference, byte-identical to Go) and the README; this fails on any drift.
+  # The site's examples, rule numbers, install text and Markdown twins are generated from Go CLI runs
+  # (go run ./scripts/site-run) and the README; this fails on any drift.
   site:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
