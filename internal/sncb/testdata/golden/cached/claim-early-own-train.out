@@ -1,14 +1,3 @@
 exit 3
-{
-  "error": {
-    "code": "claim_not_eligible",
-    "message": "not claiming: delay of 46 min is below 60; pass --force to print the values anyway",
-    "actualArrival": "2026-09-16T15:53:38+02:00",
-    "delayMinutes": 46,
-    "certainty": {
-      "definite": true,
-      "reasons": [],
-      "nextSteps": []
-    }
-  }
-}
+error: claim_not_eligible
+message: not claiming: delay of 46 min is below 60; pass --force to print the values anyway

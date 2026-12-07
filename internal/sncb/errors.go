@@ -13,6 +13,7 @@ type CliError struct {
 	Message string
 	Exit    int
 	Details Obj
+	Text    string // printed instead of the JSON when set (claim --format text)
 }
 
 func (e *CliError) Error() string { return e.Message }

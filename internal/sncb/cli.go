@@ -792,6 +792,23 @@ func runClaim(args []string, d Deps) (any, error) {
 			e.Details = append(e.Details, KV{"log", logged})
 		}
 		e.Exit = 3
+		if format == "text" {
+			lines := []string{"error: " + e.Code, "message: " + e.Message}
+			for _, r := range c.reasons {
+				lines = append(lines, "reason: "+r)
+			}
+			steps, _ := field(c.certainty, "nextSteps")
+			list, _ := steps.([]any)
+			for _, s := range list {
+				if s, ok := s.(string); ok {
+					lines = append(lines, "nextStep: "+s)
+				}
+			}
+			if logged != "" {
+				lines = append(lines, "log: "+string(logged))
+			}
+			e.Text = strings.Join(lines, "\n") + "\n"
+		}
 		return nil, e
 	}
 
@@ -912,6 +929,9 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 			return 1
 		}
 		output, code = ce.output(), ce.Exit
+		if ce.Text != "" {
+			output = ce.Text
+		}
 	}
 	if r, ok := output.(legSet); ok {
 		output, code = r.doc, r.exit

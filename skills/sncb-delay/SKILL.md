@@ -9,7 +9,7 @@ Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form value
 
 Install with Go 1.24 or newer: `go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` (or `go run . ...`) in a clone.
 
-Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines` and `tally` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching departure or an ambiguous departure or window, 3 claim refused.
+Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines` and `tally` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout; a `claim --format text` refusal prints them as `key: value` lines. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching departure or an ambiguous departure or window, 3 claim refused.
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
