@@ -72,12 +72,12 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
 - When the trip arrives late even without a missed connection, it also searches alternatives from every boarding point (origin and transfers). Only an alternative whose actuals are all known replaces the arrival. A faster option that is on time only per the timetable goes to `fasterIfOnTime` and `notes`; it never lowers the delay on an assumption.
 - `trainsTaken` lists the trains the computed arrival is based on.
 - iRail delays on stops that have not happened yet are marked `forecast: true` and never count as actuals. A computed arrival that is still in the future keeps `actualArrival` at `null` until the journey has finished.
-- If an actual arrival needed for the planned itinerary is unknown, `actualArrival` is `null`, `actuals.available` is `false`, and `notes` say how to supply the missing values. Actuals are never guessed.
+- If an actual arrival needed for the planned itinerary is unknown, `actualArrival` is `null`, `actuals.available` is `false`, `certainty` is not definite, and `notes` and `certainty.nextSteps` say how to supply the missing values. Actuals are never guessed.
 - `--price` adds `amount*` fields to the compensation tracks. Without it there is no money in the output.
 - `--offline` ignores iRail realtime and uses the timetable only (useful with manual actuals).
 - `rulesVersion` (integer, currently `3`) names the rules that computed the document; the schema stays `check@1`. Version 2: actual times in the repeated autumn hour read as missing (see `ingest`), so `claim` trusts the `certainty` of version 2 and later. Version 3: a `flex` ticket gets the `frequent-delays` track. Older documents have no `rulesVersion`.
 - `planned.basis` says where the planned itinerary came from: `irail` (live path), `irail-timetable` or `infrabel-planned` (cached dates).
-- `certainty` says whether the measured delay may be taken as proof: `{ "definite", "reasons", "nextSteps" }`. It is `definite: false`, with one reason each, when the itinerary was derived from Infrabel data (`infrabel-planned`), when the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`) or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30-59, 60+), when the cached alternative search skipped a stop missing its official time, when iRail failed during the search for a faster alternative on a date with no cached Infrabel data (a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept; rerun when iRail answers), or when a manual observed arrival that sets the arrival falls in the repeated autumn hour, or when one sets it in a minute before the trains taken arrive and puts the delay in another band. `check` decides it once; `scan` reports such a date `unknown` with those reasons and `claim` refuses it. It does not judge an unknown arrival: then `actualArrival` is `null` and `claim` refuses on that.
+- `certainty` says whether the measured delay may be taken as proof: `{ "definite", "reasons", "nextSteps" }`. It is `definite: false`, with one reason each, when `actualArrival` is `null` (a train on the plan has no actual time, or a missed leg has no catchable alternative: the steps are the `ingest` command that covers the date, if any, and the delay certificate with manual actuals; or the journey has not finished yet: rerun after arrival), when the itinerary was derived from Infrabel data (`infrabel-planned`), when the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`) or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30-59, 60+), when the cached alternative search skipped a stop missing its official time, when iRail failed during the search for a faster alternative on a date with no cached Infrabel data (a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept; rerun when iRail answers), or when a manual observed arrival that sets the arrival falls in the repeated autumn hour, or when one sets it in a minute before the trains taken arrive and puts the delay in another band. `check` decides it once; `scan` reports such a date `unknown` with those reasons and `claim` refuses it.
 - On the autumn clock change a `--dep` in the repeated hour (02:00-02:59) names two instants. When departures at both match, `check` exits 2 with `ambiguous_departure`, listing each (`departure`, `utcOffset`, `trains`) in `error.departures`, and never picks one by response order; `scan` reports that date `unknown`. Only matches at different UTC offsets are ambiguous: several trains in the same minute at one offset (11:41:00 and 11:41:24) are not, and the earliest planned arrival among them is the plan.
 - When actuals are unavailable for a past date that is not cached, `notes` say which `ingest` command covers it, or when Infrabel will publish that month.
 - Exit codes and error shape: see [Output and exit codes](#output-and-exit-codes).
@@ -176,9 +176,14 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
   "delayMinutes": null,
   "delaySeconds": null,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail keeps realtime for only about 2 days"
+    ],
+    "nextSteps": [
+      "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+    ]
   },
   "missedConnections": [],
   "fastestAlternative": null,
@@ -293,7 +298,7 @@ Runs `check` for the same departure on every matching date (at most 366 days) an
 **A late train in the data is not proof you rode it.** A claim needs that you made that trip with a valid ticket. `scan` lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in `caveat`.
 
 
-- `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`. So is every date whose check is not definite (see `certainty` under [`check`](#check)): `reason` joins `certainty.reasons`, `nextStep` its `nextSteps` (the delay certificate, `--delay` for trains assumed on time, or a rerun when iRail answers). `check` on that date still computes the arrival. So is an `ambiguous_departure` date.
+- `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`. So is every date whose check is not definite (see `certainty` under [`check`](#check)): `reason` joins `certainty.reasons`, `nextStep` its `nextSteps` (the `ingest` command or manual actuals for an unknown arrival, the delay certificate, `--delay` for trains assumed on time, or a rerun when iRail answers). `check` on that date still computes the arrival. So is an `ambiguous_departure` date.
 - `claims`: the claim form values for every 60+ minute date, with `deadlinePassed`, the exact `actualArrival` and `delaySeconds`, the official evidence and the check's notes. Each measured day carries `delaySeconds` too.
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months; `appliesToTicket` is `true` for `season` and `flex`), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source. It counts one departure time only. NMBS does not count a delay on both the outward and the return journey when fewer than 2 hours passed between the outward arrival and the return departure (see [Compensation rules](#compensation-rules)). `scan` does not apply that exclusion; [`tally`](#tally) combines both directions and every departure from the travel log and flags those pairs.
 - `log` on each day and each claim: what the [travel log](#travel-log) records for that date, `confirmed`, `skipped` or `unlogged`. Unlogged is not travelled.
@@ -439,13 +444,18 @@ The check above without actuals is refused (golden `claim-unknown-arrival.out`, 
 {
   "error": {
     "code": "claim_not_eligible",
-    "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
+    "message": "not claiming: actual arrival is unknown; the result is not definite: the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail keeps realtime for only about 2 days; pass --force to print the values anyway",
     "actualArrival": null,
     "delayMinutes": null,
     "certainty": {
-      "definite": true,
-      "reasons": [],
-      "nextSteps": []
+      "definite": false,
+      "reasons": [
+        "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail keeps realtime for only about 2 days"
+      ],
+      "nextSteps": [
+        "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+        "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+      ]
     }
   }
 }

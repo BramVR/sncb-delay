@@ -118,38 +118,13 @@ func weekdayOf(date string) string {
 // Infrabel data shows when the train ran late, never who was on it.
 const travelCaveat = "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming."
 
-func classify(date string, c *CheckOutput, nowMs int64) ScanDay {
+func classify(date string, c *CheckOutput) ScanDay {
 	base := ScanDay{Date: date, Weekday: weekdayOf(date)}
 	// check decides certainty; scan never second-guesses it.
 	if !c.Certainty.Definite {
 		base.Status = "unknown"
 		base.Reason = strings.Join(c.Certainty.Reasons, "; ")
 		base.NextStep = strings.Join(c.Certainty.NextSteps, " ")
-		return base
-	}
-	if c.ActualArrival == nil || c.DelayMinutes == nil || c.DelaySeconds == nil {
-		official := slices.ContainsFunc(c.Actuals.Sources, func(s any) bool { _, ok := s.(InfrabelSource); return ok })
-		base.Status = "unknown"
-		if official {
-			var kept []string
-			for _, n := range c.Notes {
-				if !strings.HasPrefix(n, "Next steps") {
-					kept = append(kept, n)
-				}
-			}
-			base.Reason = fmt.Sprintf("Infrabel data for %s does not settle the arrival: %s", date, strings.Join(kept, " "))
-			base.NextStep = certificateStep
-		} else {
-			why := "; iRail realtime is gone after about 2 days"
-			if slices.ContainsFunc(c.Notes, func(n string) bool { return strings.Contains(n, "not finished") }) {
-				why = " and the journey has not finished"
-			}
-			base.Reason = fmt.Sprintf("no official actuals stored for %s%s", date, why)
-			base.NextStep = ingestAdvice(date, nowMs)
-			if base.NextStep == "" {
-				base.NextStep = certificateStep
-			}
-		}
 		return base
 	}
 	base.DelayMinutes = c.DelayMinutes
@@ -352,7 +327,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			day.Log = resolved.log
 		default:
 			c := resolved.check
-			day = classify(d.date, c, ctx.now())
+			day = classify(d.date, c)
 			day.Log = resolved.log
 			if day.Status == "delayed" && *day.Reached60 {
 				form := claimForm(c.claimable())
@@ -361,7 +336,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			}
 		}
 		if q.Window != nil {
-			day.Candidates = projectAll(d.date, d.cands, ctx.now())
+			day.Candidates = projectAll(d.date, d.cands)
 			// An incomplete list may miss the departure taken, so even all-on-time candidates settle nothing.
 			if day.Status == "needs-choice" && (d.incomplete != "" || slices.ContainsFunc(day.Candidates, func(c windowCandidate) bool { return c.Status != "ok" })) {
 				undecided = append(undecided, d.date)
