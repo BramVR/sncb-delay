@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -136,6 +137,47 @@ func TestDeadlineBundleMatchesScanFilingWindow(t *testing.T) {
 	}
 }
 
+// A denser bundle later in the year must not hide an earlier one closing today; with unlogged
+// included, a further candidate bundle from the dates left shows up unconfirmed.
+func TestDeadlineEveryDisjointBundle(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	march := []string{"2026-03-07", "2026-03-08", "2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14", "2026-03-15", "2026-03-16"}
+	october := []string{"2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-10", "2026-10-11"}
+	seedLog(t, d, fixtureRoute, logConfirmed, 35, true, march...)
+	seedLog(t, d, fixtureRoute, logConfirmed, 35, true, october...)
+	items := deadlineItemsOf(t, mustRun(t, []string{"deadlines"}, d, 0))
+	if len(items) != 2 || items[0]["closesOn"] != "2026-12-07" || items[0]["status"] != "expires-soon" || items[0]["daysRemaining"] != 0.0 ||
+		items[1]["opensOn"] != "2027-04-01" || items[1]["status"] != "not-yet-open" || len(items[1]["dates"].([]any)) != 11 {
+		t.Fatalf("bundles: %v", items)
+	}
+	// The first bundle is scan's: the densest window of all the dates.
+	if fw := filingWindow(*bestWindow(append(slices.Clone(march), october...)).First, bundleBasis); items[1]["closesOn"] != fw.Closes {
+		t.Errorf("densest bundle %v, scan says %v", items[1], fw)
+	}
+
+	seedLog(t, d, fixtureRoute, logUnlogged, 35, true, "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10")
+	with := ofKind(deadlineItemsOf(t, mustRun(t, []string{"deadlines", "--include", "unlogged"}, d, 0)), "frequent-delays")
+	if len(with) != 3 || with[0]["confirmed"] != true || with[2]["confirmed"] != true || with[1]["confirmed"] != false ||
+		with[1]["opensOn"] != "2026-12-01" || len(with[1]["unconfirmedDates"].([]any)) != 10 {
+		t.Errorf("with unlogged: %v", with)
+	}
+}
+
+func TestDeadlineFrequentEventSpansItsWindow(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	seedLog(t, d, fixtureRoute, logConfirmed, 35, true, tenDelays...)
+	var out bytes.Buffer
+	if code := Main([]string{"deadlines", "--format", "ics"}, d, &out); code != 0 {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	ics := strings.ReplaceAll(out.String(), "\r\n ", "")
+	for _, want := range []string{"DTSTART;VALUE=DATE:20261104\r\n", "DTEND;VALUE=DATE:20270205\r\n", "SUMMARY:SNCB claim window open until 2027-02-04: Puurs → Turnhout\r\n"} {
+		if !strings.Contains(ics, want) {
+			t.Errorf("missing %q in %s", want, ics)
+		}
+	}
+}
+
 func TestDeadlineBundlesFollowTheProfileTicket(t *testing.T) {
 	d := deadlinesDeps(t, "2026-12-07")
 	seedLog(t, d, fixtureRoute, logConfirmed, 35, true, tenDelays...)
@@ -226,10 +268,9 @@ func TestDeadlinesWithoutStoreCreateNothing(t *testing.T) {
 		!reflect.DeepEqual(summary["byStatus"], map[string]any{"expires-soon": 0.0, "open": 0.0, "not-yet-open": 0.0, "passed": 0.0}) {
 		t.Errorf("empty: %v", doc)
 	}
-	var out bytes.Buffer
-	if code := Main([]string{"deadlines", "--format", "ics"}, d, &out); code != 0 ||
-		out.String() != "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//sncb-delay//deadlines//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nEND:VCALENDAR\r\n" {
-		t.Errorf("empty calendar: %d %q", code, out.String())
+	// RFC 5545 needs at least one component; nothing is invented to fill an empty calendar.
+	if e := mustRun(t, []string{"deadlines", "--format", "ics"}, d, 1)["error"].(map[string]any); e["code"] != "no_deadlines" {
+		t.Errorf("empty calendar: %v", e)
 	}
 	if _, err := os.Stat(d.StoreDir); !os.IsNotExist(err) {
 		t.Fatalf("deadlines created the store: %v", err)
@@ -244,7 +285,7 @@ func TestDeadlinesICS(t *testing.T) {
 	odd := route{"Brussels-Central; Gare, Bruxelles", "Liège-Guillemins Liège-Guillemins Liège-Guillemins Liège-Guillemins Été", "08:00"}
 	d := deadlinesDeps(t, "2026-12-07")
 	seedLog(t, d, odd, logConfirmed, 75, true, "2026-11-02")
-	seedLog(t, d, odd, logConfirmed, 75, true, "2026-08-03") // passed: no event
+	seedLog(t, d, odd, logConfirmed, 75, true, "2026-08-03") // passed: still one event, sorted last
 	seedLog(t, d, fixtureRoute, logUnlogged, 64, true, "2026-11-20")
 	args := []string{"deadlines", "--include", "unlogged", "--since", "2026-08-01"}
 	items := deadlineItemsOf(t, mustRun(t, args, d, 0))
@@ -278,13 +319,13 @@ func TestDeadlinesICS(t *testing.T) {
 		}
 		return vals
 	}
-	if b, e := len(field("BEGIN:VEVENT")), len(field("END:VEVENT")); b != 2 || e != 2 {
+	if b, e := len(field("BEGIN:VEVENT")), len(field("END:VEVENT")); b != 3 || e != 3 {
 		t.Fatalf("events: %d begin, %d end", b, e)
 	}
-	if got := field("DTSTART;VALUE=DATE:"); !reflect.DeepEqual(got, []string{"20270202", "20270220"}) {
+	if got := field("DTSTART;VALUE=DATE:"); !reflect.DeepEqual(got, []string{"20270202", "20270220", "20261103"}) {
 		t.Errorf("DTSTART: %v", got)
 	}
-	if got := field("DTEND;VALUE=DATE:"); !reflect.DeepEqual(got, []string{"20270203", "20270221"}) {
+	if got := field("DTEND;VALUE=DATE:"); !reflect.DeepEqual(got, []string{"20270203", "20270221", "20261104"}) {
 		t.Errorf("DTEND: %v", got)
 	}
 	summaries := field("SUMMARY:")
@@ -307,7 +348,7 @@ func TestDeadlinesICS(t *testing.T) {
 	later.Now = func() int64 { return epochMs(t, "2026-12-07T20:00:00Z") }
 	var again bytes.Buffer
 	Main(append(args, "--format", "ics"), later, &again)
-	if uids := field("UID:"); len(uids) != 2 || !strings.Contains(again.String(), "UID:"+uids[0]) || !strings.Contains(again.String(), "UID:"+uids[1]) {
+	if uids := field("UID:"); len(uids) != 3 || !strings.Contains(again.String(), "UID:"+uids[0]) || !strings.Contains(again.String(), "UID:"+uids[2]) {
 		t.Errorf("UIDs change between runs: %v", uids)
 	}
 }

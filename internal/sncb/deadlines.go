@@ -87,45 +87,78 @@ func qualifies(t scannedTrip) bool {
 	return t.definite && t.delayMinutes != nil && *t.delayMinutes >= qualifyingMinutes
 }
 
-// bundleItem finds a route's frequent-delays bundle (trips in date order): confirmed dates alone
-// first, then, with unlogged included, confirmed and unlogged together, flagged unconfirmed.
-func bundleItem(trips []scannedTrip, leg string, includeUnlogged bool, today string) (deadlineItem, bool) {
-	var confirmed, all []string
+// bundles splits sorted qualifying dates into disjoint bundles of 10+ within 6 months: scan's densest
+// window first, so the first bundle matches scan's filingWindow, then the densest of the dates left.
+// A denser later bundle must not hide an earlier one that is about to close.
+func bundles(dates []string) [][]string {
+	var out [][]string
+	for {
+		best := bestWindow(dates)
+		if best.Count < frequentCount {
+			return out
+		}
+		end := addMonths(*best.First, frequentWindowMonths)
+		var in, rest []string
+		for _, d := range dates {
+			if d >= *best.First && d < end {
+				in = append(in, d)
+			} else {
+				rest = append(rest, d)
+			}
+		}
+		out, dates = append(out, in), rest
+	}
+}
+
+// bundleItems finds a route's frequent-delays bundles (trips in date order): from confirmed dates
+// alone first, then, with unlogged included, from the confirmed dates left and the unlogged ones,
+// flagged unconfirmed. Each such bundle holds an unlogged date: the confirmed ones left make no 10.
+func bundleItems(trips []scannedTrip, leg string, includeUnlogged bool, today string) []deadlineItem {
+	var confirmed, unloggedDates []string
 	unlogged := map[string]bool{}
 	for _, t := range trips {
 		switch {
 		case !qualifies(t):
 		case t.status == logConfirmed:
 			confirmed = append(confirmed, t.date)
-			all = append(all, t.date)
 		case t.status == logUnlogged && includeUnlogged:
 			unlogged[t.date] = true
-			all = append(all, t.date)
+			unloggedDates = append(unloggedDates, t.date)
 		}
 	}
-	dates, isConfirmed := confirmed, true
-	best := bestWindow(confirmed)
-	if best.Count < frequentCount && includeUnlogged {
-		dates, isConfirmed, best = all, false, bestWindow(all)
-	}
-	if best.Count < frequentCount {
-		return deadlineItem{}, false
-	}
-	first := *best.First
-	end := addMonths(first, frequentWindowMonths)
-	in, unconfirmed := []string{}, []string(nil)
-	for _, d := range dates {
-		if d >= first && d < end {
-			in = append(in, d)
+	var items []deadlineItem
+	add := func(dates []string, isConfirmed bool) {
+		var unconfirmed []string
+		for _, d := range dates {
 			if unlogged[d] {
 				unconfirmed = append(unconfirmed, d)
 			}
 		}
+		fw := filingWindow(dates[0], bundleBasis)
+		item := newDeadline(trackFrequent, trips[0], leg, dates, &fw.Opens, fw.Closes, fw.Basis, today)
+		item.UnconfirmedDates, item.Confirmed, item.CertaintyDefinite = unconfirmed, isConfirmed, true
+		items = append(items, item)
 	}
-	fw := filingWindow(first, bundleBasis)
-	item := newDeadline(trackFrequent, trips[0], leg, in, &fw.Opens, fw.Closes, fw.Basis, today)
-	item.UnconfirmedDates, item.Confirmed, item.CertaintyDefinite = unconfirmed, isConfirmed, true
-	return item, true
+	used := map[string]bool{}
+	for _, b := range bundles(confirmed) {
+		add(b, true)
+		for _, d := range b {
+			used[d] = true
+		}
+	}
+	if includeUnlogged {
+		left := slices.Clone(unloggedDates)
+		for _, d := range confirmed {
+			if !used[d] {
+				left = append(left, d)
+			}
+		}
+		slices.Sort(left)
+		for _, b := range bundles(left) {
+			add(b, false)
+		}
+	}
+	return items
 }
 
 // deadlineItems turns scanned days into claim windows. Skipped trips never count; unlogged ones only
@@ -151,9 +184,7 @@ func deadlineItems(trips []scannedTrip, legs map[string]string, withFrequent, in
 	}
 	if withFrequent {
 		for _, key := range routes {
-			if item, ok := bundleItem(byRoute[key], legs[key], includeUnlogged, today); ok {
-				items = append(items, item)
-			}
+			items = append(items, bundleItems(byRoute[key], legs[key], includeUnlogged, today)...)
 		}
 	}
 	slices.SortFunc(items, func(a, b deadlineItem) int {
@@ -240,6 +271,10 @@ func runDeadlines(args []string, d Deps) (any, error) {
 	withFrequent := p == nil || p.Ticket == "season"
 	items := deadlineItems(trips, legs, withFrequent, len(include) > 0, today)
 	if format == "ics" {
+		// RFC 5545 wants at least one component, and an event with no window behind it would be invented.
+		if len(items) == 0 {
+			return nil, cliError("no_deadlines", "no claim windows to put in a calendar; run sncb-delay deadlines (with --include unlogged) to see what the travel log holds")
+		}
 		return deadlinesICS(items, d.Now()), nil
 	}
 
@@ -269,7 +304,8 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		KV{"summary", summary}, KV{"items", items}, KV{"note", deadlinesNote}), nil
 }
 
-// deadlinesICS writes one all-day event per open or upcoming window, on the closing day (RFC 5545).
+// deadlinesICS writes one all-day event per item (RFC 5545): on the closing day, or for a
+// frequent-delays bundle from the day its window opens through the day it closes.
 func deadlinesICS(items []deadlineItem, now int64) string {
 	var b strings.Builder
 	line := func(s string) {
@@ -281,12 +317,13 @@ func deadlinesICS(items []deadlineItem, now int64) string {
 	}
 	stamp := time.UnixMilli(now).UTC().Format("20060102T150405Z")
 	for _, it := range items {
-		if it.Status == statusPassed {
-			continue
-		}
 		key := route{it.Route.From, it.Route.To, it.Route.Dep}.key()
 		uid := sha256.Sum256([]byte(it.Kind + "\x1f" + key + "\x1f" + it.Dates[0]))
-		summary := "SNCB claim window closes: " + it.Route.From + " → " + it.Route.To
+		start, summary := it.ClosesOn, "SNCB claim window closes: "
+		if it.OpensOn != nil {
+			start, summary = *it.OpensOn, "SNCB claim window open until "+it.ClosesOn+": "
+		}
+		summary += it.Route.From + " → " + it.Route.To
 		desc := []string{"Kind: " + it.Kind, "Route: " + it.Route.From + " → " + it.Route.To + ", departure " + it.Route.Dep}
 		if it.Leg != "" {
 			desc = append(desc, "Leg: "+it.Leg)
@@ -308,7 +345,7 @@ func deadlinesICS(items []deadlineItem, now int64) string {
 			"BEGIN:VEVENT",
 			"UID:" + hex.EncodeToString(uid[:])[:32] + "@sncb-delay",
 			"DTSTAMP:" + stamp,
-			"DTSTART;VALUE=DATE:" + strings.ReplaceAll(it.ClosesOn, "-", ""),
+			"DTSTART;VALUE=DATE:" + strings.ReplaceAll(start, "-", ""),
 			"DTEND;VALUE=DATE:" + strings.ReplaceAll(addDays(it.ClosesOn, 1), "-", ""),
 			"SUMMARY:" + escapeICS(summary),
 			"DESCRIPTION:" + escapeICS(strings.Join(desc, "\n")),

@@ -1042,7 +1042,7 @@ A late train is not a trip taken. After a scan, record each delayed date in the 
 - A confirmed 60+ minute trip closes 3 months after its travel date, the same deadline `check` gives. A route with at least 10 confirmed 30+ minute delays within 6 months opens 6 months and closes 9 months after the first one, the same window `scan` gives.
 - Each window has a `status`: `expires-soon` (14 days or fewer left), `open`, `not-yet-open` or `passed`.
 - `--include unlogged` adds scanned trips you have not confirmed yet, marked `confirmed: false`. Confirm them with `log confirm` before filing. Skipped trips never appear.
-- `--format ics` prints a calendar file with one all-day event on each closing day. It is a reminder: nothing is filed, and there are no amounts.
+- `--format ics` prints a calendar file with one all-day event per window: on the closing day, or across the whole frequent-delay window. It is a reminder: nothing is filed, and there are no amounts.
 
 The [deadlines section of the README](https://github.com/BramVR/sncb-delay#deadlines) documents every field.
 
