@@ -56,6 +56,7 @@ type Alternative struct {
 type Evaluation struct {
 	PlannedArrival     string
 	ActualArrival      *string
+	ComputedArrival    *string // of TrainsTaken, before any observed arrival
 	ArrivalBasis       *string
 	DelayMinutes       *int
 	DelaySeconds       *int64
@@ -406,6 +407,7 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 	}
 	if t.arrival != nil {
 		ev.TrainsTaken = trainsOf(t.taken)
+		ev.ComputedArrival = ptr(toIso(*t.arrival))
 	}
 	return ev, nil
 }

@@ -275,7 +275,11 @@ type measured struct {
 	fasterSearchFailure         string
 }
 
-type observation struct{ arrival, label string }
+// computed is the arrival of the trains taken by their own times, nil when they have none.
+type observation struct {
+	arrival, label string
+	computed       *string
+}
 
 // certaintyOf is the one place that decides whether a result is proof; scan and claim only read it.
 func certaintyOf(m measured) Certainty {
@@ -324,6 +328,14 @@ func certaintyOf(m measured) Certainty {
 	if o := m.observed; o != nil && inRepeatedHour(floorDiv(fromIso(o.arrival), 1000)) {
 		reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart", o.arrival[11:16], o.label))
 		steps.add(fmt.Sprintf(`Get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" instead of an observed arrival.`, delayCertificateURL))
+	}
+	// An observed minute that ends before the trains taken arrive matches none of them: a mistyped minute,
+	// or an arrival by other means. Like fasterIfOnTime, it counts only when the two delays differ in band.
+	if o := m.observed; o != nil && o.computed != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
+		if late := int(math.Floor(float64(fromIso(*o.computed)-fromIso(m.plannedArrival)) / minuteMs)); band(*m.delayMinutes) != band(late) {
+			reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) matches no train: the trains taken arrive at %s (%d min late), and the observed %d min is in another delay band", o.arrival[11:16], o.label, (*o.computed)[11:19], late, *m.delayMinutes))
+			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
+		}
 	}
 	return Certainty{len(reasons) == 0, reasons, steps.values()}
 }
@@ -702,7 +714,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	// counts as deciding: the wall time's other instant could be the earlier one.
 	var deciding *observation
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
-		deciding = &observation{*observedArrival, q.manual.Label}
+		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
 	}
 	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
