@@ -1067,7 +1067,7 @@ The [deadlines section of the README](https://github.com/BramVR/sncb-delay#deadl
 - Trips between the two stations count in either direction and at any departure, when you confirmed them with `log confirm` and their scan is definite with 30 minutes or more. Scanned delays you have not confirmed are listed in `unloggedDelayed` and never counted.
 - When both an outward and a return trip were delayed 30 minutes or more and less than 2 hours passed between the outward arrival and the return departure (same day or across midnight), the pair is listed in `excluded` with the gap. The official page does not say which of the two is excluded, so you decide for your claim; tally leaves both out. A pair is listed, and neither trip counts, also while the other trip is not yet confirmed or has no definite result; its `nextStep` says what settles it.
 - The official text says "vertraging" on both journeys with no threshold. A pair where the other trip was late by less than 30 minutes is not flagged, but NMBS may still apply the rule there.
-- It shows how many delays count and how many are still `needed`. Once 10 count within 6 months, each `filingWindows` entry says when to file: 6 to 9 months after its first delay, open ones first by closing date, passed last. Its delays are settled and in no pair, so later answers about other trips never invalidate it.
+- It shows how many delays count and how many are still `needed`. Once 10 count within 6 months, each `filingWindows` entry says when to file: 6 to 9 months after its first delay, those not passed yet first by closing date, passed last. Its delays are settled and in no pair, so later answers about other trips never invalidate it.
 - A profile whose ticket is not a season ticket is refused with `track_not_applicable`. Nothing is filed, and there are no amounts.
 
 The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) documents every field.
@@ -1553,7 +1553,7 @@ Run against recorded iRail responses and a slice of Infrabel's official October 
 
 - An outward and a return trip (same day or across midnight) with less than 2 hours between the outward arrival and the return departure are listed in `excluded`, with the gap and the official wording. The page does not say which of the two is excluded, so you decide for your claim; tally leaves both out, also while the other trip is unconfirmed or has no definite result. A return late by less than 30 minutes is not flagged, but NMBS may still apply the rule to it.
 - Scanned delays you have not confirmed, and trips without a definite result, are listed apart. They never count, but they can still change the answer.
-- Once 10 count within 6 months, `filingWindows` gives the dates to file between and the days left, open ones first by closing date, passed last. Each window's delays are settled, so answers about other trips never invalidate it.
+- Once 10 count within 6 months, `filingWindows` gives the dates to file between and the days left, those not passed yet first by closing date, passed last. Each window's delays are settled, so answers about other trips never invalidate it.
 
 It never files: you enter the claim in My NMBS yourself. The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) documents every field.
 
