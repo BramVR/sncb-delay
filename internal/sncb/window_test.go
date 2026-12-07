@@ -21,7 +21,7 @@ func octDeps(t *testing.T, calls *[]fetchCall) Deps {
 	d := testDeps(t, calls)
 	d.StoreDir = filepath.Join(t.TempDir(), "store")
 	ingestDeps := d
-	ingestDeps.Fetch = fixtureFetch(t, map[string]servedResponse{pointsURL: {200, ptr("@infrabel/points.json")}}, false, nil)
+	ingestDeps.Fetch = fixtureFetch(t, map[string]Served{pointsURL: {200, ptr("@infrabel/points.json")}}, false, nil)
 	mustRun(t, []string{"ingest", "--month", "2026-10", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202610.csv")}, ingestDeps, 0)
 	return d
 }

@@ -73,3 +73,4 @@ ac32f4b4d7c308d8 reroute-missing-departure/check.out
 2a5b4da6a6686a28 ticket-validity/check-no-ice.out
 e5dcbc773e953edd timetable-assumption/check.out
 9bb422d8416ebfe4 wall-minute/check-planned-seconds.out
+a32daf85a07d701d window/check-single.out
