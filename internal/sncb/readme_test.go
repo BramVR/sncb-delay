@@ -22,15 +22,16 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 	lines := strings.Split(string(text), "\n")
 	checked := 0
 	for i := 0; i < len(lines); i++ {
-		if strings.HasPrefix(lines[i], "```") { // a block no citation introduced: skip its content
-			for open := lines[i]; i+1 < len(lines) && !closesFence(lines[i+1], open); i++ {
+		if f, ok := openFence(lines[i]); ok { // a block no citation introduced: skip its content
+			for i+1 < len(lines) && !f.closedBy(lines[i+1]) {
+				i++
 			}
 			i++
 			continue
 		}
 		// A paragraph may wrap: read it whole, joining its lines with spaces.
 		start := i
-		for i < len(lines) && lines[i] != "" && !strings.HasPrefix(lines[i], "```") {
+		for i < len(lines) && lines[i] != "" && !isFence(lines[i]) {
 			i++
 		}
 		para := strings.Join(lines[start:i], " ")
@@ -39,12 +40,13 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 		for fence < len(lines) && lines[fence] == "" {
 			fence++
 		}
-		if len(names) != 1 || fence == i || fence >= len(lines) || !strings.HasPrefix(lines[fence], "```") {
+		if len(names) != 1 || fence == i || fence >= len(lines) || !isFence(lines[fence]) {
 			continue // no block of its own: a golden cited in prose only
 		}
+		f, _ := openFence(lines[fence])
 		at := start + 1 // README line number of the citing paragraph
 		end := fence + 1
-		for end < len(lines) && !closesFence(lines[end], lines[fence]) {
+		for end < len(lines) && !f.closedBy(lines[end]) {
 			end++
 		}
 		block := strings.Join(lines[fence+1:end], "\n") + "\n"
@@ -74,10 +76,63 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 	}
 }
 
-// closesFence: a run of backticks at least as long as the opener's closes its block (CommonMark).
-func closesFence(line, open string) bool {
-	run := len(open) - len(strings.TrimLeft(open, "`"))
-	return len(line) >= run && strings.Trim(line, "`") == ""
+// fence is an open fenced code block, recognized by CommonMark's rules (spec 0.31.2, 4.5): up to 3
+// spaces of indent, then 3 or more backticks or tildes; a backtick opener's info string has no
+// backtick. A guessed rule ("starts with ```") failed four reviews in a row.
+type fence struct {
+	char byte
+	n    int
+}
+
+// fenceRun splits off up to 3 spaces of indent and the run of one fence character.
+func fenceRun(line string) (char byte, n int, rest string, ok bool) {
+	s := strings.TrimLeft(line, " ")
+	if len(line)-len(s) > 3 || s == "" || (s[0] != '`' && s[0] != '~') {
+		return 0, 0, "", false
+	}
+	rest = strings.TrimLeft(s, s[:1])
+	return s[0], len(s) - len(rest), rest, true
+}
+
+func openFence(line string) (fence, bool) {
+	c, n, rest, ok := fenceRun(line)
+	if !ok || n < 3 || (c == '`' && strings.Contains(rest, "`")) {
+		return fence{}, false
+	}
+	return fence{c, n}, true
+}
+
+func isFence(line string) bool { _, ok := openFence(line); return ok }
+
+// closedBy: the same character, at least as many, then only spaces or tabs.
+func (f fence) closedBy(line string) bool {
+	c, n, rest, ok := fenceRun(line)
+	return ok && c == f.char && n >= f.n && strings.Trim(rest, " \t") == ""
+}
+
+func TestReadmeFenceRules(t *testing.T) {
+	for _, tc := range []struct {
+		open, line    string
+		opens, closes bool
+	}{
+		{"```", "```json", true, false},
+		{"```", "````inline code````", false, false}, // backticks in a backtick info string: not a fence
+		{"```", "~~~", true, false},                  // a tilde run never closes a backtick fence
+		{"````", "```", true, false},                 // shorter than the opener
+		{"````", "  ````", true, true},               // indented closer
+		{"````", "````  \t", true, true},             // trailing whitespace
+		{"```", "``` x", true, false},                // trailing text
+		{"```", "    ```", false, false},             // 4 spaces: indented code, not a fence
+		{"~~~", "~~~~", true, true},
+	} {
+		f, _ := openFence(tc.open)
+		if opens := isFence(tc.line); opens != tc.opens {
+			t.Errorf("isFence(%q) = %v, want %v", tc.line, opens, tc.opens)
+		}
+		if closes := f.closedBy(tc.line); closes != tc.closes {
+			t.Errorf("fence %q closedBy(%q) = %v, want %v", tc.open, tc.line, closes, tc.closes)
+		}
+	}
 }
 
 func firstDiff(want, got string) string {
