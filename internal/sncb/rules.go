@@ -72,6 +72,13 @@ func ticketTracks(ticket string) []string {
 	return []string{trackLongDelay}
 }
 
+// The claim anchors, shared by compensation, scan and deadlines.
+func claimDeadline(travelDate string) string { return addMonths(travelDate, 3) }
+
+func filingWindow(first, basis string) *FilingWindow {
+	return &FilingWindow{addMonths(first, 6), addMonths(first, 9), basis}
+}
+
 func compensation(ticket string, delayMinutes *int, travelDate string, priceEur *float64) Compensation {
 	out := Compensation{Ticket: ticket, Tracks: []TrackResult{}}
 	for _, track := range ticketTracks(ticket) {
@@ -91,12 +98,12 @@ func compensation(ticket string, delayMinutes *int, travelDate string, priceEur 
 			return Nullable{Set: true, Value: ptr(0.0)}
 		}
 		if track == trackLongDelay {
-			r.ClaimDeadline = addMonths(travelDate, 3)
+			r.ClaimDeadline = claimDeadline(travelDate)
 			if priceEur != nil {
 				r.AmountEur = amount(1)
 			}
 		} else {
-			r.FilingWindow = &FilingWindow{addMonths(travelDate, 6), addMonths(travelDate, 9), "if this trip is the first qualifying delay"}
+			r.FilingWindow = filingWindow(travelDate, "if this trip is the first qualifying delay")
 			if priceEur != nil {
 				r.AmountEurPerQualifyingDelay = amount(0.5)
 			}
