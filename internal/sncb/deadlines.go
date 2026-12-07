@@ -265,11 +265,7 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		p, legs = &loaded, map[string]string{}
-		ids := logStations(l, store)
-		for _, leg := range loaded.Legs {
-			legs[ids.routeID(route{leg.From, leg.To, leg.Dep})] = leg.ID
-		}
+		p, legs = &loaded, logStations(l, store).legs(loaded)
 	}
 	trips := []scannedTrip{}
 	if l != nil {

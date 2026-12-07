@@ -292,20 +292,17 @@ func tallyCorridor(f flags, store string, ids stationIDs) (corridor, *profile, m
 			KV{"nextStep", next})
 	}
 	c := corridor{p.Legs[0].From, p.Legs[0].To, ids}
-	legs := map[string]string{}
 	var pairs []string
 	for _, leg := range p.Legs {
-		key := ids.routeID(route{leg.From, leg.To, leg.Dep})
-		if _, on := c.direction(key); !on {
+		if _, on := c.direction(ids.routeID(route{leg.From, leg.To, leg.Dep})); !on {
 			pairs = append(pairs, leg.From+" – "+leg.To)
 		}
-		legs[key] = leg.ID
 	}
 	if len(pairs) > 0 {
 		return corridor{}, nil, nil, usageError("profile %s has legs on more than one station pair (%s and %s); run tally --from STATION --to STATION for one",
 			p.Name, c.from+" – "+c.to, strings.Join(pairs, ", "))
 	}
-	return c, &p, legs, nil
+	return c, &p, ids.legs(p), nil
 }
 
 // corridorTrips lists the corridor's scanned trips and its confirmed trips never scanned, in date

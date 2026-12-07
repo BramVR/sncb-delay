@@ -155,6 +155,19 @@ func (ids stationIDs) station(name string) string { return ids.part(normalizeSta
 
 func (ids stationIDs) routeID(r route) string { return ids.canon(r.key()) }
 
+// legs maps the route id of each leg of p to the leg's id. Legs that read as one route (two names
+// of a station at one minute) give it the first one's id, so every command labels a trip alike.
+func (ids stationIDs) legs(p profile) map[string]string {
+	out := map[string]string{}
+	for _, leg := range p.Legs {
+		id := ids.routeID(route{leg.From, leg.To, leg.Dep})
+		if _, seen := out[id]; !seen {
+			out[id] = leg.ID
+		}
+	}
+	return out
+}
+
 // identity tells whether a checked journey ran on a route as the travel log keeps it. The log keeps a
 // typed name on its pin, then the catalog. check reads a journey's stations by today's catalog, so a
 // journey's station is the catalog's point for it, then its pin.

@@ -185,10 +185,11 @@ func showLog(f flags, store string) (any, error) {
 	out := Obj{{"schema", logShowSchema}, {"store", store}}
 	if p != nil {
 		out = append(out, KV{"profile", p.Name})
+		legs := logStations(l, store).legs(*p)
 		kept := []logEntry{}
 		for _, e := range entries {
-			if i := slices.IndexFunc(p.Legs, func(leg profileLeg) bool { return l.routeID(route{leg.From, leg.To, leg.Dep}) == e.route }); i >= 0 {
-				e.Leg = p.Legs[i].ID
+			if leg, ok := legs[e.route]; ok {
+				e.Leg = leg
 				kept = append(kept, e)
 			}
 		}
