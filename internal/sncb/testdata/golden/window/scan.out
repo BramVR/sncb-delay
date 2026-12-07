@@ -159,8 +159,8 @@ exit 0
       "weekday": "sat",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "Infrabel data for 2026-10-10 does not settle the arrival: Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv). L 4441 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 13269 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 4241 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. No catchable alternative found from Antwerpen-Berchem.",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals.",
+      "reason": "the actual arrival is unknown: no catchable alternative found from Antwerpen-Berchem in the Infrabel data for 2026-10-10",
+      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM.",
       "candidates": [
         {
           "departure": "17:36",
@@ -174,7 +174,7 @@ exit 0
           "plannedArrival": "21:54",
           "status": "unknown",
           "log": "unlogged",
-          "reason": "Infrabel data for 2026-10-10 does not settle the arrival: Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv). L 4441 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 13269 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 4241 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. No catchable alternative found from Antwerpen-Berchem."
+          "reason": "the actual arrival is unknown: no catchable alternative found from Antwerpen-Berchem in the Infrabel data for 2026-10-10"
         }
       ]
     },

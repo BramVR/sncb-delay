@@ -90,23 +90,23 @@ type candidateCheck struct {
 	repeatedHour bool
 }
 
-func (c candidateCheck) project(date string, nowMs int64) windowCandidate {
+func (c candidateCheck) project(date string) windowCandidate {
 	out := windowCandidate{Departure: c.dep, Trains: []string{}, Log: c.log}
 	if c.err != nil {
 		out.Status, out.Reason = "unknown", c.err.Message
 		return out
 	}
-	day := classify(date, c.check, nowMs)
+	day := classify(date, c.check)
 	out.Trains = trainsOf(c.check.Planned.Legs)
 	out.PlannedArrival = hhmm(c.check.Planned.Arrival)
 	out.Status, out.DelayMinutes, out.Reason = day.Status, day.DelayMinutes, day.Reason
 	return out
 }
 
-func projectAll(date string, cands []candidateCheck, nowMs int64) []windowCandidate {
+func projectAll(date string, cands []candidateCheck) []windowCandidate {
 	out := make([]windowCandidate, len(cands))
 	for i, c := range cands {
-		out[i] = c.project(date, nowMs)
+		out[i] = c.project(date)
 	}
 	return out
 }
@@ -379,7 +379,7 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 		}
 		return c.check, nil
 	}
-	return nil, ambiguousWindow(q, w, found, projectAll(q.date, found.cands, ctx.now()), ctx.storeFlag)
+	return nil, ambiguousWindow(q, w, found, projectAll(q.date, found.cands), ctx.storeFlag)
 }
 
 // autumnGap: the iRail URL names a wall-clock minute, so paging cannot reach the second pass of the
