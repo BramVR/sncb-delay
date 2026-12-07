@@ -29,15 +29,19 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 		}
 		para := strings.Join(lines[start:i], " ")
 		names := readmeGolden.FindAllStringSubmatch(para, -1)
-		if len(names) != 1 || i+1 >= len(lines) || lines[i] != "" || !strings.HasPrefix(lines[i+1], "```") {
+		fence := i
+		for fence < len(lines) && lines[fence] == "" {
+			fence++
+		}
+		if len(names) != 1 || fence == i || fence >= len(lines) || !strings.HasPrefix(lines[fence], "```") {
 			continue // no block of its own: a golden cited in prose only
 		}
 		at := start + 1 // README line number of the citing paragraph
-		end := i + 2
+		end := fence + 1
 		for end < len(lines) && lines[end] != "```" {
 			end++
 		}
-		block := strings.Join(lines[i+2:end], "\n") + "\n"
+		block := strings.Join(lines[fence+1:end], "\n") + "\n"
 		i = end
 		name := names[0][1]
 		paths, _ := filepath.Glob(filepath.Join("testdata", "golden", "*", name))
