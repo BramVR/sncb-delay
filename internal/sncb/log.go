@@ -186,9 +186,8 @@ func showLog(f flags, store string) (any, error) {
 	if p != nil {
 		out = append(out, KV{"profile", p.Name})
 		kept := []logEntry{}
-		places := storeStations(store)
 		for _, e := range entries {
-			if i := slices.IndexFunc(p.Legs, func(leg profileLeg) bool { return places.routeKey(route{leg.From, leg.To, leg.Dep}) == e.route }); i >= 0 {
+			if i := slices.IndexFunc(p.Legs, func(leg profileLeg) bool { return route{leg.From, leg.To, leg.Dep}.key() == e.route }); i >= 0 {
 				e.Leg = p.Legs[i].ID
 				kept = append(kept, e)
 			}

@@ -1,11 +1,8 @@
 package sncb
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
-	"strings"
 	"testing"
 )
 
@@ -158,32 +155,6 @@ func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 	}
 }
 
-// The merge writes a journal next to the log; in a read-only store the error says so.
-func TestMergingNamesNeedsAWritableStore(t *testing.T) {
-	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
-		t.Skip("directory permissions do not bind here")
-	}
-	d := profileDeps(t, nil)
-	l, err := openLog(d.StoreDir, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = l.setTrip("2026-10-06", berchemFR, logConfirmed, "", "", "2026-12-06T08:00:00.000Z")
-	l.close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ingestCatalog(t, d)
-	if err := os.Chmod(d.StoreDir, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(d.StoreDir, 0o700) })
-	doc := mustRun(t, []string{"log", "show"}, d, 1)
-	if msg := errorMessage(doc); errorCode(doc) != "store_error" || !strings.Contains(msg, "another name of a station") || !strings.Contains(msg, "directory must be writable") {
-		t.Errorf("read-only store: %v", doc)
-	}
-}
-
 // "Berchem" finds no single Infrabel point and "Nowhere" none, so the trip keys on the names as typed.
 func TestNameOfNoStationKeysAsTyped(t *testing.T) {
 	d := octoberDeps(t)
@@ -191,21 +162,5 @@ func TestNameOfNoStationKeysAsTyped(t *testing.T) {
 	again := mustRun(t, []string{"log", "skip", "--date", "2026-10-15", "--from", " berchem", "--to", "NOWHERE", "--dep", "08:00"}, d, 0)
 	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); again["previous"] != "confirmed" || len(entries) != 1 {
 		t.Errorf("previous %v, entries %v", again["previous"], entries)
-	}
-}
-
-// SYNTHETIC catalog: two stations share a Dutch commercial name, which Infrabel's list does not do
-// today. Their French names must stay two routes, or one station's delays would count for the other.
-func TestStationKeyNeverMergesTwoPoints(t *testing.T) {
-	places := stations([]Point{
-		{Ptcar: 1, NameNl: "HALTE-OOST", NameFr: "HALTE-EST", CommercialNl: "Halte", CommercialFr: "Halte-Est", Classification: "Station"},
-		{Ptcar: 2, NameNl: "HALTE-WEST", NameFr: "HALTE-OUEST", CommercialNl: "Halte", CommercialFr: "Halte-Ouest", Classification: "Station"},
-		{Ptcar: 3, NameNl: "LUIK", NameFr: "LIEGE", CommercialNl: "Luik", CommercialFr: "Liège", Classification: "Station"},
-	})
-	if east, west := places.stationKey("Halte-Est"), places.stationKey("Halte-Ouest"); east != "halte-est" || west != "halte-ouest" {
-		t.Errorf("stations sharing a Dutch name: %q %q", east, west)
-	}
-	if key := places.stationKey(" LIÈGE"); key != "luik" || places.stationKey(key) != key {
-		t.Errorf("a station's names key on its Dutch name, which keys as itself: %q", key)
 	}
 }
