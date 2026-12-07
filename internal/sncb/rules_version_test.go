@@ -14,7 +14,7 @@ import (
 )
 
 // A saved check document outlives the binary that wrote it: claim judges it by its rulesVersion. So a
-// change to what claim reads from a check (certainty, arrival, delay, trains, reached tracks, basis)
+// change to what claim reads from a check (certainty, arrival, delay, trains, tracks and deadlines, plan)
 // needs a rulesVersion bump and a legacy rule for the older documents, or saved checks get judged by
 // rules that did not compute them (4 review rounds on the backfill PRs, once more on #5).
 // testdata/rules-pins.txt pins those fields of every golden check to the current rulesVersion. -update
@@ -23,24 +23,16 @@ var pinRules = flag.Bool("pin-rules", false, "rewrite testdata/rules-pins.txt fo
 
 const rulesPinsPath = "testdata/rules-pins.txt"
 
-// What claim reads from a check@1 document (parseCheck in cli.go).
+// What claim reads from a check@1 document: every field parseCheck and tripInstants (cli.go) look at,
+// whole. Left out: free-text notes and the iRail source bookkeeping, which claim never reads.
 func claimView(doc map[string]any) any {
 	view := map[string]any{}
-	for _, k := range []string{"certainty", "actualArrival", "delayMinutes", "delaySeconds", "trainsTaken"} {
+	for _, k := range []string{"query", "planned", "compensation", "certainty", "actualArrival", "delayMinutes",
+		"delaySeconds", "trainsTaken", "missedConnections", "fastestAlternative", "fasterIfOnTime"} {
 		view[k] = doc[k]
 	}
-	if planned, ok := doc["planned"].(map[string]any); ok {
-		view["planned.basis"] = planned["basis"]
-	}
-	if comp, ok := doc["compensation"].(map[string]any); ok {
-		tracks, _ := comp["tracks"].([]any)
-		reached := []any{}
-		for _, t := range tracks {
-			if t, ok := t.(map[string]any); ok {
-				reached = append(reached, []any{t["track"], t["reached"]})
-			}
-		}
-		view["compensation.tracks"] = reached
+	if actuals, ok := doc["actuals"].(map[string]any); ok {
+		view["actuals.evidence"] = actuals["evidence"]
 	}
 	return view
 }
