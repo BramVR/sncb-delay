@@ -1,6 +1,7 @@
 package sncb
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -93,6 +94,23 @@ func TestEvaluateReroutesAroundCanceledLeg(t *testing.T) {
 	equal(t, *ev.ActualArrival, clock("12:00"))
 	equal(t, minutes(ev), 60)
 	equal(t, ev.FastestAlternative.AssumedOnTime, []string{"B 2"})
+}
+
+func TestEvaluateKeepsArrivalWhenFasterSearchFails(t *testing.T) {
+	down := errors.New("search down")
+	failing := func(string, int64) ([]Journey, error) { return nil, down }
+	late := run(t, journey(leg("A 1", "X", "10:00", "Z", "11:00", arr(70))), failing)
+	equal(t, minutes(late), 70)
+	equal(t, late.TrainsTaken, []string{"A 1"})
+	equal(t, late.FasterSearchErr, down)
+	// An observation in the planned minute widens the search to that whole minute.
+	sameMinute := run(t, journey(leg("A 1", "X", "10:00", "Z", "11:00", unknownBoth)), failing, clock("11:00"))
+	equal(t, minutes(sameMinute), 0)
+	equal(t, sameMinute.FasterSearchErr, down)
+	// A missed connection has no arrival without the search: that failure stays an error.
+	if _, err := evaluate(journey(leg("A 1", "X", "10:00", "Z", "11:00", delays{canceled: true})), 2, nil, failing); err != down {
+		t.Fatalf("got %v, want the search error", err)
+	}
 }
 
 func TestEvaluatePicksEarliestCatchableAlternative(t *testing.T) {

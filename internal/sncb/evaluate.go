@@ -65,6 +65,9 @@ type Evaluation struct {
 	TrainsTaken        []string
 	UnknownActuals     []string
 	NoAlternativeFrom  *StationRef
+	// FasterSearchErr: the search for a faster alternative failed, so the arrival stands unimproved and
+	// unproven. The caller decides whether that failure is fatal.
+	FasterSearchErr error
 }
 
 const (
@@ -354,6 +357,7 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		return Evaluation{}, err
 	}
 	var unverified *trip
+	var fasterSearchErr error
 	// An HH:MM observation is some instant in that minute: an alternative arriving any time in it explains
 	// the observation, so the cutoff for adopting one is the minute's last ms, not HH:MM:00.
 	var observedCutoff *int64
@@ -361,8 +365,12 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		observedCutoff = ptr(*observed + minuteMs - 1)
 	}
 	if baseline, _ := combine(t.arrival, observedCutoff); baseline != nil && *baseline > plannedArrival {
-		if t, unverified, err = fasterFromBoardings(planned, t, *baseline, w); err != nil {
-			return Evaluation{}, err
+		// The walk above already gave an arrival (or the observation did): a failed search costs only the
+		// proof that nothing faster ran, never the result.
+		if faster, maybe, err := fasterFromBoardings(planned, t, *baseline, w); err != nil {
+			fasterSearchErr = err
+		} else {
+			t, unverified = faster, maybe
 		}
 	}
 	actual, basis := combine(t.arrival, observed)
@@ -373,6 +381,7 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		TrainsTaken:       []string{},
 		UnknownActuals:    t.unknown,
 		NoAlternativeFrom: t.stranded,
+		FasterSearchErr:   fasterSearchErr,
 	}
 	if actual != nil {
 		ev.ActualArrival = ptr(toIso(*actual))
