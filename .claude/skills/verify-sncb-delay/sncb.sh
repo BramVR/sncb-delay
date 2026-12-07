@@ -98,6 +98,12 @@ case ${1:-} in
     run "$@"
     ;;
   store)
+    [ -d "$STORE" ] || { echo "no store at $STORE"; exit 0; }
+    # The travel log's mode and the profiles: read commands must create neither.
+    if [ ! -e "$STORE/sncb-delay.db" ]; then echo "no sncb-delay.db"
+    elif [ -n "$(find "$STORE/sncb-delay.db" -perm 600)" ]; then echo "sncb-delay.db mode 0600"
+    else echo "sncb-delay.db mode NOT 0600"; fi
+    echo "profiles: $(find "$STORE/profiles" -name '*.json' -exec basename {} \; 2>/dev/null | sort | paste -sd ' ' -)"
     # Per day file: its start, and a digest of its content without ingestedAt (equal digests, equal data).
     for f in "$STORE"/days/*.json.gz; do
       [ -e "$f" ] || { echo "no day files in $STORE"; break; }
