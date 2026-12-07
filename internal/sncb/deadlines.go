@@ -198,6 +198,25 @@ func deadlineItems(trips []scannedTrip, legs map[string]string, withFrequent, in
 	return items
 }
 
+// travelRange reads --since/--until, by default the 9 months up to today: the longest a claim stays open.
+func travelRange(f flags, today string) (since, until string, err error) {
+	since, until = addMonths(today, -9), today
+	if f.str("since") != nil {
+		if since, err = calendarDate(f.str("since"), "--since"); err != nil {
+			return "", "", err
+		}
+	}
+	if f.str("until") != nil {
+		if until, err = calendarDate(f.str("until"), "--until"); err != nil {
+			return "", "", err
+		}
+	}
+	if since > until {
+		return "", "", usageError("--since must not be after --until")
+	}
+	return since, until, nil
+}
+
 func boolRank(b bool) int {
 	if b {
 		return 1
@@ -222,19 +241,9 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		include = append(include, *v)
 	}
 	today := localDate(d.Now())
-	since, until := addMonths(today, -9), today
-	if f.str("since") != nil {
-		if since, err = calendarDate(f.str("since"), "--since"); err != nil {
-			return nil, err
-		}
-	}
-	if f.str("until") != nil {
-		if until, err = calendarDate(f.str("until"), "--until"); err != nil {
-			return nil, err
-		}
-	}
-	if since > until {
-		return nil, usageError("--since must not be after --until")
+	since, until, err := travelRange(f, today)
+	if err != nil {
+		return nil, err
 	}
 	store := d.store(f.str("store"))
 	var p *profile

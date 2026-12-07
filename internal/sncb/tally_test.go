@@ -1,0 +1,310 @@
+package sncb
+
+import (
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+var (
+	backTrip  = []string{"--from", "Turnhout", "--to", "Puurs", "--dep", "19:21"}
+	corridorA = []string{"--from", "Puurs", "--to", "Turnhout"}
+)
+
+// seedTrips records a scan result per date (definite, with the given delay and actual arrival
+// HH:MM:SS on that date, or none) and, unless unlogged, the traveller's log entry.
+func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arrival string, dates ...string) {
+	t.Helper()
+	l, err := openLog(d.StoreDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	var scans []scanRecord
+	for _, date := range dates {
+		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60))}
+		if arrival != "" {
+			rec.actualArrival = ptr(toIso(brusselsToEpochSeconds(date, arrival) * 1000))
+		}
+		scans = append(scans, rec)
+		if status != logUnlogged {
+			if _, err := l.setTrip(date, r, status, "", "", "2026-12-06T08:00:00.000Z"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := l.saveScans(r, scans, "2026-12-06T08:00:00.000Z"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func listOf(t *testing.T, doc map[string]any, field string) []map[string]any {
+	t.Helper()
+	list, ok := doc[field].([]any)
+	if !ok {
+		t.Fatalf("no %s: %v", field, doc)
+	}
+	out := make([]map[string]any, len(list))
+	for i, e := range list {
+		out[i] = e.(map[string]any)
+	}
+	return out
+}
+
+func tripKeys(items []map[string]any) []string {
+	var out []string
+	for _, it := range items {
+		out = append(out, it["date"].(string)+" "+it["from"].(string)+" "+it["dep"].(string))
+	}
+	return out
+}
+
+func window(doc map[string]any) map[string]any { return doc["bestWindow"].(map[string]any) }
+
+func tally(t *testing.T, d Deps, extra ...string) map[string]any {
+	t.Helper()
+	return mustRun(t, append(append([]string{"tally"}, corridorA...), extra...), d, 0)
+}
+
+// Acceptance 1 and 2 on the recorded October 2026 data: Puurs → Turnhout 17:06 is definite on
+// 2026-10-05 (1 min), 10-06 (59 min, arrival 19:37:48) and 10-07 (60 min, 19:38:24). The return
+// Turnhout → Puurs 19:21 has no recorded iRail answer and no direct train in the Infrabel slice, so
+// every scan date is unknown and nothing is saved. No 30+ minute return delay exists in the fixtures.
+func TestTallyRealCorridorBothDirections(t *testing.T) {
+	d := octoberDeps(t)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, backTrip...), d, 0)
+	for _, date := range []string{"2026-10-05", "2026-10-06", "2026-10-07"} {
+		mustRun(t, append([]string{"log", "confirm", "--date", date}, fixtureTrip...), d, 0)
+		mustRun(t, append([]string{"log", "confirm", "--date", date}, backTrip...), d, 0)
+	}
+	doc := tally(t, d, "--since", "2026-10-01", "--until", "2026-10-31")
+	q := listOf(t, doc, "qualifying")
+	if !reflect.DeepEqual(tripKeys(q), []string{"2026-10-06 Puurs 17:06", "2026-10-07 Puurs 17:06"}) ||
+		q[0]["delayMinutes"] != 59.0 || q[0]["delaySeconds"] != 3588.0 || q[1]["delaySeconds"] != 3624.0 ||
+		!reflect.DeepEqual(q[0]["certainty"], map[string]any{"definite": true}) || q[0]["log"] != "confirmed" {
+		t.Errorf("qualifying: %v", q)
+	}
+	unknown := listOf(t, doc, "unknown")
+	if !reflect.DeepEqual(tripKeys(unknown), []string{"2026-10-05 Turnhout 19:21", "2026-10-06 Turnhout 19:21", "2026-10-07 Turnhout 19:21"}) ||
+		unknown[0]["reason"] != "confirmed in the travel log but never scanned" ||
+		unknown[0]["nextStep"] != "rerun `sncb-delay scan --from Turnhout --to Puurs --dep 19:21 --since 2026-10-05 --until 2026-10-05` and follow its nextStep" {
+		t.Errorf("unknown: %v", unknown)
+	}
+	if w := window(doc); w["count"] != 2.0 || w["first"] != "2026-10-06" || w["last"] != "2026-10-07" || w["reached"] != false ||
+		doc["needed"] != 8.0 || doc["filingWindow"] != nil || len(listOf(t, doc, "excluded")) != 0 {
+		t.Errorf("window: %v", doc)
+	}
+
+	// SYNTHETIC return legs: the times and delays below are made up, since the fixtures hold no 30+
+	// minute return delay. The outward legs keep their real scanned arrivals.
+	seedTrips(t, d, route{"Turnhout", "Puurs", "21:21"}, logConfirmed, 35, "22:00:00", "2026-10-06")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "22:51"}, logConfirmed, 35, "23:30:00", "2026-10-07")
+	doc = tally(t, d, "--since", "2026-10-01", "--until", "2026-10-31")
+	excluded := listOf(t, doc, "excluded")
+	if len(excluded) != 1 {
+		t.Fatalf("excluded: %v", excluded)
+	}
+	p := excluded[0]
+	out, back := p["outward"].(map[string]any), p["return"].(map[string]any)
+	if p["date"] != "2026-10-06" || out["dep"] != "17:06" || out["delaySeconds"] != 3588.0 || back["dep"] != "21:21" ||
+		p["outwardArrival"] != "2026-10-06T19:37:48+02:00" || p["returnDeparture"] != "2026-10-06T21:21:00+02:00" || p["gapMinutes"] != 103.0 ||
+		p["whichExcluded"] != "unspecified" || p["basis"] != pairBasis || p["source"] != compensationURLNL || p["nextStep"] != nil ||
+		!reflect.DeepEqual(p["rule"], map[string]any{"nl": twoHourRuleNL, "en": twoHourRuleEN}) {
+		t.Errorf("pair: %v", p)
+	}
+	// 3 h 12 min between arrival and return departure on 10-07: both count. Two scans of 2 each would say 4.
+	if q := listOf(t, doc, "qualifying"); !reflect.DeepEqual(tripKeys(q), []string{"2026-10-07 Puurs 17:06", "2026-10-07 Turnhout 22:51"}) ||
+		window(doc)["count"] != 2.0 || doc["needed"] != 8.0 {
+		t.Errorf("after the pair: %v", q)
+	}
+	for _, rule := range []string{twoHourRuleNL, twoHourRuleEN} {
+		if !strings.Contains(rule, "2 u") && !strings.Contains(rule, "2 hours") {
+			t.Errorf("rule text: %q", rule)
+		}
+	}
+}
+
+func TestTallyPairs(t *testing.T) {
+	ab, ba := route{"Puurs", "Turnhout", "07:00"}, route{"Turnhout", "Puurs", "10:00"}
+	for _, tc := range []struct {
+		name, arrival string
+		gap           any
+	}{
+		{"just before the return departs", "09:59:30", 0.0},
+		{"just under 2 hours", "08:00:01", 119.0},
+		{"after the return departs", "10:17:00", -17.0},
+		{"scanned before schema 2", "", nil},
+	} {
+		d := deadlinesDeps(t, "2026-12-07")
+		seedTrips(t, d, ab, logConfirmed, 40, tc.arrival, "2026-11-02")
+		seedTrips(t, d, ba, logConfirmed, 31, "11:00:00", "2026-11-02")
+		doc := tally(t, d)
+		ex := listOf(t, doc, "excluded")
+		if len(ex) != 1 || ex[0]["gapMinutes"] != tc.gap || len(listOf(t, doc, "qualifying")) != 0 || window(doc)["count"] != 0.0 {
+			t.Errorf("%s: %v", tc.name, doc)
+			continue
+		}
+		if next, _ := ex[0]["nextStep"].(string); (tc.gap == nil) != strings.Contains(next, "sncb-delay scan --from Puurs --to Turnhout --dep 07:00 --since 2026-11-02 --until 2026-11-02") {
+			t.Errorf("%s: nextStep %q", tc.name, next)
+		}
+	}
+
+	d := deadlinesDeps(t, "2026-12-07")
+	seedTrips(t, d, ab, logConfirmed, 40, "08:00:00", "2026-11-03")                          // exactly 2 hours: not excluded
+	seedTrips(t, d, ba, logConfirmed, 31, "11:00:00", "2026-11-03", "2026-11-04")            // 11-04: the outward, paired with 18:00, 7 h apart
+	seedTrips(t, d, route{"Turnhout", "Puurs", "10:30"}, logConfirmed, 45, "", "2026-11-03") // at most one pair per trip
+	seedTrips(t, d, route{"Puurs", "Turnhout", "18:00"}, logConfirmed, 30, "19:30:00", "2026-11-04")
+	seedTrips(t, d, route{"Puurs", "Turnhout", "19:00"}, logConfirmed, 30, "19:30:00", "2026-11-04") // left over: same direction as every unpaired trip
+	doc := tally(t, d)
+	if ex := listOf(t, doc, "excluded"); len(ex) != 0 || window(doc)["count"] != 6.0 {
+		t.Errorf("no pair excluded: %v", doc)
+	}
+}
+
+// Acceptance 3 and 4: ten countable delays from F open the window F+6 months to F+9 months; nine
+// leave one needed; unlogged hits never count.
+func TestTallyFilingWindow(t *testing.T) {
+	back := route{"Turnhout", "Puurs", "07:40"}
+	d := deadlinesDeps(t, "2026-12-07")
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "", tenDelays[:5]...)
+	seedTrips(t, d, back, logConfirmed, 30, "", tenDelays[5:]...)
+	doc := tally(t, d)
+	fw, _ := doc["filingWindow"].(map[string]any)
+	if w := window(doc); w["count"] != 10.0 || w["first"] != "2026-05-04" || w["last"] != "2026-09-07" || w["reached"] != true || doc["needed"] != nil ||
+		!reflect.DeepEqual(fw, map[string]any{"opens": "2026-11-04", "closes": "2027-02-04", "status": "open", "daysRemaining": 59.0, "basis": bundleBasis}) {
+		t.Errorf("ten: %v", doc)
+	}
+	if fw["opens"] != addMonths("2026-05-04", 6) || fw["closes"] != addMonths("2026-05-04", 9) {
+		t.Errorf("window does not follow F: %v", fw)
+	}
+
+	nine := deadlinesDeps(t, "2026-12-07")
+	seedTrips(t, nine, fixtureRoute, logConfirmed, 35, "", tenDelays[:5]...)
+	seedTrips(t, nine, back, logConfirmed, 30, "", tenDelays[5:9]...)
+	doc = tally(t, nine)
+	if w := window(doc); w["count"] != 9.0 || w["reached"] != false || doc["needed"] != 1.0 || doc["filingWindow"] != nil {
+		t.Errorf("nine: %v", doc)
+	}
+	seedTrips(t, nine, back, logUnlogged, 50, "", tenDelays[9])
+	seedTrips(t, nine, back, logSkipped, 50, "", "2026-07-01")
+	seedTrips(t, nine, fixtureRoute, logConfirmed, 29, "", "2026-07-02")
+	doc = tally(t, nine)
+	un := listOf(t, doc, "unloggedDelayed")
+	if w := window(doc); w["count"] != 9.0 || w["reached"] != nil || doc["needed"] != 1.0 || len(un) != 1 || un[0]["date"] != tenDelays[9] ||
+		!strings.Contains(un[0]["nextStep"].(string), "sncb-delay log confirm --date 2026-09-07 --from Turnhout --to Puurs --dep 07:40") ||
+		len(listOf(t, doc, "qualifying")) != 9 || len(listOf(t, doc, "unknown")) != 0 {
+		t.Errorf("unlogged never counts, skipped and short never appear: %v", doc)
+	}
+}
+
+func TestTallyProfile(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season",
+		"--leg", "out", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06",
+		"--leg", "home", "--from", "turnhout", "--to", "PUURS ", "--dep", "07:40"}, d, 0)
+	mustRun(t, []string{"profile", "add", "--name", "flex", "--ticket", "flex", "--leg", "out", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+	mustRun(t, []string{"profile", "add", "--name", "two", "--ticket", "season",
+		"--leg", "a", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--leg", "b", "--from", "Puurs", "--to", "Lier", "--dep", "08:00"}, d, 0)
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "", "2026-11-02")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "07:40"}, logConfirmed, 35, "", "2026-11-03")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "08:40"}, logConfirmed, 35, "", "2026-11-04") // another departure counts too
+	seedTrips(t, d, otherRoute, logConfirmed, 90, "", "2026-11-05")                          // another corridor never
+
+	doc := mustRun(t, []string{"tally", "--profile", "commute"}, d, 0)
+	q := listOf(t, doc, "qualifying")
+	if doc["profile"] != "commute" || !reflect.DeepEqual(doc["route"], map[string]any{"from": "Puurs", "to": "Turnhout"}) || len(q) != 3 ||
+		q[0]["leg"] != "out" || q[1]["leg"] != "home" || q[2]["leg"] != nil {
+		t.Errorf("profile: %v", doc)
+	}
+	direct := tally(t, d)
+	if direct["profile"] != nil || !reflect.DeepEqual(direct["bestWindow"], doc["bestWindow"]) {
+		t.Errorf("--from/--to: %v", direct)
+	}
+	refused := mustRun(t, []string{"tally", "--profile", "flex", "--store", d.StoreDir}, d, 1)
+	if e := refused["error"].(map[string]any); e["code"] != "track_not_applicable" || e["nextStep"] != "sncb-delay deadlines --profile flex --store "+shellQuote(d.StoreDir) {
+		t.Errorf("flex: %v", refused)
+	}
+	if doc := mustRun(t, []string{"tally", "--profile", "two"}, d, 1); errorCode(doc) != "usage" || !strings.Contains(errorMessage(doc), "Puurs – Lier") {
+		t.Errorf("two corridors: %v", doc)
+	}
+	if doc := mustRun(t, []string{"tally", "--profile", "nope"}, d, 1); errorCode(doc) != "profile_not_found" {
+		t.Errorf("missing profile: %v", doc)
+	}
+}
+
+func TestTallyReadsSchemaOneLog(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	writeLogV1(t, d.StoreDir)
+	doc := tally(t, d)
+	q := listOf(t, doc, "qualifying")
+	if len(q) != 1 || q[0]["date"] != "2026-10-07" || q[0]["delayMinutes"] != 60.0 || q[0]["delaySeconds"] != nil {
+		t.Fatalf("schema-1 row: %v", doc)
+	}
+	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 {
+		t.Errorf("rows lost: %v", entries)
+	}
+}
+
+func TestTallyWithoutStoreCreatesNothing(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	doc := tally(t, d)
+	if doc["schema"] != "sncb-delay/tally@1" || doc["today"] != "2026-12-07" || doc["since"] != "2026-03-07" || doc["until"] != "2026-12-07" ||
+		doc["needed"] != 10.0 || !reflect.DeepEqual(window(doc), map[string]any{"first": nil, "last": nil, "count": 0.0, "reached": false}) ||
+		doc["source"] != compensationURLNL || !reflect.DeepEqual(doc["conditions"], toAny(tracks[trackFrequent].conditions)) {
+		t.Errorf("empty: %v", doc)
+	}
+	for _, field := range []string{"qualifying", "excluded", "unloggedDelayed", "unknown"} {
+		if len(listOf(t, doc, field)) != 0 {
+			t.Errorf("%s: %v", field, doc[field])
+		}
+	}
+	if strings.Contains(strings.ToLower(stringify(doc)), "amount") {
+		t.Errorf("an amount: %v", doc)
+	}
+	if _, err := os.Stat(d.StoreDir); !os.IsNotExist(err) {
+		t.Fatalf("tally created the store: %v", err)
+	}
+}
+
+func toAny(ss []string) []any {
+	out := make([]any, len(ss))
+	for i, s := range ss {
+		out[i] = s
+	}
+	return out
+}
+
+func TestTallyUsageErrors(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	for _, args := range [][]string{
+		{"tally"},
+		{"tally", "--from", "Puurs"},
+		{"tally", "--from", "Puurs", "--to", " puurs"},
+		{"tally", "--profile", "p", "--from", "Puurs"},
+		{"tally", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"},
+		{"tally", "--from", "Puurs", "--to", "Turnhout", "--since", "2026-12-05", "--until", "2026-12-04"},
+		{"tally", "--from", "Puurs", "--to", "Turnhout", "--until", "2026-02-30"},
+	} {
+		if doc := mustRun(t, args, d, 1); errorCode(doc) != "usage" {
+			t.Errorf("%v: %v", args, doc)
+		}
+	}
+}
+
+func TestTallyUnknownKeepsTheAnswerOpen(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "", tenDelays[:8]...)
+	seedLog(t, d, fixtureRoute, logConfirmed, 45, false, tenDelays[8])
+	seedLog(t, d, route{"Turnhout", "Puurs", "07:40"}, logUnlogged, 45, false, tenDelays[9])
+	doc := tally(t, d)
+	unknown := listOf(t, doc, "unknown")
+	if w := window(doc); w["count"] != 8.0 || w["reached"] != nil || doc["needed"] != 2.0 || len(unknown) != 2 ||
+		unknown[0]["reason"] != "the scan result is not definite" || unknown[0]["log"] != "confirmed" ||
+		!strings.HasPrefix(unknown[0]["nextStep"].(string), "rerun `sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-08-24") ||
+		unknown[1]["reason"] != "not in the travel log, and the scan result is not definite" || unknown[1]["log"] != "unlogged" ||
+		!strings.HasPrefix(unknown[1]["nextStep"].(string), "ask the traveller, then run `sncb-delay log confirm --date 2026-09-07") {
+		t.Errorf("unknown: %v", doc)
+	}
+}
