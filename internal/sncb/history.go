@@ -364,6 +364,21 @@ func (d *Day) planned(from, to int, date, dep string, minTransfer int64) []Journ
 	return out
 }
 
+// plannedMinutes lists the wall-clock minutes in w on date in which planned derives an itinerary.
+func (d *Day) plannedMinutes(from, to int, date string, w departureWindow, minTransfer int64) []string {
+	out := []string{}
+	for _, x := range d.departures(modePlanned)[from] {
+		t := localTime(x.time * 1000)
+		if localDate(x.time*1000) != date || t < w.From || t > w.To || slices.Contains(out, t) {
+			continue
+		}
+		if len(d.planned(from, to, date, t, minTransfer)) > 0 {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // nearest lists departures from `from` at or after depMs that reach `to`, by planned time.
 func (d *Day) nearest(from, to int, depMs int64, minTransfer int64) []Journey {
 	list := d.departures(modePlanned)[from]

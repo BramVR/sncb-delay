@@ -166,7 +166,7 @@ func judge(s step, want, raw, got, early, note, today string) (string, string) {
 	switch {
 	case wantN == gotN:
 		return "PASS", ""
-	case hadHTTP(s) && triedNetwork(want, raw) && (firstLine(gotN) == firstLine(wantN) || firstLine(gotN) == "exit 1"):
+	case hadHTTP(s) && triedNetwork(want, raw) && (firstLine(gotN) == firstLine(wantN) || firstLine(gotN) == "exit 1" || windowUnresolved(gotN)):
 		return "NEEDS-HTTP", "the golden run had a recorded HTTP response; go test covers it"
 	// Only `ingest --yesterday` takes its input date from the clock, so only there may a pinned
 	// clock change the exit code.
@@ -322,6 +322,12 @@ func triedNetwork(want, got string) bool {
 		return false
 	}
 	return strings.Contains(got, proxyRefused) || strings.Contains(got, "iRail timetable unavailable")
+}
+
+// windowUnresolved: a departure window listed without iRail never settles on its one departure, so
+// the binary exits 2 ambiguous_window where the recorded run resolved it.
+func windowUnresolved(got string) bool {
+	return firstLine(got) == "exit 2" && strings.Contains(got, `"code": "ambiguous_window"`)
 }
 
 // hadHTTP: the golden harness served this step an HTTP response: a served URL other than the

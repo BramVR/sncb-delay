@@ -41,6 +41,13 @@ var queries = []struct{ name, from, to, date, time string }{
 	{"puurs-turnhout-2026-10-07-1706", "Puurs", "Turnhout", "2026-10-07", "17:06"},
 	{"puurs-turnhout-2026-10-10-1706", "Puurs", "Turnhout", "2026-10-10", "17:06"},
 	{"puurs-turnhout-2026-10-15-1706", "Puurs", "Turnhout", "2026-10-15", "17:06"},
+	// Later departures in a window from 17:06, for check and scan --window.
+	{"puurs-turnhout-2026-10-05-1736", "Puurs", "Turnhout", "2026-10-05", "17:36"},
+	{"puurs-turnhout-2026-10-06-1736", "Puurs", "Turnhout", "2026-10-06", "17:36"},
+	{"puurs-turnhout-2026-10-07-1736", "Puurs", "Turnhout", "2026-10-07", "17:36"},
+	{"puurs-turnhout-2026-10-10-1736", "Puurs", "Turnhout", "2026-10-10", "17:36"},
+	{"puurs-turnhout-2026-10-15-1736", "Puurs", "Turnhout", "2026-10-15", "17:36"},
+	{"puurs-turnhout-2026-10-15-1806", "Puurs", "Turnhout", "2026-10-15", "18:06"},
 }
 
 var credential = regexp.MustCompile(`(?i)key|token|secret`)

@@ -10,6 +10,7 @@
 - `scan-log`: `days[].log`, `claims[].log` and `summary.log` from the travel log (`confirmed`, `skipped`, `unlogged`). See [log](log.md).
 - `scan-caveat`: `caveat` says a late train is not proof the traveller rode it.
 - `scan-usage`: over 366 days, `--since` after `--until`, bad `--weekdays`: exit 1.
+- `scan-window`: `--window MIN` or `--dep-from/--dep-to`; `days[].candidates`, `needs-choice` days outside `claims` and `frequentDelays`, `summary.needsChoice`, each departure saved as its own trip.
 
 ## How to get to it (user POV)
 
@@ -25,6 +26,7 @@ Preconditions:
 - **Golden replay.** `$S replay`. Hermetic scan steps `PASS`; scans that used recorded iRail are `NEEDS-HTTP`.
 - **iRail down.** Run the `cached/scan-october` arguments with `$S offline scan ...`. Exit 0, every date `unknown` with the iRail-unavailable reason, `claims` empty, `caveat` present.
 - **Live.** The same arguments with `$S live scan ...`. Dates resolve to `ok`, `delayed` or `no-departure` where the store has official times, `summary` counts match `days[]`, and each date's status matches `internal/sncb/testdata/golden/cached/scan-october.out`, which recorded the same iRail answers.
+- **Window.** Store holding 2026-10: `$S offline scan --from Puurs --to Turnhout --dep 17:06 --window 30 --since 2026-10-05 --until 2026-10-12 --weekdays mon,tue,wed,sat --ticket season`. Days 2026-10-05, 06 and 07 are `needs-choice` with candidates 17:06 and 17:36, `claims` empty, `summary.needsChoice` 3. After `$S offline log confirm --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06` the rescan reports 2026-10-07 as that departure's day with `log: confirmed`. Without `--window` the output has no `candidates` or `needsChoice` (replay `cached/scan-october` still `PASS` or `NEEDS-HTTP`). Live, it matches `internal/sncb/testdata/golden/window/scan.out` (2026-10-07: 17:06 `delayed` 60).
 - **Usage.** Run the `nostore/scan-inverted` arguments from `$S scenarios scan-inverted` offline. Exit 1, `error.code` `usage`, message `--since must not be after --until`.
 
 ## Gotchas
