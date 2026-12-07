@@ -17,11 +17,11 @@ import (
 // golden with -update also fails here until the README shows the new output.
 var (
 	goldenMarker     = regexp.MustCompile(`^<!-- golden: ([\w.-]+/[\w.-]+\.out) -->$`)
-	goldenMarkerLike = regexp.MustCompile(`(?i)<!--\s*golden[\s:]+[^\s>]*\.out`) // may wrap: matched on the whole text
+	goldenMarkerLike = regexp.MustCompile(`(?i)<!--\s*golden[\s:]+[^\s>]*\.out\s*-->`) // may wrap: matched on the whole text
 	atxHeading       = regexp.MustCompile(`^ {0,3}#{1,6}(\s|$)`)
-	// Any run of backticks, and prose whitespace (a no-break space, one line break, never a blank
-	// line) around the name or inside the code span, still cites.
-	goldenMention = regexp.MustCompile("golden" + inlineSpace + "`+" + inlineSpace + "([\\w.-]+\\.out)" + inlineSpace + "`+")
+	// Any run of backticks, a link around the code span, and prose whitespace (a no-break space,
+	// one line break, never a blank line) around the name or inside the code span, still cite.
+	goldenMention = regexp.MustCompile("golden" + inlineSpace + "\\[?`+" + inlineSpace + "([\\w.-]+\\.out)" + inlineSpace + "`+")
 	exitMention   = regexp.MustCompile(`\bexit` + inlineSpace + `(\d+)\b`)
 )
 
@@ -197,6 +197,10 @@ func TestGoldenCitationFailures(t *testing.T) {
 		{"wrapped line starting with #", "Refused, see\n#40 (golden `x.out`):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", ""},
 		{"indented opener", cited + "<!-- golden: g/x.out -->\n  ```text\na\nb\n```\n", "unindented"},
 		{"missing colon marker", cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n\n<!-- golden g/x.out -->\n", "malformed golden marker"},
+		// Review 4 of #40.
+		{"linked citation", "Refused (golden [`x.out`](g/x.out)):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", ""},
+		{"linked citation, no marker", "Refused (golden [`x.out`](g/x.out)):\n\n```text\na\nc\n```\n", "cites golden x.out with no marker"},
+		{"prose comment naming a golden", "<!-- Golden x.out is regenerated after changes to claim. -->\n" + cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n", ""},
 		{"later marker claims earlier citation", cited + "```text\na\nc\n```\n\n### Reference copy\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
