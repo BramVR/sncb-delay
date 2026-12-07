@@ -702,6 +702,18 @@ func parseCheck(text string) (claimable, error) {
 	return c, nil
 }
 
+// atLeastSixty: check derives reached from delayMinutes, but an edited document can say reached with a
+// delay below 60 or none, and claim must not print a form for it.
+func atLeastSixty(delay any) bool {
+	switch d := delay.(type) {
+	case float64:
+		return d >= 60
+	case nonFinite:
+		return d >= 60
+	}
+	return false
+}
+
 func runClaim(args []string, d Deps) (any, error) {
 	f, err := parseFlags(args, []option{{name: "check", def: ptr("-")}, {name: "format", def: ptr("json")}, {name: "force", boolean: true}, {name: "store"}})
 	if err != nil {
@@ -724,7 +736,7 @@ func runClaim(args []string, d Deps) (any, error) {
 	switch {
 	case c.actualArrival == nil:
 		why = append(why, "actual arrival is unknown")
-	case !c.reached:
+	case !c.reached || !atLeastSixty(c.delayMinutes):
 		why = append(why, fmt.Sprintf("delay of %s min is below 60", jsValueString(c.delayMinutes)))
 	}
 	if !c.definite {

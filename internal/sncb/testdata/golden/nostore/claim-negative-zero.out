@@ -2,6 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
+  "warning": "forced: delay of 0 min is below 60",
   "form": {
     "travelDate": "2026-12-04",
     "from": "Puurs",

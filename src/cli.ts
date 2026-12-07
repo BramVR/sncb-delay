@@ -216,7 +216,7 @@ export async function runClaim(args: string[], deps: Pick<Deps, "readInput">): P
   const track = check.compensation.tracks.find((t) => t.track === "occasional-long-delay");
   const certainty = certaintyOfSaved(check);
   const why = [
-    ...(check.actualArrival === null ? ["actual arrival is unknown"] : track?.reached !== true ? [`delay of ${check.delayMinutes} min is below 60`] : []),
+    ...(check.actualArrival === null ? ["actual arrival is unknown"] : track?.reached !== true || !((check.delayMinutes ?? -Infinity) >= 60) ? [`delay of ${check.delayMinutes} min is below 60`] : []),
     ...(certainty.definite ? [] : [`the result is not definite: ${certainty.reasons.join("; ")}`]),
   ].join("; ");
   if (why && !v.force) {
