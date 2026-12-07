@@ -1,44 +1,25 @@
-// Builds the generated parts of site/ from the real CLI, src/rules.ts and README.md:
+// Builds the generated parts of site/ from the Go CLI (via scripts/site-run) and README.md:
 // - <pre data-example="NAME">: the exact stdout of a CLI run (EXAMPLES)
 // - <X data-fact="NAME">, <a data-fact-href="NAME">: a rule, number or URL (FACTS)
 // - <script type="application/ld+json" data-ld="KIND">: JSON-LD built from the visible page
 // - <code data-field="SCHEMA">key</code>: documented top-level keys, checked against real output
 // - index.md next to every index.html, and llms-full.txt (the English twins concatenated)
 // `node scripts/site-examples.ts --write` rewrites them; without --write it reports drift and exits 1.
-// Runs offline: recorded iRail responses and a temp store ingested from the Infrabel test fixture.
+// Runs offline (needs Go): recorded iRail responses and a temp store ingested from the Infrabel test fixture.
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Deps, main } from "../src/cli.ts";
-import { POINTS_URL } from "../src/infrabel.ts";
-import { COMPENSATION_URL_NL, DELAY_CERTIFICATE_URL, TICKET_TYPES } from "../src/rules.ts";
-import { ACCEPTANCE, deps, fixtureFetch, infrabelFixture, tempStore } from "../test/helpers.ts";
 import { byTag, type Element, find, parse, text, toMarkdown } from "./site-html.ts";
 
 export const BASE = "https://bramvr.github.io/sncb-delay/";
 export const REPO = "https://github.com/BramVR/sncb-delay";
-const NOW = Date.parse("2026-12-06T09:00:00+01:00");
+const NOW = "2026-12-06T09:00:00+01:00";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const SITE_DIR = join(ROOT, "site");
 
-// main() writes its result to process.stdout; capture exactly those bytes.
-async function run(argv: string[], d: Deps): Promise<string> {
-  const write = process.stdout.write;
-  let out = "";
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    out += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-    return true;
-  }) as typeof process.stdout.write;
-  try {
-    await main(argv, d);
-  } finally {
-    process.stdout.write = write;
-  }
-  return out;
-}
-
-const once = <T>(make: () => Promise<T>) => {
-  let value: Promise<T> | undefined;
+const once = <T>(make: () => T) => {
+  let value: T | undefined;
   return () => (value ??= make());
 };
 
@@ -46,19 +27,7 @@ const once = <T>(make: () => Promise<T>) => {
 const INGEST_FILE = "test/fixtures/infrabel/monthly-202610.csv";
 const ingestArgs = (file: string) => ["ingest", "--month", "2026-10", "--file", file];
 
-// One store per process, filled from the October 2026 Infrabel fixture (as test/history.test.ts does).
-const ingested = once(async () => {
-  const dir = tempStore();
-  const points = readFileSync(infrabelFixture("points.json"), "utf8");
-  const d = { ...deps(), fetch: fixtureFetch({ [POINTS_URL]: { status: 200, body: points } }), now: () => NOW };
-  const stdout = await run([...ingestArgs(join(ROOT, INGEST_FILE)), "--store", dir], d);
-  return { dir, stdout };
-});
-
 const shell = (argv: string[]) => ["sncb-delay", ...argv].map((a) => (/^[\w./:=@+-]+$/.test(a) ? a : `'${a}'`)).join(" ");
-
-const cached = async (): Promise<Deps> => ({ ...deps(), storeDir: (await ingested()).dir, now: () => NOW });
-const piped = (check: string): Deps => ({ ...deps({ "-": check }), now: () => NOW });
 
 // An excerpt keeps only some top-level keys of the JSON the CLI printed, in the order given.
 export function pick(json: string, keys: string[]): string {
@@ -71,16 +40,46 @@ export function pick(json: string, keys: string[]): string {
 const trip1007 = (ticket: string) => ["--date", "2026-10-07", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--ticket", ticket];
 const scanArgs = (ticket: string) => ["scan", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--since", "2026-10-05", "--until", "2026-10-07", "--ticket", ticket];
 
-const check1007 = once(async () => run(["check", ...trip1007("flex")], await cached()));
-const checkSeason1007 = once(async () => run(["check", ...trip1007("season")], await cached()));
-const claim1007 = once(async () => run(["claim", "--format", "text"], piped(await check1007())));
-const claimJson1007 = once(async () => run(["claim"], piped(await check1007())));
-const scan = once(async () => run(scanArgs("flex"), await cached()));
-const scanSeason = once(async () => run(scanArgs("season"), await cached()));
-const checkAcceptance = once(() => run(["check", ...ACCEPTANCE, "--ticket", "flex"], { ...deps(), now: () => NOW }));
-const claimRefused = once(async () => run(["claim"], piped(await checkAcceptance())));
-const claimForced = once(async () => run(["claim", "--force"], piped(await checkAcceptance())));
-const help = once(() => run(["--help"], deps()));
+const ACCEPTANCE = ["--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--ticket", "flex"];
+
+// Every CLI run behind the site, in order. cached runs share one store, filled by the first run from the
+// October 2026 Infrabel fixture; stdinFrom pipes an earlier run's stdout into `claim`.
+type Run = { name: string; argv: string[]; cached?: boolean; stdinFrom?: string };
+const RUNS: Run[] = [
+  { name: "ingest", argv: ingestArgs(join(ROOT, INGEST_FILE)), cached: true },
+  { name: "check1007", argv: ["check", ...trip1007("flex")], cached: true },
+  { name: "checkSeason1007", argv: ["check", ...trip1007("season")], cached: true },
+  { name: "claim1007", argv: ["claim", "--format", "text"], stdinFrom: "check1007" },
+  { name: "claimJson1007", argv: ["claim"], stdinFrom: "check1007" },
+  { name: "scan", argv: scanArgs("flex"), cached: true },
+  { name: "scanSeason", argv: scanArgs("season"), cached: true },
+  { name: "checkAcceptance", argv: ["check", ...ACCEPTANCE] },
+  { name: "claimRefused", argv: ["claim"], stdinFrom: "checkAcceptance" },
+  { name: "claimForced", argv: ["claim", "--force"], stdinFrom: "checkAcceptance" },
+  { name: "help", argv: ["--help"] },
+];
+
+type SiteRun = { runs: Record<string, string>; facts: { ticketTypes: string[]; compensationUrlNl: string; delayCertificateUrl: string } };
+const siteRun = once(
+  (): SiteRun => JSON.parse(execFileSync("go", ["run", "./scripts/site-run"], { cwd: ROOT, input: JSON.stringify({ now: NOW, runs: RUNS }), encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] })),
+);
+const out = (name: string) => async () => {
+  const stdout = siteRun().runs[name];
+  if (stdout === undefined) throw new Error(`site-run printed no run "${name}"`);
+  return stdout;
+};
+
+const ingested = out("ingest");
+const check1007 = out("check1007");
+const checkSeason1007 = out("checkSeason1007");
+const claim1007 = out("claim1007");
+const claimJson1007 = out("claimJson1007");
+const scan = out("scan");
+const scanSeason = out("scanSeason");
+const checkAcceptance = out("checkAcceptance");
+const claimRefused = out("claimRefused");
+const claimForced = out("claimForced");
+const help = out("help");
 
 export const EXAMPLES: Record<string, () => Promise<string>> = {
   help,
@@ -97,7 +96,7 @@ export const EXAMPLES: Record<string, () => Promise<string>> = {
   "check-2026-12-04-excerpt": async () => pick(await checkAcceptance(), ["actuals", "actualArrival", "delayMinutes", "certainty", "notes"]),
   "claim-refused": claimRefused,
   // The full ingest output also names the local fixture file and temp store; those paths differ per machine.
-  "ingest-2026-10-excerpt": async () => pick((await ingested()).stdout, ["schema", "dataset", "url", "points", "days", "attribution", "notes"]),
+  "ingest-2026-10-excerpt": async () => pick(await ingested(), ["schema", "dataset", "url", "points", "days", "attribution", "notes"]),
 };
 
 type Track = { track: string; thresholdMinutes: number; rate: number; claimDeadline?: string; filingWindow?: { opens: string; closes: string } };
@@ -162,12 +161,12 @@ export const FACTS: Record<string, () => Promise<string>> = {
     return monthsBetween(t.date, t.frequent.filingWindow?.closes);
   },
   "min-transfer": async () => String((await seasonTracks()).minTransfer),
-  "ticket-types": async () => TICKET_TYPES.join(", "),
-  "compensation-url": async () => COMPENSATION_URL_NL,
-  "delay-certificate-url": async () => DELAY_CERTIFICATE_URL,
+  "ticket-types": async () => siteRun().facts.ticketTypes.join(", "),
+  "compensation-url": async () => siteRun().facts.compensationUrlNl,
+  "delay-certificate-url": async () => siteRun().facts.delayCertificateUrl,
   // The French pages of the same NMBS URLs, for the French site page.
-  "compensation-url-fr": async () => COMPENSATION_URL_NL.replace("/nl/", "/fr/"),
-  "delay-certificate-url-fr": async () => DELAY_CERTIFICATE_URL.replace("/nl/", "/fr/"),
+  "compensation-url-fr": async () => siteRun().facts.compensationUrlNl.replace("/nl/", "/fr/"),
+  "delay-certificate-url-fr": async () => siteRun().facts.delayCertificateUrl.replace("/nl/", "/fr/"),
   install: async () => readmeInstall(0),
   "install-clone": async () => readmeInstall(1),
   "go-version": async () => goVersion(),
@@ -178,8 +177,8 @@ export const FACTS: Record<string, () => Promise<string>> = {
   "cmd-claim-2026-10-07-json": async () => `${shell(["check", ...trip1007("flex")])} | ${shell(["claim"])}`,
   "cmd-scan-2026-10-05..07": async () => shell(scanArgs("flex")),
   "cmd-scan-2026-10-05..07-season": async () => shell(scanArgs("season")),
-  "cmd-check-2026-12-04": async () => shell(["check", ...ACCEPTANCE, "--ticket", "flex"]),
-  "cmd-claim-refused": async () => `${shell(["check", ...ACCEPTANCE, "--ticket", "flex"])} | ${shell(["claim"])}`,
+  "cmd-check-2026-12-04": async () => shell(["check", ...ACCEPTANCE]),
+  "cmd-claim-refused": async () => `${shell(["check", ...ACCEPTANCE])} | ${shell(["claim"])}`,
   "cmd-ingest-2026-10": async () => shell(ingestArgs(INGEST_FILE)),
   "cmd-help": async () => shell(["--help"]),
 };
@@ -190,7 +189,7 @@ const SCHEMA_KEYS: Record<string, () => Promise<string[]>> = {
   // A forced claim adds "warning"; the union is every key claim@1 can print.
   "claim@1": async () => [...new Set([...Object.keys(JSON.parse(await claimJson1007())), ...Object.keys(JSON.parse(await claimForced()))])],
   "scan@1": async () => Object.keys(JSON.parse(await scan())),
-  "ingest@1": async () => Object.keys(JSON.parse((await ingested()).stdout)),
+  "ingest@1": async () => Object.keys(JSON.parse(await ingested())),
 };
 
 export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -298,7 +297,6 @@ export function htmlFiles(dir: string): string[] {
 
 async function resolveAll(names: string[], registry: Record<string, () => Promise<string>>, kind: string, problems: Problem[], where: string) {
   const out: Record<string, string> = {};
-  // Sequential: run() swaps the global process.stdout.write.
   for (const name of names) {
     const make = registry[name];
     if (make) out[name] = await make();

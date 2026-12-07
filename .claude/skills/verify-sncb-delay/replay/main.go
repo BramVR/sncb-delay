@@ -99,6 +99,7 @@ func main() {
 
 	counts := map[string]int{}
 	var summary bytes.Buffer
+	today := time.Now().In(brussels()).Format("2006-01-02")
 	ran := 0
 	for _, g := range groups {
 		if !filter.MatchString(g.Name) {
@@ -115,24 +116,7 @@ func main() {
 			verdict, note, raw, got := runStep(s, binPath, tmp, store, fix, points, expand, unexpand, blocked)
 			want, err := os.ReadFile(filepath.Join(goldenDir, g.Name, s.Name+".out"))
 			check(err)
-			if verdict != "BLOCKED" {
-				wantN, gotN := normalize(string(want)), normalize(got)
-				switch {
-				case wantN == gotN:
-					verdict, note = "PASS", ""
-				case hadHTTP(s) && triedNetwork(raw) && (firstLine(gotN) == firstLine(wantN) || firstLine(gotN) == "exit 1"):
-					verdict, note = "NEEDS-HTTP", "the golden run had a recorded HTTP response; go test covers it"
-				// Only `ingest --yesterday` takes its input date from the clock, so only there may a
-				// pinned clock change the exit code.
-				case firstLine(wantN) != firstLine(gotN) && !(verdict == "PINNED-NOW" && slices.Contains(s.Args, "--yesterday")):
-					verdict, note = "DIFF", "exit code: want "+firstLine(wantN)+", got "+firstLine(gotN)
-				case verdict == "PINNED-NOW":
-				case clockDrift(wantN, gotN):
-					verdict, note = "CLOCK", "only clock-derived values differ (golden clock "+goldenNow+"); go test covers it"
-				default:
-					verdict, note = "DIFF", firstDifference(wantN, gotN)
-				}
-			}
+			verdict, note = judge(s, string(want), raw, got, verdict, note, today)
 			// A store-writing step that did not reproduce leaves later steps on a different store.
 			if verdict != "PASS" && len(s.Args) > 0 && s.Args[0] == "ingest" && strings.HasPrefix(string(want), "exit 0") && blocked == "" {
 				blocked = s.Name
@@ -170,6 +154,30 @@ func main() {
 	if counts["DIFF"] > 0 {
 		os.Exit(1)
 	}
+}
+
+// judge compares a step's golden output (want) with the binary's (raw as printed, got as compared).
+// early and note come from runStep; today is the replay's date in Brussels.
+func judge(s step, want, raw, got, early, note, today string) (string, string) {
+	if early == "BLOCKED" {
+		return early, note
+	}
+	wantN, gotN := normalize(want), normalize(got)
+	switch {
+	case wantN == gotN:
+		return "PASS", ""
+	case hadHTTP(s) && triedNetwork(want, raw) && (firstLine(gotN) == firstLine(wantN) || firstLine(gotN) == "exit 1"):
+		return "NEEDS-HTTP", "the golden run had a recorded HTTP response; go test covers it"
+	// Only `ingest --yesterday` takes its input date from the clock, so only there may a pinned
+	// clock change the exit code.
+	case firstLine(wantN) != firstLine(gotN) && !(early == "PINNED-NOW" && slices.Contains(s.Args, "--yesterday")):
+		return "DIFF", "exit code: want " + firstLine(wantN) + ", got " + firstLine(gotN)
+	case early == "PINNED-NOW":
+		return early, note
+	case clockDrift(wantN, gotN, today):
+		return "CLOCK", "only clock-derived values differ (golden clock " + goldenNow + "); go test covers it"
+	}
+	return "DIFF", firstDifference(wantN, gotN)
 }
 
 // runStep returns an early verdict (BLOCKED, PINNED-NOW) or "", a note, the binary's output as
@@ -243,12 +251,16 @@ const proxyRefused = "proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connectio
 var (
 	ingestedAt  = regexp.MustCompile(`"ingestedAt":"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"`)
 	goldenIrail = regexp.MustCompile(`unmapped iRail request in test: https://[^\s)"\\]+`)
+	usageError  = regexp.MustCompile(`^exit \d+\n\{\n  "error": \{\n    "code": "usage"`)
 )
 
 // normalize masks what differs only because the golden run used a fixed clock and a fixture fetcher:
 // an ingest timestamp in day files that is a real instant in the stored format, and the text of the
 // iRail failure.
 func normalize(out string) string {
+	// Doubling every "<" first means a mask (always a single "<") never equals output that printed the
+	// mask's text literally.
+	out = strings.ReplaceAll(out, "<", "<<")
 	out = ingestedAt.ReplaceAllStringFunc(out, func(m string) string {
 		if _, err := time.Parse("2006-01-02T15:04:05.000Z", ingestedAt.FindStringSubmatch(m)[1]); err != nil {
 			return m
@@ -274,8 +286,8 @@ var (
 
 // clockDrift: the outputs are equal once every clock decision is masked. Never on the golden date
 // itself, where those values must match too.
-func clockDrift(want, got string) bool {
-	if time.Now().In(brussels()).Format("2006-01-02") == goldenNow[:10] {
+func clockDrift(want, got, today string) bool {
+	if today == goldenNow[:10] {
 		return false
 	}
 	mask := func(s string) string {
@@ -302,9 +314,13 @@ func brussels() *time.Location {
 }
 
 // triedNetwork: the binary's output shows a request refused by the dead proxy, directly or as the
-// reason an itinerary was derived from Infrabel data. NEEDS-HTTP also needs the golden exit code or
-// the CLI's error exit 1; anything else is a DIFF, whatever the golden run had available.
-func triedNetwork(got string) bool {
+// reason an itinerary was derived from Infrabel data. A usage error on either side rules it out: the
+// CLI raises those from argv, before any request. NEEDS-HTTP also needs the golden exit code or the
+// CLI's error exit 1; anything else is a DIFF, whatever the golden run had available.
+func triedNetwork(want, got string) bool {
+	if usageError.MatchString(want) || usageError.MatchString(got) {
+		return false
+	}
 	return strings.Contains(got, proxyRefused) || strings.Contains(got, "iRail timetable unavailable")
 }
 

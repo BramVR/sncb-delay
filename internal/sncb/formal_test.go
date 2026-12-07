@@ -72,7 +72,7 @@ func TestFormalDelayRounding(t *testing.T) {
 		if got := band(*ev.DelayMinutes); got != oracleBand(want) {
 			t.Fatalf("official delay %d s: band %d, want %d", s, got, oracleBand(want))
 		}
-		for _, ticket := range ticketTypes {
+		for _, ticket := range []string{"single", "return", "flex", "student-flex", "season"} { // README: --ticket
 			comp := compensation(ticket, ev.DelayMinutes, synDate, nil)
 			thresholds := oracleThresholds(ticket)
 			if len(comp.Tracks) != len(thresholds) {

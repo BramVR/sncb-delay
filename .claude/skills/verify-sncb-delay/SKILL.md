@@ -42,7 +42,7 @@ Pick the feature file in [`features/`](features/README.md) and follow its recipe
   - `PASS`: byte-identical after masking the day files' `ingestedAt` and the wording of the iRail failure.
   - `DIFF`: a real difference. The command exits 1, and `.out` (binary) and `.want` (golden) sit side by side in the evidence dir.
   - `CLOCK`: the outputs are equal once the wall-clock values are masked (`deadlinePassed`, the ingest-advice sentences), on a date after the golden clock 2026-12-06. Confirm with `go test ./internal/sncb -run TestGolden`.
-  - `NEEDS-HTTP`: the golden run had a recorded iRail or Infrabel response, and the binary's output shows its request hit the dead proxy. Covered by `go test`; drive the live path when the change touches it. A step that differs without reaching the network is `DIFF`.
+  - `NEEDS-HTTP`: the golden run had a recorded iRail or Infrabel response, and the binary's output shows its request hit the dead proxy. Covered by `go test`; drive the live path when the change touches it. A step that differs without reaching the network is `DIFF`, and so is one with a `usage` error on either side: the CLI raises those from argv, before any request.
   - `PINNED-NOW`: recorded at a fixed clock, same exit code, output differs at today's clock. `go test` covers it. A different exit code is `DIFF`, except for `ingest --yesterday`, whose input date is the clock.
   - `BLOCKED`: an earlier store-writing step in the group needed HTTP, so the store differs from the recorded one.
 - **Offline journeys**: `sncb.sh seed-points`, then `sncb.sh offline ingest --month YYYY-MM --file test/fixtures/infrabel/monthly-YYYYMM.csv`, then `offline check|scan|claim`. A cached date with iRail blocked takes the documented iRail-down path: itinerary derived from Infrabel (`planned.basis: infrabel-planned`), never definite.
@@ -67,7 +67,7 @@ Removes the run's binary, store and home. Evidence under `$VERIFY_RUN/evidence` 
 ## Helpers
 
 - [`sncb.sh`](sncb.sh): `build | doctor | replay [-group RE] | scenarios [RE] | seed-points | offline ARGS... | live ARGS... | store | clean`. `offline` and `live` pass the binary's exit code through.
-- [`replay/main.go`](replay/main.go): the replay, standard library only, run by `sncb.sh replay` and `sncb.sh scenarios`. Go skips dot directories, so `go vet ./...` and `go test ./...` never build it; run `gofmt -l .` after editing it.
+- [`replay/main.go`](replay/main.go): the replay, standard library only, run by `sncb.sh replay` and `sncb.sh scenarios`. `judge` decides each verdict; [`replay/verdict_test.go`](replay/verdict_test.go) holds a row for every hole a review found. Go skips dot directories, so `./...` never builds it: CI's `verify-skill` job vets and tests it by path, shellchecks `sncb.sh`, and runs `build`, `doctor` and `replay` (red on any `DIFF`). Locally: `go test ./.claude/skills/verify-sncb-delay/replay`.
 - `seed-points` writes the store's `points.json` as the golden `cached` group recorded it, so `ingest --file` runs without downloading Infrabel's operational points. `replay` seeds the same file itself.
 
 ## Maintenance

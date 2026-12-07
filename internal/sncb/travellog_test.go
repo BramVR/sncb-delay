@@ -463,7 +463,7 @@ func octoberDeps(t *testing.T) Deps {
 	t.Helper()
 	d := profileDeps(t, nil)
 	points := "@infrabel/points.json"
-	d.Fetch = fixtureFetch(t, map[string]servedResponse{pointsURL: {200, &points}}, true, nil)
+	d.Fetch = fixtureFetch(t, map[string]Served{pointsURL: {200, &points}}, true, nil)
 	mustRun(t, []string{"ingest", "--month", "2026-10", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202610.csv")}, d, 0)
 	return d
 }

@@ -17,7 +17,7 @@ func TestIngestRefusesFIFOWithoutBlocking(t *testing.T) {
 		t.Skip("mkfifo:", err)
 	}
 	d := testDeps(t, nil)
-	d.Fetch = fixtureFetch(t, map[string]servedResponse{pointsURL: {200, ptr("@infrabel/points.json")}}, false, nil)
+	d.Fetch = fixtureFetch(t, map[string]Served{pointsURL: {200, ptr("@infrabel/points.json")}}, false, nil)
 	done := make(chan map[string]any, 1)
 	go func() {
 		_, doc := runCLI(t, []string{"ingest", "--month", "2026-10", "--file", fifo, "--store", filepath.Join(dir, "store")}, d)

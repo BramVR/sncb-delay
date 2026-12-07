@@ -3,16 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Check SNCB/NMBS train delays and prepare compensation claims. JSON-first CLI for agents.",
+  "description": "Website generator for sncb-delay (the CLI is Go). Builds site/ from the Go CLI's output.",
   "type": "module",
-  "bin": {
-    "sncb-delay": "bin/sncb-delay.js"
-  },
   "scripts": {
     "check:types": "tsc --noEmit",
-    "test": "node --test \"test/**/*.test.ts\"",
-    "gate": "npm run check:types && npm test",
-    "record-fixtures": "node scripts/record-fixtures.ts"
+    "site": "node scripts/site-examples.ts",
+    "test": "node --test test/site.test.ts",
+    "gate": "npm run check:types && npm run site && npm test"
   },
   "engines": {
     "node": ">=22.18"
