@@ -793,15 +793,17 @@ func runClaim(args []string, d Deps) (any, error) {
 		}
 		e.Exit = 3
 		if format == "text" {
-			lines := []string{"error: " + e.Code, "message: " + e.Message}
+			// A value can carry a line break (a log skip reason); escape it so each line stays key: value.
+			oneLine := strings.NewReplacer("\r\n", `\n`, "\r", `\r`, "\n", `\n`).Replace
+			lines := []string{"error: " + e.Code, "message: " + oneLine(e.Message)}
 			for _, r := range c.reasons {
-				lines = append(lines, "reason: "+r)
+				lines = append(lines, "reason: "+oneLine(r))
 			}
 			steps, _ := field(c.certainty, "nextSteps")
 			list, _ := steps.([]any)
 			for _, s := range list {
 				if s, ok := s.(string); ok {
-					lines = append(lines, "nextStep: "+s)
+					lines = append(lines, "nextStep: "+oneLine(s))
 				}
 			}
 			if logged != "" {
