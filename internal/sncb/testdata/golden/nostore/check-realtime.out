@@ -89,10 +89,10 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
-      "the actual arrival is unknown: no actual time for S32 2559 on 2026-12-06; no official actuals are stored for that date, and iRail has none yet"
+      "the journey has not reached its planned arrival (10:47) yet: no actual time for S32 2559"
     ],
     "nextSteps": [
-      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+      "Rerun after arrival."
     ]
   },
   "missedConnections": [],

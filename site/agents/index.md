@@ -228,13 +228,13 @@ Errors print `{"error": {"code", "message"}}` on stdout, sometimes with more fie
 {
   "error": {
     "code": "claim_not_eligible",
-    "message": "not claiming: actual arrival is unknown; the result is not definite: the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail keeps realtime for only about 2 days; pass --force to print the values anyway",
+    "message": "not claiming: actual arrival is unknown; the result is not definite: the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail returned no realtime for it (iRail keeps realtime for about 2 days); pass --force to print the values anyway",
     "actualArrival": null,
     "delayMinutes": null,
     "certainty": {
       "definite": false,
       "reasons": [
-        "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail keeps realtime for only about 2 days"
+        "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail returned no realtime for it (iRail keeps realtime for about 2 days)"
       ],
       "nextSteps": [
         "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
