@@ -375,8 +375,8 @@ func scanProfile(f flags, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Every leg is scanned as the route it names. Which legs are one trip is read from the travel log
-	// once all are saved: a first ingest may pin the stations while a leg is scanned.
+	// Every leg is scanned as the route it names. Which legs are one trip, and what the log says of it,
+	// is read from the travel log once all are saved.
 	scans := make([]legScan, len(p.Legs))
 	for i, leg := range p.Legs {
 		q := scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}
@@ -386,7 +386,7 @@ func scanProfile(f flags, d Deps) (any, error) {
 		}
 		scans[i] = legScan{q, out, err}
 	}
-	logged, err := readLoggedTrips(ctx.store, since, until)
+	logged, err := readLoggedTrips(ctx.catalog, since, until)
 	if err != nil {
 		return nil, err
 	}

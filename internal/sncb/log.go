@@ -172,7 +172,8 @@ func showLog(f flags, store string) (any, error) {
 		p = &loaded
 	}
 	entries := []logEntry{}
-	l, err := openLog(store, false)
+	stations := &catalog{store: store}
+	l, err := stations.openLog(false)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +186,7 @@ func showLog(f flags, store string) (any, error) {
 	out := Obj{{"schema", logShowSchema}, {"store", store}}
 	if p != nil {
 		out = append(out, KV{"profile", p.Name})
-		legs := logStations(l, store).legs(*p)
+		legs := logStations(l, stations).legs(*p)
 		kept := []logEntry{}
 		for _, e := range entries {
 			if leg, ok := legs[e.route]; ok {
@@ -213,9 +214,9 @@ type routeScan struct {
 // scanLog saves what scan learned about each route and returns each route's logged status by date,
 // by route key. A scan with only no-departure days writes nothing, so it never creates the store; nor
 // does it delete anything, since a reply without the departure does not prove the train did not run.
-func scanLog(store string, scans []routeScan, at, since, until string) (map[string]map[string]logStatus, error) {
+func scanLog(c *catalog, scans []routeScan, at, since, until string) (map[string]map[string]logStatus, error) {
 	create := slices.ContainsFunc(scans, func(s routeScan) bool { return len(s.attempts.checked)+len(s.attempts.unresolved) > 0 })
-	l, err := openLog(store, create)
+	l, err := c.openLog(create)
 	if err != nil || l == nil {
 		return nil, err
 	}

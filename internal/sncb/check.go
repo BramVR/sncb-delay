@@ -104,6 +104,7 @@ type checkContext struct {
 	now       func() int64
 	store     string
 	storeFlag *string // --store as given, for commands the output tells the traveller to run
+	catalog   *catalog
 	places    *Stations
 	placesErr error
 }
@@ -114,7 +115,7 @@ func (c *checkContext) day(date string) (*Day, error) {
 		return nil, err
 	}
 	if c.places == nil && c.placesErr == nil {
-		points, err := readPoints(c.store)
+		points, err := c.catalog.load()
 		switch {
 		case err != nil:
 			c.placesErr = err

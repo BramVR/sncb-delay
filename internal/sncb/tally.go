@@ -355,14 +355,15 @@ func runTally(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	store, storeFlag := d.store(f.str("store")), f.str("store")
-	l, err := openLog(store, false)
+	stations := &catalog{store: store}
+	l, err := stations.openLog(false)
 	if err != nil {
 		return nil, err
 	}
 	if l != nil {
 		defer l.close()
 	}
-	c, p, legs, err := tallyCorridor(f, store, logStations(l, store))
+	c, p, legs, err := tallyCorridor(f, store, logStations(l, stations))
 	if err != nil {
 		return nil, err
 	}

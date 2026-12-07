@@ -236,7 +236,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	confirmed := map[string][]string{}
 	if q.Window != nil {
 		var err error
-		if confirmed, err = confirmedInWindow(ctx.store, q.From, q.To, *q.Window, q.Since, q.Until); err != nil {
+		if confirmed, err = confirmedInWindow(ctx.catalog, q.From, q.To, *q.Window, q.Since, q.Until); err != nil {
 			return nil, err
 		}
 	}
@@ -294,7 +294,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx.store, routes, utcISO(ctx.now()), q.Since, q.Until)
+	statuses, err := scanLog(ctx.catalog, routes, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}

@@ -94,13 +94,36 @@ const pointTag = "PTCAR:"
 // stationIDs maps a station name, normalized, to the point it names ("PTCAR:139").
 type stationIDs map[string]string
 
-// loadStationIDs reads the store's catalog: each name picks its point as Stations.find does, and a
-// name two points share once normalized is left out. Without a readable catalog it is nil.
-func loadStationIDs(store string) stationIDs {
-	points, err := readPoints(store)
-	if err != nil || points == nil {
-		return nil
+// catalog is a command's one reading of the store's station list (points.json). It is read at first
+// use and kept, so nothing the command does later sees another list. A write's first use is inside its
+// transaction, once it holds the lock; a command that reads names before it writes keeps that list.
+type catalog struct {
+	store  string
+	read   bool
+	points []Point
+	err    error
+	ids    stationIDs
+}
+
+func (c *catalog) load() ([]Point, error) {
+	if !c.read {
+		c.read = true
+		if c.points, c.err = readPoints(c.store); c.err == nil && c.points != nil {
+			c.ids = stationIDsOf(c.points)
+		}
 	}
+	return c.points, c.err
+}
+
+// stations is nil without a readable list.
+func (c *catalog) stations() stationIDs {
+	c.load()
+	return c.ids
+}
+
+// stationIDsOf gives each name its point as Stations.find does; a name two points share once
+// normalized is left out.
+func stationIDsOf(points []Point) stationIDs {
 	byName := map[string][]Point{}
 	for _, p := range points {
 		seen := map[string]bool{}
@@ -207,7 +230,7 @@ type logEntry struct {
 type travelLog struct {
 	db      *sql.DB
 	path    string
-	catalog stationIDs
+	catalog *catalog
 	snap    *logView // a reader's one snapshot, held until close; nil for a writer
 }
 
@@ -267,12 +290,18 @@ func logDSN(path string, write bool) (string, error) {
 // openLog opens the travel log: a writer when create is set, which creates the store and the file. A
 // reader never creates, upgrades or writes it: a missing or never-initialized log is nil, and any
 // older schema is read as it is.
+func (c *catalog) openLog(create bool) (*travelLog, error) {
+	return openLogFile(c, create, create)
+}
+
+// openLog is for a command that opens the travel log once and reads station names nowhere else.
 func openLog(store string, create bool) (*travelLog, error) {
-	return openLogFile(store, create, create)
+	return (&catalog{store: store}).openLog(create)
 }
 
 // openLogFile opens the travel log, a writer when write is set. A writer upgrades an older file first.
-func openLogFile(store string, create, write bool) (*travelLog, error) {
+func openLogFile(c *catalog, create, write bool) (*travelLog, error) {
+	store := c.store
 	path := logPath(store)
 	if create {
 		if err := mkdirAll(store); err != nil {
@@ -300,7 +329,7 @@ func openLogFile(store string, create, write bool) (*travelLog, error) {
 	if err != nil {
 		return nil, cliError("store_error", fmt.Sprintf("cannot open %s: %s", path, err))
 	}
-	l := &travelLog{db: db, path: path, catalog: loadStationIDs(store)}
+	l := &travelLog{db: db, path: path, catalog: c}
 	if !write {
 		if l.snap, err = l.view(); err != nil || l.snap == nil {
 			db.Close()
@@ -364,7 +393,7 @@ func (l *travelLog) view() (*logView, error) {
 	if err != nil {
 		return nil, l.failed(err)
 	}
-	v := &logView{tx: tx, ids: l.catalog}
+	v := &logView{tx: tx, ids: l.catalog.stations()}
 	err = tx.QueryRow("PRAGMA user_version").Scan(&v.version)
 	switch {
 	case err != nil:
@@ -379,7 +408,7 @@ func (l *travelLog) view() (*logView, error) {
 		if pins, err = pinsIn(tx); err != nil {
 			err = l.failed(err)
 		}
-		v.ids = l.catalog.pinned(pins)
+		v.ids = v.ids.pinned(pins)
 	}
 	if err != nil {
 		tx.Rollback()
@@ -414,10 +443,10 @@ func (l *travelLog) close() {
 // stations is how a reader reads station names: its snapshot's pins over the catalog.
 func (l *travelLog) stations() stationIDs { return l.snap.ids }
 
-// logStations is how the store's travel log reads station names, or the catalog alone with no log.
-func logStations(l *travelLog, store string) stationIDs {
+// logStations is how the travel log c opened reads station names, or the catalog alone with no log.
+func logStations(l *travelLog, c *catalog) stationIDs {
 	if l == nil {
-		return loadStationIDs(store)
+		return c.stations()
 	}
 	return l.stations()
 }
@@ -497,7 +526,7 @@ func (l *travelLog) reconcile(tx *sql.Tx, r route) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ids := l.catalog.pinned(pins)
+	ids := l.catalog.stations().pinned(pins)
 	id := ids.routeID(r)
 	stored := []string{id}
 	for _, table := range []string{"trips", "scanned"} {
@@ -915,12 +944,12 @@ type loggedTrips struct {
 	statuses map[tripID]logStatus
 }
 
-func readLoggedTrips(store, since, until string) (loggedTrips, error) {
-	l, err := openLog(store, false)
+func readLoggedTrips(c *catalog, since, until string) (loggedTrips, error) {
+	l, err := c.openLog(false)
 	if err != nil {
 		return loggedTrips{}, err
 	}
-	out := loggedTrips{logStations(l, store), map[tripID]logStatus{}}
+	out := loggedTrips{logStations(l, c), map[tripID]logStatus{}}
 	if l == nil {
 		return out, nil
 	}
@@ -1004,10 +1033,10 @@ func (l *travelLog) scannedTrips(since, until string) ([]scannedTrip, error) {
 	return out, err
 }
 
-// reconcileLog pins the stations of the store's travel log, when it has one, to the catalog of an
-// ingest that stored its data; it upgrades an older log, as any write does.
-func reconcileLog(store string) error {
-	l, err := openLogFile(store, false, true)
+// reconcileLog pins the stations of the store's travel log, when it has one, to points, the catalog
+// of an ingest that stored its data; it upgrades an older log, as any write does.
+func reconcileLog(store string, points []Point) error {
+	l, err := openLogFile(&catalog{store: store, read: true, points: points, ids: stationIDsOf(points)}, false, true)
 	if err != nil || l == nil {
 		return err
 	}

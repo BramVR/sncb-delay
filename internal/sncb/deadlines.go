@@ -247,7 +247,8 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	store := d.store(f.str("store"))
-	l, err := openLog(store, false)
+	stations := &catalog{store: store}
+	l, err := stations.openLog(false)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +266,7 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		p, legs = &loaded, logStations(l, store).legs(loaded)
+		p, legs = &loaded, logStations(l, stations).legs(loaded)
 	}
 	trips := []scannedTrip{}
 	if l != nil {
