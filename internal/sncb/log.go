@@ -205,8 +205,10 @@ func showLog(f flags, store string) (any, error) {
 
 // scanLog saves scan's check results for a route and returns each date's logged status. A scan that
 // got no check result writes nothing, so it never creates the store.
-func scanLog(store string, r route, scans []scanRecord, at, since, until string) (map[string]logStatus, error) {
-	l, err := openLog(store, len(scans) > 0)
+// create is false when no day got a check result: unresolved attempts alone never create the log, but
+// are saved to one that exists.
+func scanLog(store string, r route, scans []scanRecord, create bool, at, since, until string) (map[string]logStatus, error) {
+	l, err := openLog(store, create)
 	if err != nil || l == nil {
 		return nil, err
 	}

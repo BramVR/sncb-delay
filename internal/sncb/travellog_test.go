@@ -149,7 +149,9 @@ func TestScanMarksLoggedDays(t *testing.T) {
 	}
 	entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
 	want := map[string]any{"delayMinutes": nil, "certainty": map[string]any{"definite": true}, "reached": false, "scannedAt": "2026-12-06T08:00:00.000Z"}
-	if entries[0]["check"] != nil || !reflect.DeepEqual(entries[1]["check"], any(want)) {
+	// 12-03 has no check result; the attempt is saved as not definite, since the log exists.
+	unresolved := map[string]any{"delayMinutes": nil, "certainty": map[string]any{"definite": false}, "reached": false, "scannedAt": "2026-12-06T08:00:00.000Z"}
+	if !reflect.DeepEqual(entries[0]["check"], any(unresolved)) || !reflect.DeepEqual(entries[1]["check"], any(want)) {
 		t.Errorf("linked checks: %v", entries)
 	}
 }

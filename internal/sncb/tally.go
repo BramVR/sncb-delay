@@ -366,7 +366,11 @@ func runTally(args []string, d Deps) (any, error) {
 		defer l.close()
 	}
 	// A day either side of the range, so a pair across a range boundary is seen.
-	trips, err := corridorTrips(l, c, legs, addDays(since, -1), addDays(until, 1))
+	after := addDays(until, 1)
+	if len(after) > len(until) {
+		after = until // 9999-12-31: year 10000 would sort before every date
+	}
+	trips, err := corridorTrips(l, c, legs, addDays(since, -1), after)
 	if err != nil {
 		return nil, err
 	}

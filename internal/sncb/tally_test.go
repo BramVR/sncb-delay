@@ -71,7 +71,7 @@ func tally(t *testing.T, d Deps, extra ...string) map[string]any {
 // Acceptance 1 and 2 on the recorded October 2026 data: Puurs → Turnhout 17:06 is definite on
 // 2026-10-05 (1 min), 10-06 (59 min, arrival 19:37:48) and 10-07 (60 min, 19:38:24). The return
 // Turnhout → Puurs 19:21 has no recorded iRail answer and no direct train in the Infrabel slice, so
-// every scan date is unknown and nothing is saved. No 30+ minute return delay exists in the fixtures.
+// every scan date is unknown, saved as not definite. No 30+ minute return delay exists in the fixtures.
 func TestTallyRealCorridorBothDirections(t *testing.T) {
 	d := octoberDeps(t)
 	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
@@ -105,7 +105,7 @@ func TestTallyRealCorridorBothDirections(t *testing.T) {
 	}
 	unknown := listOf(t, doc, "unknown")
 	if !reflect.DeepEqual(tripKeys(unknown), []string{"2026-10-05 Turnhout 19:21", "2026-10-06 Turnhout 19:21", "2026-10-07 Turnhout 19:21"}) ||
-		unknown[0]["reason"] != "confirmed in the travel log but never scanned" ||
+		unknown[0]["reason"] != "the scan result is not definite" ||
 		unknown[0]["nextStep"] != "rerun `sncb-delay scan --from Turnhout --to Puurs --dep 19:21 --since 2026-10-05 --until 2026-10-05` and follow its nextStep" {
 		t.Errorf("unknown: %v", unknown)
 	}
@@ -493,5 +493,39 @@ func TestTallyUnknownKeepsTheAnswerOpen(t *testing.T) {
 		unknown[1]["reason"] != "not in the travel log, and the scan result is not definite" || unknown[1]["log"] != "unlogged" ||
 		!strings.HasPrefix(unknown[1]["nextStep"].(string), "ask the traveller, then run `sncb-delay log confirm --date 2026-09-07") {
 		t.Errorf("unknown: %v", doc)
+	}
+}
+
+// A return scan with no check result is saved as not definite, so the unlogged trip already holds back
+// the outward it may pair with; confirming it later cannot take a counted delay away.
+func TestTallyUnresolvedScanHoldsBackItsPair(t *testing.T) {
+	d := octoberDeps(t)
+	out := route{"Puurs", "Turnhout", "17:06"}
+	seedTrips(t, d, out, logConfirmed, 35, "18:30:00", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02",
+		"2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09")
+	if w := window(tally(t, d)); w["count"] != 10.0 || w["reached"] != true {
+		t.Fatalf("before the return scan: %v", w)
+	}
+	scan := mustRun(t, append([]string{"scan", "--since", "2026-10-06", "--until", "2026-10-06"}, backTrip...), d, 0)
+	if day := scan["days"].([]any)[0].(map[string]any); day["status"] != "unknown" {
+		t.Fatalf("return scan: %v", day)
+	}
+	// The unknown return pairs with that day's outward (51 min) and, unmeasured, the next day's: 8 count.
+	doc := tally(t, d)
+	if w := window(doc); w["count"] != 8.0 || w["reached"] != nil || len(listOf(t, doc, "filingWindows")) != 0 {
+		t.Errorf("unlogged unknown return: %v", doc)
+	}
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-06"}, backTrip...), d, 0)
+	if w := window(tally(t, d)); w["count"] != 8.0 || w["reached"] == true {
+		t.Errorf("after confirming the return: %v", w)
+	}
+}
+
+// --until 9999-12-31 still reads the log: the padded day after it would sort before every date.
+func TestTallyLatestUntil(t *testing.T) {
+	d := octoberDeps(t)
+	seedTrips(t, d, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, 35, "18:30:00", "2026-10-06")
+	if w := window(tally(t, d, "--since", "2026-01-01", "--until", "9999-12-31")); w["count"] != 1.0 {
+		t.Errorf("until 9999-12-31: %v", w)
 	}
 }
