@@ -327,3 +327,57 @@ func (l *travelLog) statuses(r route, since, until string) (map[string]logStatus
 	}
 	return out, nil
 }
+
+// scannedTrip is one scanned day with its travel-log status, for deadlines.
+type scannedTrip struct {
+	date         string
+	route        route // display names
+	key          string
+	status       logStatus
+	delayMinutes *int
+	definite     bool
+	reached      bool
+}
+
+// scannedTrips lists every scanned day with date in [since, until], logged or not. scanned stores only
+// the route key, so an unlogged day borrows the names of the route's latest trips row; with none, the
+// names are the key's own (normalized) parts.
+func (l *travelLog) scannedTrips(since, until string) ([]scannedTrip, error) {
+	rows, err := l.db.Query(`SELECT s.date, s.route, s.delay_minutes, s.definite, s.reached, t.status,
+  COALESCE(t.from_station, n.from_station), COALESCE(t.to_station, n.to_station), COALESCE(t.dep, n.dep)
+FROM scanned s
+LEFT JOIN trips t ON t.date = s.date AND t.route = s.route
+LEFT JOIN (SELECT route, from_station, to_station, dep, MAX(date) FROM trips GROUP BY route) n ON n.route = s.route
+WHERE s.date >= ? AND s.date <= ?
+ORDER BY s.date, s.route`, since, until)
+	if err != nil {
+		return nil, l.failed(err)
+	}
+	defer rows.Close()
+	out := []scannedTrip{}
+	for rows.Next() {
+		var s scannedTrip
+		var delay sql.NullInt64
+		var status, from, to, dep sql.NullString
+		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &status, &from, &to, &dep); err != nil {
+			return nil, l.failed(err)
+		}
+		if delay.Valid {
+			s.delayMinutes = ptr(int(delay.Int64))
+		}
+		s.status = logUnlogged
+		if status.Valid {
+			s.status = logStatus(status.String)
+		}
+		if from.Valid {
+			s.route = route{from.String, to.String, dep.String}
+		} else if parts := strings.Split(s.key, "\x1f"); len(parts) == 3 {
+			s.route = route{parts[0], parts[1], parts[2]}
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, l.failed(err)
+	}
+	return out, nil
+}

@@ -9,6 +9,7 @@ Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.g
 - Never log in to My NMBS. Never file or submit a claim. The traveller does that with the values you hand over.
 - Never guess actual times. When `actualArrival` is `null`, run the `ingest` command from `notes` or ask the traveller for the delay certificate values.
 - Confirm every `scan` date with the traveller before preparing a claim. A late train in the data is not proof they rode it. Record their answer with `log confirm` or `log skip`; never log a trip for them without asking.
+- Never present a `deadlines` item with `confirmed: false` as ready to file. The trip needs a `log confirm` first.
 - Use `claim --force` only when the traveller asks for it.
 - Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.
 
@@ -52,6 +53,15 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 ### A commute
 
 `sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date. Skip `claims` entries with `deadlinePassed: true` and those whose `log` is not `confirmed`; `claim` refuses a scanned trip the log does not confirm. An `unknown` day is never on time: follow its `nextStep`.
+
+### Catching up
+
+```sh
+sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged]
+                     [--format json|ics] [--store DIR]
+```
+
+Run `deadlines` first. It lists every claim window from the travel log, soonest first. Add `--include unlogged` to see scanned trips that still need a `log confirm`, and ask the traveller about each. Start with `expires-soon` items. For each confirmed `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file, one all-day event per item (the closing day, or the whole filing window for `frequent-delays`); with no items it exits 1 with `no_deadlines`.
 
 ## Output schemas
 
@@ -131,6 +141,10 @@ Every top-level field of each schema. The build checks these lists against the r
 | `frequentDelays` | The 30+ minute dates for the season-ticket track, with `reached` true, false or null. |
 | `days` | One entry per date with `status` `delayed`, `ok`, `unknown` or `no-departure`, and `log` `confirmed`, `skipped` or `unlogged` from the travel log. |
 | `attribution` | Data sources and licenses. |
+
+### sncb-delay/deadlines@1
+
+Claim windows from the travel log, from `deadlines`. `items[]` come soonest first, passed ones last; each has `kind` (`occasional-long-delay` or `frequent-delays`), `route`, `dates`, `opensOn` (`null` for the 60-minute track), `closesOn`, `daysRemaining`, `status` (`expires-soon`, `open`, `not-yet-open`, `passed`), `confirmed`, `certaintyDefinite`, `basis`, `conditions` and `source`. `summary` counts the items by status and kind. There are no amounts. The [README](https://github.com/BramVR/sncb-delay#deadlines) lists every field.
 
 ### sncb-delay/ingest@1
 

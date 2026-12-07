@@ -725,11 +725,21 @@ To check or scan a saved commute without retyping the route, use `profile add`, 
 
 A late train is not a trip taken. After a scan, record each delayed date in the local travel log with `log confirm` (you took that trip) or `log skip` (you did not). `scan` then marks each date `confirmed`, `skipped` or `unlogged`, and `claim` refuses a scanned trip the log does not confirm. Confirming only records the trip; nothing is filed. The [travel log section of the README](https://github.com/BramVR/sncb-delay#travel-log) documents it.
 
+### deadlines
+
+`sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged] [--format json|ics]` lists every claim window from the travel log, soonest first, with the days left, and prints `sncb-delay/deadlines@1`. It reads only the local log and makes no network request.
+
+- A confirmed 60+ minute trip closes 3 months after its travel date, the same deadline `check` gives. A route with at least 10 confirmed 30+ minute delays within 6 months opens 6 months and closes 9 months after the first one, the same window `scan` gives.
+- Each window has a `status`: `expires-soon` (14 days or fewer left), `open`, `not-yet-open` or `passed`.
+- `--include unlogged` adds scanned trips you have not confirmed yet, marked `confirmed: false`. Confirm them with `log confirm` before filing. Skipped trips never appear.
+- `--format ics` prints a calendar file with one all-day event per window: on the closing day, or across the whole frequent-delay window. It is a reminder: nothing is filed, and there are no amounts.
+
+The [deadlines section of the README](https://github.com/BramVR/sncb-delay#deadlines) documents every field.
+
 ## Planned features
 
 None of these exist yet. Each is an open issue on GitHub.
 
-- Planned [#8 A deadlines command and optional calendar export for claim windows](https://github.com/BramVR/sncb-delay/issues/8)
 - Planned [#9 Coaching season-ticket holders through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9)
 - Planned [#10 Scan and check across a departure window, not only one planned time](https://github.com/BramVR/sncb-delay/issues/10)
 - Planned [#11 Store coverage and a prompt for delay certificates before the 7-day window closes](https://github.com/BramVR/sncb-delay/issues/11)

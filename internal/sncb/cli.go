@@ -79,6 +79,8 @@ Usage:
   sncb-delay log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
                       [--reason TEXT] [--store DIR]
   sncb-delay log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
+  sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged]
+                       [--format json|ics] [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `
@@ -863,6 +865,8 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 		output, err = runProfile(rest, d)
 	case command == "log":
 		output, err = runLog(rest, d)
+	case command == "deadlines":
+		output, err = runDeadlines(rest, d)
 	case len(argv) == 0 || command == "--help" || command == "-h" || command == "help":
 		io.WriteString(stdout, usage)
 		if len(argv) == 0 {

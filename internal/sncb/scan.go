@@ -104,6 +104,8 @@ const (
 
 var qualifyingMinutes = tracks[trackFrequent].thresholdMinutes
 
+const bundleBasis = "from the first qualifying delay in the window"
+
 func weekdayOf(date string) string {
 	y, m, d := ymd(date)
 	return weekdays[time.Date(y, time.Month(m), d, 12, 0, 0, 0, time.UTC).Weekday()]
@@ -278,7 +280,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		Note:             "Counts only this departure; other delayed trips on the same route count too.",
 	}
 	if reached != nil && *reached && known.First != nil {
-		fd.FilingWindow = &FilingWindow{addMonths(*known.First, 6), addMonths(*known.First, 9), "from the first qualifying delay in the window"}
+		fd.FilingWindow = filingWindow(*known.First, bundleBasis)
 	}
 	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}}, nil
 }
