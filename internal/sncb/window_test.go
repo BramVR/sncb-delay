@@ -482,3 +482,36 @@ func TestWindowEndingInTheSpringGap(t *testing.T) {
 		t.Fatalf("spring-gap window: %v", doc)
 	}
 }
+
+// Paging can jump over the second pass of the repeated hour without repeating a page, so a window
+// touching that hour never takes its one listed departure as the only one.
+func TestWindowOverlappingTheRepeatedHourStaysOpen(t *testing.T) {
+	d := testDeps(t, nil)
+	d.Fetch = pagesByTime(t, map[string]string{"0159": trainsPage(autumn0305), "0305": trainsPage(autumn0305), "0306": `{"connection":[]}`})
+	doc := mustRun(t, checkArgs("2026-10-25", "--dep-from", "01:59", "--dep-to", "03:10"), d, 2)
+	if errorCode(doc) != "ambiguous_window" || !strings.Contains(errorMessage(doc), "overlaps the hour repeated") {
+		t.Fatalf("window over the repeated hour settled: %v", doc)
+	}
+}
+
+// A repeated-hour minute the window shows but its own reply misses is saved nowhere, as an exact scan
+// that finds no departure saves nothing.
+func TestWindowScanSavesNoMissedRepeatedHourMinute(t *testing.T) {
+	d := testDeps(t, nil)
+	d.StoreDir = filepath.Join(t.TempDir(), "store")
+	d.Fetch = pagesByTime(t, map[string]string{
+		"0159": trainsPage(autumn0159, autumn0200, autumn0305),
+		"0200": trainsPage(autumn0305),
+	})
+	mustRun(t, append([]string{"scan", "--since", "2026-10-25", "--until", "2026-10-25", "--dep-from", "01:59", "--dep-to", "02:10"}, octTrip...), d, 0)
+	l, err := openLog(d.StoreDir, false)
+	if err != nil || l == nil {
+		t.Fatalf("log: %v", err)
+	}
+	defer l.close()
+	for dep, want := range map[string]bool{"01:59": true, "02:00": false} {
+		if got, err := l.scanned("2026-10-25", route{"Puurs", "Turnhout", dep}); err != nil || got != want {
+			t.Errorf("scanned %s: %v (err %v), want %v", dep, got, err, want)
+		}
+	}
+}

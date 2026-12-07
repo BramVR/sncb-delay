@@ -265,10 +265,12 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks
 		if ce != nil && ce.Code == "no_matching_departure" && !repeated {
 			continue
 		}
-		if repeated && gap == "" {
-			gap = repeatedHourGap
-		}
 		cands = append(cands, candidateCheck{dep: m, check: c, err: ce, log: logUnlogged, repeatedHour: repeated})
+	}
+	// Paging can step over the second pass without a page repeating, so any window touching the hour
+	// may miss a departure in it, listed candidate or not.
+	if gap == "" && overlapsRepeatedHour(q.date, w) {
+		gap = repeatedHourGap
 	}
 	switch {
 	case len(cands) > 0:
@@ -343,7 +345,17 @@ const autumnGap = "the iRail timetable cannot page into the second pass of the h
 // repeatedHourGap: in the hour repeated by the autumn clock change a wall minute names two instants,
 // and the window's pages, a minute's own reply and the store's minutes need not agree on which. A
 // direct check of that minute weighs both instants on one reply, so the window leaves it to one.
-const repeatedHourGap = "a departure falls in the hour repeated by the autumn clock change, where a wall minute names two instants; the window settles none there, so check the one taken with --dep (or get its delay certificate)"
+const repeatedHourGap = "the window overlaps the hour repeated by the autumn clock change, where a wall minute names two instants and paging can miss a departure; it settles only a departure the travel log confirms outside that hour, so check the one taken with --dep (or get its delay certificate)"
+
+// overlapsRepeatedHour says whether some minute of w names two instants on date.
+func overlapsRepeatedHour(date string, w departureWindow) bool {
+	for m := minuteOfDay(w.From); m <= minuteOfDay(w.To); m++ {
+		if len(brusselsInstants(date, fmt.Sprintf("%02d:%02d", m/60, m%60))) > 1 {
+			return true
+		}
+	}
+	return false
+}
 
 // staleGap: a page that repeats an earlier one outside the autumn hour.
 const staleGap = "an iRail timetable page repeated an earlier one, so a departure after it may be missing"

@@ -301,9 +301,12 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 				routes = append(routes, routeScan{route: r})
 			}
 			a := &routes[i].attempts
-			if c.err != nil {
+			switch {
+			case c.err != nil && c.err.Code == "no_matching_departure":
+				// Listed by the window but missed by its own reply: shown, saved nowhere, as an exact scan.
+			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
-			} else {
+			default:
 				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds})
 			}
 		}
