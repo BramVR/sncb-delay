@@ -164,3 +164,19 @@ func TestNameOfNoStationKeysAsTyped(t *testing.T) {
 		t.Errorf("previous %v, entries %v", again["previous"], entries)
 	}
 }
+
+// SYNTHETIC catalog: two stations share a Dutch commercial name, which Infrabel's list does not do
+// today. Their French names must stay two routes, or one station's delays would count for the other.
+func TestStationKeyNeverMergesTwoPoints(t *testing.T) {
+	places := stations([]Point{
+		{Ptcar: 1, NameNl: "HALTE-OOST", NameFr: "HALTE-EST", CommercialNl: "Halte", CommercialFr: "Halte-Est", Classification: "Station"},
+		{Ptcar: 2, NameNl: "HALTE-WEST", NameFr: "HALTE-OUEST", CommercialNl: "Halte", CommercialFr: "Halte-Ouest", Classification: "Station"},
+		{Ptcar: 3, NameNl: "LUIK", NameFr: "LIEGE", CommercialNl: "Luik", CommercialFr: "Liège", Classification: "Station"},
+	})
+	if east, west := places.stationKey("Halte-Est"), places.stationKey("Halte-Ouest"); east != "halte-est" || west != "halte-ouest" {
+		t.Errorf("stations sharing a Dutch name: %q %q", east, west)
+	}
+	if key := places.stationKey(" LIÈGE"); key != "luik" || places.stationKey(key) != key {
+		t.Errorf("a station's names key on its Dutch name, which keys as itself: %q", key)
+	}
+}
