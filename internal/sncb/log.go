@@ -187,7 +187,7 @@ func showLog(f flags, store string) (any, error) {
 		out = append(out, KV{"profile", p.Name})
 		kept := []logEntry{}
 		for _, e := range entries {
-			if i := slices.IndexFunc(p.Legs, func(leg profileLeg) bool { return route{leg.From, leg.To, leg.Dep}.key() == e.route }); i >= 0 {
+			if i := slices.IndexFunc(p.Legs, func(leg profileLeg) bool { return l.routeID(route{leg.From, leg.To, leg.Dep}) == e.route }); i >= 0 {
 				e.Leg = p.Legs[i].ID
 				kept = append(kept, e)
 			}
