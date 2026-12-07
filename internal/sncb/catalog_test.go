@@ -72,3 +72,36 @@ func TestOneCommandReadsOneStationList(t *testing.T) {
 		})
 	}
 }
+
+// Two legs that read as one trip report a date no leg lists a departure on alike, whichever leg comes
+// first: unknown when iRail failed either leg, since that leg could not check, and no-departure only
+// when every leg's timetable is empty (review round 10).
+func TestScanProfileReadsADateWithNoDepartureAlikeInEitherLegOrder(t *testing.T) {
+	const date = berchemDay
+	nl, fr := route{"Antwerpen-Berchem", "Turnhout", "17:00"}, route{"Anvers-Berchem", "Turnhout", "17:00"}
+	for name, tc := range map[string]struct {
+		down string // the French leg's requests that fail
+		want string
+	}{
+		"iRail fails the French leg, the Dutch leg's timetable is empty": {"time=", "unknown"},
+		"both timetables are empty":                                      {"", "no-departure"},
+	} {
+		for _, order := range [][2]route{{nl, fr}, {fr, nl}} {
+			for _, window := range [][]string{{"--window", "30"}, nil} {
+				d := profileDeps(t, nil)
+				withCatalog(t, d, fixturePoints(t))
+				args := onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
+				mustRun(t, onRoute(order[1], append(args, "--leg", "second")...), d, 0)
+				d.Fetch = berchemPages(nil, tc.down)
+				doc := mustRun(t, append([]string{"scan", "--profile", "p", "--since", date, "--until", date}, window...), d, 0)
+				legs := legEntries(t, doc)
+				if len(legs) != 1 || legs[0]["scan"] == nil {
+					t.Fatalf("%s, %s first, %v: want the one trip, scanned: %v", name, order[0].from, window, legs)
+				}
+				if day := daysByDate(t, legs[0]["scan"].(map[string]any))[date]; day["status"] != tc.want {
+					t.Errorf("%s, %s first, %v: want %s, got %s (%s)", name, order[0].from, window, tc.want, day["status"], day["reason"])
+				}
+			}
+		}
+	}
+}
