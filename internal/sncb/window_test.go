@@ -167,6 +167,8 @@ func TestWindowFlags(t *testing.T) {
 		{[]string{"--dep-from", "17:00"}, "missing --dep-to"},
 		{[]string{"--dep-from", "18:00", "--dep-to", "17:00"}, "--dep-from must not be after --dep-to"},
 		{[]string{"--dep-from", "12:00", "--dep-to", "15:01"}, "a departure window spans at most 180 minutes"},
+		{[]string{"--dep", "17:06", "--window", "60", "--observed-arrival", "18:30"}, "describe the train taken"},
+		{[]string{"--dep-from", "17:00", "--dep-to", "18:00", "--delay", "IC 1=70"}, "describe the train taken"},
 	} {
 		doc := mustRun(t, checkArgs("2026-10-15", c.args...), d, 1)
 		if errorCode(doc) != "usage" || !strings.Contains(errorMessage(doc), c.want) {

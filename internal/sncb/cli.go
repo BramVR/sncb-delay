@@ -303,6 +303,11 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Manual actuals describe the one train the traveller took; spread over a window's candidates they
+	// would put that train's arrival on trains nobody said they rode.
+	if window != nil && (f.str("actuals") != nil || len(f.lists["delay"]) > 0 || f.str("observed-arrival") != nil) {
+		return nil, usageError("--actuals, --delay and --observed-arrival describe the train taken; pick its departure with --dep, not a window")
+	}
 	var fromFile *ManualActuals
 	if path := f.str("actuals"); path != nil {
 		text, err := readOrFail(d, *path, "--actuals")
