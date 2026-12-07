@@ -957,8 +957,8 @@ func (l *travelLog) scannedTrips(since, until string) ([]scannedTrip, error) {
 	return out, err
 }
 
-// reconcileLog pins the stations of the store's travel log, when it has one, to the catalog ingest
-// just stored.
+// reconcileLog pins the stations of the store's travel log, when it has one, to the catalog of an
+// ingest that stored its data; it upgrades an older log, as any write does.
 func reconcileLog(store string) error {
 	l, err := openLogFile(store, false, true)
 	if err != nil || l == nil {
