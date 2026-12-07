@@ -1252,3 +1252,24 @@ func TestLatestTripsSeekTheRouteIndex(t *testing.T) {
 		rows.Close()
 	}
 }
+
+// A scan with no date to check reads an older log as it is: it writes nothing and upgrades nothing
+// (review round 3). 2026-10-07 is a Wednesday.
+func TestScanWithNothingToSaveLeavesAnOlderLogAlone(t *testing.T) {
+	for version, write := range map[string]func(*testing.T, Deps){
+		"1": func(t *testing.T, d Deps) { writeLogV1(t, d.StoreDir) },
+		"2": func(t *testing.T, d Deps) {
+			writeLogV2(t, d.StoreDir, v2Trip("2026-10-07", claimNL, logSkipped, earlyAt))
+		},
+	} {
+		t.Run("schema "+version, func(t *testing.T) {
+			d := octoberDeps(t)
+			write(t, d)
+			before := readLogFile(t, d)
+			mustRun(t, onRoute(claimNL, "scan", "--since", "2026-10-07", "--until", "2026-10-07", "--weekdays", "mon"), d, 0)
+			if after := readLogFile(t, d); after != before || userVersion(t, d) != version {
+				t.Errorf("schema %s, log %s", userVersion(t, d), after.diff(before))
+			}
+		})
+	}
+}
