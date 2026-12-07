@@ -1181,3 +1181,36 @@ func TestWindowFindsAMinuteConfirmedUnderTheOtherName(t *testing.T) {
 		t.Errorf("scan under the French name: log %v, candidates %v", day["log"], got)
 	}
 }
+
+// An unlogged scanned day borrows the names of its route's latest logged trip, whatever that trip's
+// date and whichever name of the station its row is stored under, on each schema a reader meets.
+func TestUnloggedScanBorrowsTheLatestNamesOfItsRoute(t *testing.T) {
+	const early, late, scanned = "2026-09-01", "2026-12-01", "2026-11-03"
+	v3 := func(t *testing.T, d Deps) {
+		seedRows(t, d, loggedRow(early, berchemNL, logConfirmed, earlyAt), loggedRow(late, berchemFR, logConfirmed, lateAt),
+			scannedRow(berchemNL, earlyAt, scanRecord{date: scanned, delayMinutes: ptr(61), definite: true, reached: true}))
+		withCatalog(t, d, fixturePoints(t))
+	}
+	for name, build := range map[string]func(*testing.T, Deps){
+		"schema 2": func(t *testing.T, d Deps) {
+			writeLogV2(t, d.StoreDir, v2Trip(early, berchemNL, logConfirmed, earlyAt), v2Trip(late, berchemFR, logConfirmed, lateAt),
+				v2Scan(scanned, berchemNL, ptr(61), true, earlyAt))
+			withCatalog(t, d, fixturePoints(t))
+		},
+		"schema 3, rows under both names": v3,
+		"schema 3, reconciled": func(t *testing.T, d Deps) {
+			v3(t, d)
+			mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := deadlinesDeps(t, "2026-12-07")
+			build(t, d)
+			items := deadlineItemsOf(t, mustRun(t, []string{"deadlines", "--since", "2026-11-01", "--until", "2026-11-30", "--include", "unlogged"}, d, 0))
+			if len(items) != 1 || items[0]["confirmed"] != false || items[0]["route"].(map[string]any)["from"] != "Anvers-Berchem" {
+				t.Errorf("want the one unlogged day, named as the trip logged last: %v", items)
+			}
+		})
+	}
+}
+
