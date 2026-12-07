@@ -203,6 +203,15 @@ describe("claim", () => {
     assert.deepEqual([out.warning, out.form.delayMinutes], [undefined, 60]);
   });
 
+  // check never writes reached: true below 60, but a hand-edited document can.
+  it("refuses an edited check whose delay is below 60 or missing though the 60 track says reached", async () => {
+    const doc = JSON.parse(await checkJson(LATE_25));
+    for (const delay of [59, null]) {
+      doc.delayMinutes = delay;
+      await assert.rejects(claim([], JSON.stringify(doc)), (err) => refusal(err) && (err as CliError).message.includes(`delay of ${delay} min is below 60`));
+    }
+  });
+
   it("prints with a warning under --force", async () => {
     const out = (await claim(["--force"], await checkJson(["--delay", "S32 2567=15"]))).output as any;
     assert.match(out.warning, /forced/);
