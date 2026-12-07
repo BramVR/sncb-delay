@@ -38,7 +38,7 @@ func seedLog(t *testing.T, d Deps, r route, status logStatus, delay int, definit
 			}
 		}
 	}
-	if err := l.saveScans(r, scans, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }

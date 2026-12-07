@@ -272,10 +272,28 @@ ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to
 	return previous, err
 }
 
-// saveScans records scan's check results for a route, replacing those of an earlier scan.
-func (l *travelLog) saveScans(r route, scans []scanRecord, at string) error {
+// scanAttempts is what one scan learned about a route, by date.
+type scanAttempts struct {
+	checked     []scanRecord // a check result, replacing any earlier one
+	unresolved  []string     // no check result: saved as not definite so tally sees the trip, never over a result
+	noDeparture []string     // no train at that time: an earlier result that was not definite is dropped
+}
+
+// saveScans records a scan of a route in one transaction.
+func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
 	return l.inTx(func(tx *sql.Tx) error {
-		for _, s := range scans {
+		for _, date := range a.unresolved {
+			if _, err := tx.Exec(`INSERT INTO scanned (date, route, definite, reached, scanned_at) VALUES (?, ?, 0, 0, ?)
+ON CONFLICT (date, route) DO NOTHING`, date, r.key(), at); err != nil {
+				return err
+			}
+		}
+		for _, date := range a.noDeparture {
+			if _, err := tx.Exec(`DELETE FROM scanned WHERE date = ? AND route = ? AND definite = 0`, date, r.key()); err != nil {
+				return err
+			}
+		}
+		for _, s := range a.checked {
 			_, err := tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET delay_minutes = excluded.delay_minutes, definite = excluded.definite,

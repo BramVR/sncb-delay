@@ -35,7 +35,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 			}
 		}
 	}
-	if err := l.saveScans(r, scans, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -527,5 +527,16 @@ func TestTallyLatestUntil(t *testing.T) {
 	seedTrips(t, d, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, 35, "18:30:00", "2026-10-06")
 	if w := window(tally(t, d, "--since", "2026-01-01", "--until", "9999-12-31")); w["count"] != 1.0 {
 		t.Errorf("until 9999-12-31: %v", w)
+	}
+}
+
+// The same with the return scanned first, before any travel log exists.
+func TestTallyUnresolvedScanFirstInStore(t *testing.T) {
+	d := octoberDeps(t)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-06", "--until", "2026-10-06"}, backTrip...), d, 0)
+	seedTrips(t, d, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, 35, "18:30:00", "2026-09-28", "2026-09-29", "2026-09-30",
+		"2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09")
+	if w := window(tally(t, d)); w["count"] != 8.0 || w["reached"] != nil {
+		t.Errorf("return scanned first: %v", w)
 	}
 }

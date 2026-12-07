@@ -156,14 +156,50 @@ func TestScanMarksLoggedDays(t *testing.T) {
 	}
 }
 
-func TestScanWithoutResultsCreatesNoStore(t *testing.T) {
+// A day with no check result is still a trip tally must see, so the attempt is saved even when it is
+// the first thing the store holds (a profile's return leg scanned before its outward, say).
+func TestScanSavesADayWithoutResult(t *testing.T) {
 	d := profileDeps(t, nil)
 	doc := mustRun(t, append([]string{"scan", "--since", "2026-12-03", "--until", "2026-12-03"}, fixtureTrip...), d, 0)
-	if doc["days"].([]any)[0].(map[string]any)["log"] != "unlogged" {
-		t.Errorf("scan: %v", doc)
+	if day := doc["days"].([]any)[0].(map[string]any); day["log"] != "unlogged" || day["status"] != "unknown" {
+		t.Fatalf("scan: %v", doc)
 	}
-	if _, err := os.Stat(d.StoreDir); !os.IsNotExist(err) {
-		t.Errorf("scan without a check result created the store: %v", err)
+	l, err := openLog(d.StoreDir, false)
+	if err != nil || l == nil {
+		t.Fatalf("no travel log: %v", err)
+	}
+	defer l.close()
+	trips, err := l.scannedTrips("2026-12-03", "2026-12-03")
+	if err != nil || len(trips) != 1 || trips[0].definite || trips[0].delayMinutes != nil {
+		t.Errorf("saved attempt: %+v %v", trips, err)
+	}
+}
+
+// A failed rescan never overwrites a check result; a day later found to have no such departure drops
+// an earlier result that was not definite, and keeps a definite one.
+func TestSaveScansKeepsResults(t *testing.T) {
+	store := t.TempDir()
+	l, err := openLog(store, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	r := route{"Puurs", "Turnhout", "17:06"}
+	at := "2026-12-06T08:00:00.000Z"
+	checked := []scanRecord{{date: "2026-10-06", delayMinutes: ptr(70), definite: true, reached: true}}
+	steps := []scanAttempts{
+		{checked: checked, unresolved: []string{"2026-10-07"}},
+		{unresolved: []string{"2026-10-06"}},
+		{noDeparture: []string{"2026-10-06", "2026-10-07"}},
+	}
+	for _, a := range steps {
+		if err := l.saveScans(r, a, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trips, err := l.scannedTrips("2026-10-01", "2026-10-31")
+	if err != nil || len(trips) != 1 || trips[0].date != "2026-10-06" || !trips[0].definite || *trips[0].delayMinutes != 70 {
+		t.Errorf("scanned: %+v %v", trips, err)
 	}
 }
 

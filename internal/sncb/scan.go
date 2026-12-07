@@ -187,7 +187,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	days := []ScanDay{}
 	claims := []scanClaim{}
 	scans := []scanRecord{}
-	results := 0
+	var unresolved, noDeparture []string
 	today := localDate(ctx.now())
 	for date := q.Since; date <= q.Until; date = addDays(date, 1) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
@@ -202,10 +202,10 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			day := ScanDay{Date: date, Weekday: weekdayOf(date), Reason: ce.Message}
 			if ce.Code == "no_matching_departure" {
 				day.Status = "no-departure"
+				noDeparture = append(noDeparture, date)
 			} else {
 				day.Status = "unknown"
-				// Saved as not definite, so tally knows this trip may still be a delay.
-				scans = append(scans, scanRecord{date: date})
+				unresolved = append(unresolved, date)
 				if steps, ok := ce.Details.Get("nextSteps"); ok {
 					day.NextStep = strings.Join(steps.([]string), " ")
 				} else if day.NextStep = ingestAdvice(date, ctx.now()); day.NextStep == "" {
@@ -217,7 +217,6 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 		day := classify(date, c, ctx.now())
 		days = append(days, day)
-		results++
 		cl := c.claimable()
 		scans = append(scans, scanRecord{date, c.DelayMinutes, c.Certainty.Definite, cl.reached, c.ActualArrival, c.DelaySeconds})
 		if day.Status == "delayed" && *day.Reached60 {
@@ -227,7 +226,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scans, results > 0, utcISO(ctx.now()), q.Since, q.Until)
+	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scanAttempts{scans, unresolved, noDeparture}, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}
