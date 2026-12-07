@@ -228,6 +228,9 @@ func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *str
 	}
 	listed := fmt.Sprintf("%d departures in the window (%s) and the travel log confirms ", len(cands), strings.Join(deps, ", "))
 	switch {
+	case confirmed == 1:
+		// Only a repeated-hour confirmation leaves a day open: it names the wall minute, not the instant.
+		listed = fmt.Sprintf("%d departure(s) in the window (%s) and the travel log confirms only a wall minute in the hour repeated by the autumn clock change", len(cands), strings.Join(deps, ", "))
 	case len(cands) == 1:
 		listed = fmt.Sprintf("1 departure in the window (%s) and the travel log does not confirm it", deps[0])
 	case confirmed > 1:
@@ -238,11 +241,14 @@ func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *str
 	if found.incomplete != "" {
 		listed = found.incomplete + "; " + listed
 	}
-	confirm := confirmHint(date, q.From, q.To, storeFlag)
+	next := fmt.Sprintf("Ask the traveller which departure they boarded, run `%s`, then rerun scan.", confirmHint(date, q.From, q.To, storeFlag))
+	if found.repeatedHour() {
+		next = strings.Join(repeatedHourSteps, " ")
+	}
 	return ScanDay{
 		Date: date, Weekday: weekdayOf(date), Status: "needs-choice", Log: log,
 		Reason:   listed + "; sncb-delay does not guess which one the traveller took",
-		NextStep: fmt.Sprintf("Ask the traveller which departure they boarded, run `%s`, then rerun scan.", confirm),
+		NextStep: next,
 	}
 }
 

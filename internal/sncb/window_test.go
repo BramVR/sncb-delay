@@ -424,3 +424,61 @@ func TestWindowStalePageOutsideTheAutumnHour(t *testing.T) {
 		t.Fatalf("stale page: %v", doc)
 	}
 }
+
+// trainsPage is an iRail reply with one Puurs-Turnhout train leaving at each unix second in deps.
+func trainsPage(deps ...int64) string {
+	conns := make([]string, len(deps))
+	for i, dep := range deps {
+		one := oneTrainPage(dep)
+		conns[i] = one[len(`{"connection":[`) : len(one)-len(`]}`)]
+	}
+	return `{"connection":[` + strings.Join(conns, ",") + `]}`
+}
+
+var (
+	autumn0159 = time.Date(2026, 10, 24, 23, 59, 0, 0, time.UTC).Unix() // 01:59+02:00
+	autumn0200 = autumn0159 + 60                                        // 02:00+02:00, first pass
+	autumn0305 = time.Date(2026, 10, 25, 2, 5, 0, 0, time.UTC).Unix()   // 03:05+01:00
+)
+
+// A repeated-hour minute the window listed stays a candidate when its own reply misses it.
+func TestWindowKeepsARepeatedHourMinuteItsReplyMisses(t *testing.T) {
+	d := testDeps(t, nil)
+	d.Fetch = pagesByTime(t, map[string]string{
+		"0159": trainsPage(autumn0159, autumn0200, autumn0305),
+		"0200": trainsPage(autumn0305),
+	})
+	doc := mustRun(t, checkArgs("2026-10-25", "--dep-from", "01:59", "--dep-to", "02:10"), d, 2)
+	e := doc["error"].(map[string]any)
+	if got := departuresOf(candidatesOf(t, e["candidates"])); e["code"] != "ambiguous_window" || !slices.Equal(got, []any{"01:59", "02:00"}) {
+		t.Fatalf("window: %v", doc)
+	}
+}
+
+// Two confirmations stay a choice, even when one names a repeated-hour wall minute.
+func TestWindowTwoConfirmationsOneInTheRepeatedHour(t *testing.T) {
+	d := testDeps(t, nil)
+	d.StoreDir = filepath.Join(t.TempDir(), "store")
+	d.Fetch = pagesByTime(t, map[string]string{
+		"0159": trainsPage(autumn0159, autumn0200),
+		"0200": trainsPage(autumn0200),
+		"0201": trainsPage(autumn0305),
+	})
+	for _, dep := range []string{"01:59", "02:00"} {
+		mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-25", "--dep", dep}, octTrip...), d, 0)
+	}
+	if doc := mustRun(t, checkArgs("2026-10-25", "--dep-from", "01:59", "--dep-to", "02:00"), d, 2); errorCode(doc) != "ambiguous_window" {
+		t.Fatalf("two confirmations settled the window: %v", doc)
+	}
+}
+
+// A window ending in the spring gap asks for no page past its last real minute.
+func TestWindowEndingInTheSpringGap(t *testing.T) {
+	dep := time.Date(2027, 3, 28, 0, 59, 0, 0, time.UTC).Unix() // 01:59+01:00, the minute before the gap
+	d := testDeps(t, nil)
+	d.Fetch = pagesByTime(t, map[string]string{"0159": trainsPage(dep)})
+	doc := mustRun(t, checkArgs("2027-03-28", "--dep-from", "01:59", "--dep-to", "02:15"), d, 0)
+	if q := doc["query"].(map[string]any); q["dep"] != "01:59" {
+		t.Fatalf("spring-gap window: %v", doc)
+	}
+}

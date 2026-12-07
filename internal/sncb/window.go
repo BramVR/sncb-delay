@@ -128,13 +128,17 @@ func resolveWindow(w windowChecks) *candidateCheck {
 	}
 	var confirmed *candidateCheck
 	for i := range cands {
-		if cands[i].log != logConfirmed || cands[i].repeatedHour {
+		if cands[i].log != logConfirmed {
 			continue
 		}
 		if confirmed != nil {
 			return nil
 		}
 		confirmed = &cands[i]
+	}
+	// In the repeated autumn hour a confirmation names only the wall minute, not the instant.
+	if confirmed != nil && confirmed.repeatedHour {
+		return nil
 	}
 	return confirmed
 }
@@ -149,12 +153,12 @@ func windowStart(date, hhmm string) int64 {
 	return ms - int64(local(ms).Minute())*minuteMs
 }
 
-// windowEnd is the last instant the wall clock reads hhmm (an hour late in the spring gap, which only
-// asks iRail for one page too many).
+// windowEnd is the last instant the wall clock reads hhmm; in the spring gap, the last minute before
+// it, so no page past the window is asked for (and a window wholly in the gap asks for none).
 func windowEnd(date, hhmm string) int64 {
 	at := brusselsInstants(date, hhmm)
 	if len(at) == 0 {
-		return brusselsToEpoch(date, hhmm)
+		return windowStart(date, hhmm) - minuteMs
 	}
 	return at[len(at)-1]
 }
@@ -254,11 +258,13 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks
 			if ce, ok = asCliError(err, ""); !ok {
 				return windowChecks{}, err
 			}
-			if ce.Code == "no_matching_departure" {
-				continue
-			}
 		}
 		repeated := len(brusselsInstants(q.date, m)) > 1
+		// A repeated-hour minute the window listed stays, unknown, even when its own reply misses it:
+		// the reply may name the other instant.
+		if ce != nil && ce.Code == "no_matching_departure" && !repeated {
+			continue
+		}
 		if repeated && gap == "" {
 			gap = repeatedHourGap
 		}
@@ -327,7 +333,7 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 		}
 		return c.check, nil
 	}
-	return nil, ambiguousWindow(q, w, found.incomplete, projectAll(q.date, found.cands, ctx.now()), ctx.storeFlag)
+	return nil, ambiguousWindow(q, w, found, projectAll(q.date, found.cands, ctx.now()), ctx.storeFlag)
 }
 
 // autumnGap: the iRail URL names a wall-clock minute, so paging cannot reach the second pass of the
@@ -352,7 +358,29 @@ func confirmHint(date, from, to string, storeFlag *string) string {
 	return logCommand("confirm", date, route{from, to, "HH:MM"}, storeFlag)
 }
 
-func ambiguousWindow(q checkQuery, w departureWindow, incomplete string, cands []windowCandidate, storeFlag *string) *CliError {
+// windowNextSteps says how to settle a window; in the repeated autumn hour a log confirm names only the
+// wall minute, so the way out is an exact check or the certificate.
+func windowNextSteps(found windowChecks, confirm string) []string {
+	if found.repeatedHour() {
+		return repeatedHourSteps
+	}
+	return []string{
+		"Ask the traveller which departure they boarded, then rerun check with --dep HH:MM instead of the window.",
+		fmt.Sprintf("Or record it with `%s` and rerun this check with the window.", confirm),
+	}
+}
+
+func (w windowChecks) repeatedHour() bool {
+	return slices.ContainsFunc(w.cands, func(c candidateCheck) bool { return c.repeatedHour })
+}
+
+var repeatedHourSteps = []string{
+	"Ask the traveller which departure they boarded and run check --dep HH:MM for it: in the hour repeated by the autumn clock change a log confirm names only the wall minute and settles nothing.",
+	fmt.Sprintf("If that check answers ambiguous_departure, get the delay certificate for the train taken (%s, about 7 days back).", delayCertificateURL),
+}
+
+func ambiguousWindow(q checkQuery, w departureWindow, found windowChecks, cands []windowCandidate, storeFlag *string) *CliError {
+	incomplete := found.incomplete
 	list := make([]string, len(cands))
 	for i, c := range cands {
 		list[i] = c.Departure
@@ -372,10 +400,7 @@ func ambiguousWindow(q checkQuery, w departureWindow, incomplete string, cands [
 		fmt.Sprintf("%s between %s and %s on %s: %s; sncb-delay does not guess which one the traveller took", listed, w.From, w.To, q.date, strings.Join(list, ", ")),
 		KV{"window", w},
 		KV{"candidates", cands},
-		KV{"nextSteps", []string{
-			"Ask the traveller which departure they boarded, then rerun check with --dep HH:MM instead of the window.",
-			fmt.Sprintf("Or record it with `%s` and rerun this check with the window.", confirm),
-		}})
+		KV{"nextSteps", windowNextSteps(found, confirm)})
 	e.Exit = 2
 	return e
 }
