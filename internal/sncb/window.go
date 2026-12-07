@@ -238,8 +238,10 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 			}
 		}
 		// A station Infrabel cannot name fails a direct check only when iRail lists no departure either.
+		// Here it fails the window only when nothing is left to check, confirmed minutes included; else
+		// the list misses what only Infrabel's planned times would show.
 		if err != nil && found.size() == 0 {
-			return nil, nil, "", "", nil, err
+			gap, pageErr = fmt.Sprintf("the Infrabel data cannot name a station (%s), so a departure only its planned times show may be missing", err.Error()), err
 		}
 	}
 	minutes = found.values()

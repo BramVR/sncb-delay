@@ -599,3 +599,20 @@ func TestWindowSkippedSingletonStaysOpen(t *testing.T) {
 		t.Fatalf("skipped singleton settled the window: %v", doc)
 	}
 }
+
+// On a cached date a station Infrabel cannot name, with the discovery page failed, still leaves the
+// confirmed minute to check on its own request.
+func TestWindowUnknownStationStillChecksAConfirmedMinute(t *testing.T) {
+	d := octDeps(t, nil)
+	dep := time.Date(2026, 10, 15, 15, 36, 0, 0, time.UTC).Unix() // 17:36+02:00
+	d.Fetch = failingAt(t, map[string]string{"1736": trainsPage(dep)}, "1700")
+	trip := []string{"--from", "Puurs Nowhere", "--to", "Turnhout"}
+	window := append([]string{"check", "--date", "2026-10-15", "--dep-from", "17:00", "--dep-to", "17:59"}, trip...)
+	if doc := mustRun(t, window, d, 1); errorCode(doc) != "unknown_station" {
+		t.Fatalf("nothing to check: %v", doc)
+	}
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-15", "--dep", "17:36"}, trip...), d, 0)
+	if doc := mustRun(t, window, d, 0); doc["query"].(map[string]any)["dep"] != "17:36" {
+		t.Fatalf("confirmed 17:36 behind an unknown station: %v", doc)
+	}
+}
