@@ -908,6 +908,40 @@ func (l *travelLog) statuses(r route, since, until string) (map[string]logStatus
 	return out, err
 }
 
+// loggedTrips is one snapshot of a store's travel log: how it reads station names, and the status of
+// each logged trip with date in [since, until]. A store without a log has none.
+type loggedTrips struct {
+	ids      stationIDs
+	statuses map[tripID]logStatus
+}
+
+func readLoggedTrips(store, since, until string) (loggedTrips, error) {
+	l, err := openLog(store, false)
+	if err != nil {
+		return loggedTrips{}, err
+	}
+	out := loggedTrips{logStations(l, store), map[tripID]logStatus{}}
+	if l == nil {
+		return out, nil
+	}
+	defer l.close()
+	err = l.reading(func(v *logView) error {
+		trips, err := v.trips(since, until)
+		for id, t := range best(trips) {
+			out.statuses[id] = t.Status
+		}
+		return err
+	})
+	return out, err
+}
+
+func (t loggedTrips) status(r route, date string) logStatus {
+	if status, ok := t.statuses[tripID{date, t.ids.routeID(r)}]; ok {
+		return status
+	}
+	return logUnlogged
+}
+
 // scannedTrip is one scanned day with its travel-log status, for deadlines and tally.
 type scannedTrip struct {
 	date          string

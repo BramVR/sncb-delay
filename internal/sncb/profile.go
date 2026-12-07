@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -262,15 +263,11 @@ type legSet struct {
 	exit int
 }
 
-// runLegs lists what run gives each leg of p. A leg it gives nothing, and no error, is left out.
-func runLegs(head Obj, key string, p profile, run func(profileLeg) (any, error)) (any, error) {
+func runLegs(head Obj, key string, listed []profileLeg, run func(profileLeg) (any, error)) (any, error) {
 	legs := []Obj{}
 	exit := 0
-	for _, leg := range p.Legs {
+	for _, leg := range listed {
 		out, err := run(leg)
-		if out == nil && err == nil {
-			continue
-		}
 		if err == nil {
 			legs = append(legs, Obj{{"leg", leg.ID}, {key, out}})
 			continue
@@ -327,7 +324,7 @@ func checkProfile(f flags, d Deps) (any, error) {
 		return nil, err
 	}
 	head := Obj{{"schema", "sncb-delay/check-set@1"}, {"profile", p.Name}, {"date", date}}
-	return runLegs(head, "check", p, func(leg profileLeg) (any, error) {
+	return runLegs(head, "check", p.Legs, func(leg profileLeg) (any, error) {
 		q := checkQuery{date, leg.From, leg.To, leg.Dep, p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
 		if w := windows[leg.ID]; w != nil {
 			return checkWindow(q, *w, ctx)
@@ -374,43 +371,113 @@ func scanProfile(f flags, d Deps) (any, error) {
 	default:
 		days = weekdays
 	}
-	if p.Legs, err = tripLegs(ctx.store, p); err != nil {
-		return nil, err
-	}
 	windows, err := legWindows(spec, p)
 	if err != nil {
 		return nil, err
 	}
-	head := Obj{{"schema", "sncb-delay/scan-set@1"}, {"profile", p.Name}, {"since", since}, {"until", until}}
-	return runLegs(head, "scan", p, func(leg profileLeg) (any, error) {
-		out, err := scan(scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
-		if err != nil {
+	// Every leg is scanned as the route it names. Which legs are one trip is read from the travel log
+	// once all are saved: a first ingest may pin the stations while a leg is scanned.
+	scans := make([]legScan, len(p.Legs))
+	for i, leg := range p.Legs {
+		q := scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}
+		out, err := scan(q, ctx)
+		if _, shown := asCliError(err, ""); err != nil && !shown {
 			return nil, err
 		}
-		// The first ingest may install the station list while a leg is scanned, and its scan is then
-		// saved as the trip of an earlier leg: the legs are compared again once the scan is saved.
-		if trips, err := tripLegs(ctx.store, p); err != nil || !slices.Contains(trips, leg) {
-			return nil, err
-		}
-		return out, nil
-	})
-}
-
-// tripLegs is p's legs without those that read now as a route an earlier leg names (two names of a
-// station at one minute): scan lists such a trip once, under the leg stationIDs.legs gives it.
-func tripLegs(store string, p profile) ([]profileLeg, error) {
-	l, err := openLog(store, false)
+		scans[i] = legScan{q, out, err}
+	}
+	logged, err := readLoggedTrips(ctx.store, since, until)
 	if err != nil {
 		return nil, err
 	}
-	if l != nil {
-		defer l.close()
+	first := logged.ids.legs(p)
+	trips := map[string][]legScan{} // by the leg a trip is listed under
+	for i, leg := range p.Legs {
+		id := first[logged.ids.routeID(route{leg.From, leg.To, leg.Dep})]
+		trips[id] = append(trips[id], scans[i])
 	}
-	ids := logStations(l, store)
-	first := ids.legs(p)
-	return slices.DeleteFunc(slices.Clone(p.Legs), func(leg profileLeg) bool {
-		return first[ids.routeID(route{leg.From, leg.To, leg.Dep})] != leg.ID
-	}), nil
+	listed := slices.DeleteFunc(slices.Clone(p.Legs), func(leg profileLeg) bool { return trips[leg.ID] == nil })
+	head := Obj{{"schema", "sncb-delay/scan-set@1"}, {"profile", p.Name}, {"since", since}, {"until", until}}
+	return runLegs(head, "scan", listed, func(leg profileLeg) (any, error) {
+		return tripScan(trips[leg.ID], logged.status, ctx)
+	})
+}
+
+// legScan is what scan returned for the route one leg names.
+type legScan struct {
+	q   scanQuery
+	out *scanOutput
+	err error
+}
+
+// tripScan is the scan of one trip, from the scans of the legs that name it. Legs that read as one
+// route (two names of a station at one minute) are one trip: it is reported once, with the first
+// leg's query, from what all of them found and what the travel log says now that all are saved.
+func tripScan(legs []legScan, logged func(route, string) logStatus, ctx *checkContext) (any, error) {
+	if len(legs) == 1 {
+		return legs[0].out, legs[0].err
+	}
+	var found [][]scannedDate
+	for _, leg := range legs {
+		if leg.err == nil {
+			found = append(found, leg.out.found)
+		}
+	}
+	if found == nil {
+		return nil, legs[0].err
+	}
+	return scanReport(legs[0].q, mergeDates(found), logged, ctx), nil
+}
+
+// mergeDates is what several scans of one trip found, date by date, the later scan last; they cover
+// the same dates. A scan that listed no departure on a date adds nothing to one that did, and of two
+// that listed none the later counts.
+func mergeDates(scans [][]scannedDate) []scannedDate {
+	merged := slices.Clone(scans[0])
+	for _, later := range scans[1:] {
+		for i, b := range later {
+			if a := merged[i]; len(a.cands) == 0 {
+				merged[i] = b
+			} else if len(b.cands) > 0 {
+				merged[i] = scannedDate{date: a.date, windowChecks: mergeChecks(a.windowChecks, b.windowChecks)}
+			}
+		}
+	}
+	return merged
+}
+
+// mergeChecks lists each departure a or the later b lists, once: with the check that ranks higher,
+// b's of two that rank alike. The list is complete when either is.
+func mergeChecks(a, b windowChecks) windowChecks {
+	byDep := map[string]candidateCheck{}
+	for _, c := range a.cands {
+		byDep[c.dep] = c
+	}
+	for _, c := range b.cands {
+		if kept, ok := byDep[c.dep]; !ok || c.rank() >= kept.rank() {
+			byDep[c.dep] = c
+		}
+	}
+	out := windowChecks{incomplete: b.incomplete}
+	if a.incomplete == "" {
+		out.incomplete = ""
+	}
+	for _, dep := range slices.Sorted(maps.Keys(byDep)) {
+		out.cands = append(out.cands, byDep[dep])
+	}
+	return out
+}
+
+// rank orders two checks of one departure as the travel log orders two scans of a trip: a measured
+// delay, then another check result, then an error.
+func (c candidateCheck) rank() int {
+	switch {
+	case c.err != nil:
+		return 0
+	case c.check.Certainty.Definite && c.check.DelayMinutes != nil:
+		return 2
+	}
+	return 1
 }
 
 // legWindows anchors --window on each leg's own --dep, before any leg runs; nil without --window.

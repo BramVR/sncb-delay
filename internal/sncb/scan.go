@@ -99,6 +99,8 @@ type scanOutput struct {
 	FrequentDelays frequentDelays `json:"frequentDelays"`
 	Days           []ScanDay      `json:"days"`
 	Attribution    []Attribution  `json:"attribution"`
+	// found is what the checks returned, by date: scan --profile reports a trip two legs name from both.
+	found []scannedDate
 }
 
 const (
@@ -414,5 +416,5 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 	if reached != nil && *reached && known.First != nil {
 		fd.FilingWindow = filingWindow(*known.First, bundleBasis)
 	}
-	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}}
+	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}, dates}
 }
