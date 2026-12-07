@@ -9,8 +9,9 @@ import (
 
 // tally coaches a season-ticket holder (standard, Flex or Half-Time) through the frequent-delays track
 // on one corridor: confirmed 30+ minute delays in both directions and at any departure, outward/return
-// pairs the 2-hour rule may exclude, and the filing window. It counts only delays no candidate pair touches, so no answer about
-// another trip can take a counted delay away. It reads only the travel log and never files.
+// pairs the 2-hour rule may exclude, and the filing window. It counts only delays no candidate pair
+// touches, so no answer about another trip can take a counted delay away. It reads only the travel log
+// and never files.
 
 const (
 	tallySchema   = "sncb-delay/tally@1"
