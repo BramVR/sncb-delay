@@ -125,3 +125,38 @@ func TestFormalSkippedStopReachesCertainty(t *testing.T) {
 		}
 	}
 }
+
+// README "check on a cached date": the alternative search never alights at a stop with no official time,
+// and when it skips one the result is not definite and claim refuses (issue #28). Found in review, then
+// cut down to this synthetic trip: the traveller's IC 1100 from 3 at 08:00, planned at 1 at 12:59, did
+// not run, so the reroute searches from 08:00 with arrivals up to 14:00. IC 1001 left 3 at 08:10 and was
+// officially at 4 seven minutes early (13:33 for 13:40, on at 13:34); its arrival at 1, planned 14:01,
+// has no official time. Its official times allow any arrival from 13:34 on, 13:54 among them, so though
+// its planned time is past the 6 h cutoff the search must report it: L 1101 at 13:59 (60 min) is not
+// definite and claim refuses naming IC 1001 at Synthetic 1. With 13:54 supplied it is 55 min via IC 1001
+// and claim refuses below 60. Distinct from TestFormalGapAtWindowEdge: a missing arrival past the 6 h
+// cutoff, not a first departure past the 3 h window.
+func TestFormalGapPastSixHours(t *testing.T) {
+	at := func(hhmmss string) int64 { return brusselsToEpochSeconds(synDate, hhmmss) }
+	trains := func(arrival int64) []TrainRun {
+		return []TrainRun{
+			synRun("1101", "L-1", StopRecord{3, noTime, at("08:30:00"), noTime, at("08:30:00")}, StopRecord{1, at("13:59:00"), noTime, at("13:59:00"), noTime}),
+			synRun("1001", "IC 30", StopRecord{3, noTime, at("08:10:00"), noTime, at("08:10:00")}, StopRecord{4, at("13:40:00"), at("13:41:00"), at("13:33:00"), at("13:34:00")}, StopRecord{1, at("14:01:00"), noTime, arrival, noTime}),
+		}
+	}
+	plan := []synPlanLeg{{train: "IC 1100", from: 3, dep: "08:00", to: 1, arr: "12:59"}}
+	missing, _, code, claim := checkThenClaim(t, 4, trains(noTime), plan)
+	supplied, _, suppliedCode, _ := checkThenClaim(t, 4, trains(at("13:54:00")), plan)
+	if missing.Certainty.Definite || code != 3 || !strings.Contains(claim, "IC 1001 at Synthetic 1") ||
+		deref(supplied.DelayMinutes) != 55 || strings.Join(supplied.TrainsTaken, "|") != "IC 1001" || suppliedCode != 3 {
+		t.Errorf("IC 1001's arrival at Synthetic 1 (planned 14:01:00) has no official time: delayMinutes %v via %v, certainty definite %v, claim exit %d; "+
+			"with the official arrival 13:54:00 supplied: delayMinutes %v via %v, claim exit %d. Want definite false and claim exit 3 naming IC 1001 at Synthetic 1; supplied, 55 via IC 1001 and claim exit 3\n%s",
+			deref(missing.DelayMinutes), missing.TrainsTaken, missing.Certainty.Definite, code, deref(supplied.DelayMinutes), supplied.TrainsTaken, suppliedCode, claim)
+	}
+	n := synNet{
+		{"1101", "L-1", "SNCB/NMBS", []synStop{{3, noTime, at("08:30:00"), noTime, at("08:30:00")}, {1, at("13:59:00"), noTime, at("13:59:00"), noTime}}},
+		{"1001", "IC 30", "SNCB/NMBS", []synStop{{3, noTime, at("08:10:00"), noTime, at("08:10:00")}, {4, at("13:40:00"), at("13:41:00"), at("13:33:00"), at("13:34:00")}, {1, at("14:01:00"), noTime, noTime, noTime}}},
+	}
+	own := []ownLeg{{"IC 1100", "1100", 3, 1, at("08:00:00"), at("12:59:00"), noTime, noTime, true}}
+	checkOwnTrip(t, n, own, 2) // gapMode stays fillFeasible: the seeded checks' completion does not leave this class out
+}

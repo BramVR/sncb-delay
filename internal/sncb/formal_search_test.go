@@ -874,8 +874,7 @@ func TestFormalGapBounds(t *testing.T) {
 		n                          synNet
 		from, to                   int
 		eb, mt                     int64
-		official, feasible, filled int64  // best arrival with fillNone, fillFeasible, fillAll
-		finding                    string // an open finding the search fails here: pin the oracle only
+		official, feasible, filled int64 // best arrival with fillNone, fillFeasible, fillAll
 	}{
 		{
 			// 80 min late into 1, departure missing: carrying the delay puts it at 08:42, before the
@@ -941,9 +940,9 @@ func TestFormalGapBounds(t *testing.T) {
 			official: at("08:50:00"), feasible: at("08:50:00"), filled: at("08:50:00"),
 		},
 		{
-			// The open finding TestFormalGapPastSixHours: IC 1001's arrival at 1 is planned at 14:01, past
-			// the 6 h cutoff, with no official time, yet its official times allow it from 13:34. Pinned so
-			// fillFeasible, which the seeded checks use, keeps this class in.
+			// TestFormalGapPastSixHours (issue #28): IC 1001's arrival at 1 is planned at 14:01, past the
+			// 6 h cutoff, with no official time, yet its official times allow it from 13:34, so the search
+			// must report it. Pinned so fillFeasible, which the seeded checks use, keeps this class in.
 			name: "missing arrival planned past the 6 h cutoff",
 			n: synNet{
 				{"1101", "L-1", "SNCB/NMBS", []synStop{{3, noTime, at("08:30:00"), noTime, at("08:30:00")}, {1, at("13:59:00"), noTime, at("13:59:00"), noTime}}},
@@ -951,7 +950,6 @@ func TestFormalGapBounds(t *testing.T) {
 			},
 			from: 3, to: 1, eb: at("08:00:00"), mt: 2,
 			official: at("13:59:00"), feasible: at("13:34:00"), filled: at("13:34:00"),
-			finding: "TestFormalGapPastSixHours",
 		},
 		{
 			// Official first departures exactly at the window's end board; one second later does not.
@@ -973,9 +971,7 @@ func TestFormalGapBounds(t *testing.T) {
 				t.Fatalf("%s: oracle best arrival with fill %d is %s, want %s\n%s", c.name, f.mode, arrText(got), arrText(f.want), c.n.describe())
 			}
 		}
-		if c.finding == "" {
-			checkSearch(t, c.n, c.from, c.to, c.eb, c.mt)
-		}
+		checkSearch(t, c.n, c.from, c.to, c.eb, c.mt)
 	}
 }
 
