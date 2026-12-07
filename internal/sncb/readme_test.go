@@ -21,20 +21,28 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 	}
 	lines := strings.Split(string(text), "\n")
 	checked := 0
-	for i, line := range lines {
-		names := readmeGolden.FindAllStringSubmatch(line, -1)
-		if len(names) != 1 || i+2 >= len(lines) || lines[i+1] != "" || !strings.HasPrefix(lines[i+2], "```") {
+	for i := 0; i < len(lines); i++ {
+		// A paragraph may wrap: read it whole, joining its lines with spaces.
+		start := i
+		for i < len(lines) && lines[i] != "" && !strings.HasPrefix(lines[i], "```") {
+			i++
+		}
+		para := strings.Join(lines[start:i], " ")
+		names := readmeGolden.FindAllStringSubmatch(para, -1)
+		if len(names) != 1 || i+1 >= len(lines) || lines[i] != "" || !strings.HasPrefix(lines[i+1], "```") {
 			continue // no block of its own: a golden cited in prose only
 		}
-		end := i + 3
+		at := start + 1 // README line number of the citing paragraph
+		end := i + 2
 		for end < len(lines) && lines[end] != "```" {
 			end++
 		}
-		block := strings.Join(lines[i+3:end], "\n") + "\n"
+		block := strings.Join(lines[i+2:end], "\n") + "\n"
+		i = end
 		name := names[0][1]
 		paths, _ := filepath.Glob(filepath.Join("testdata", "golden", "*", name))
 		if len(paths) != 1 {
-			t.Errorf("README.md:%d cites golden %s: want exactly one testdata/golden/*/%s, found %d", i+1, name, name, len(paths))
+			t.Errorf("README.md:%d cites golden %s: want exactly one testdata/golden/*/%s, found %d", at, name, name, len(paths))
 			continue
 		}
 		golden, err := os.ReadFile(paths[0])
@@ -43,11 +51,11 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 		}
 		exit, stdout, _ := strings.Cut(string(golden), "\n")
 		if block != stdout {
-			t.Errorf("README.md:%d: the block after this line is not %s; paste its stdout (after the %q line) into README.md\n%s",
-				i+1, paths[0], exit, firstDiff(stdout, block))
+			t.Errorf("README.md:%d: the block after this paragraph is not %s; paste its stdout (after the %q line) into README.md\n%s",
+				at, paths[0], exit, firstDiff(stdout, block))
 		}
-		if m := regexp.MustCompile(`\bexit (\d)\b`).FindStringSubmatch(line); m != nil && "exit "+m[1] != exit {
-			t.Errorf("README.md:%d says exit %s, %s records %q", i+1, m[1], paths[0], exit)
+		if m := regexp.MustCompile(`\bexit (\d)\b`).FindStringSubmatch(para); m != nil && "exit "+m[1] != exit {
+			t.Errorf("README.md:%d says exit %s, %s records %q", at, m[1], paths[0], exit)
 		}
 		checked++
 	}
