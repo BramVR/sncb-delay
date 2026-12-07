@@ -56,23 +56,25 @@ var (
 var usage = `sncb-delay: check SNCB/NMBS train delays and prepare compensation claims (JSON output)
 
 Usage:
-  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
+                   (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket ` + strings.Join(ticketTypes, "|") + `] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
-  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
-                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+  sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
+                  --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
                          --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
-  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
-  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
+  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--window MIN] [--min-transfer MIN] [--offline]
+                   [--store DIR]
+  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--window MIN]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
                          [--train TRAIN] [--store DIR]
@@ -254,7 +256,7 @@ func (d Deps) store(flag *string) string {
 }
 
 func (d Deps) context(store *string) *checkContext {
-	return &checkContext{irail: newIrailClient(d.Fetch, d.MinInterval, d.Now), now: d.Now, store: d.store(store)}
+	return &checkContext{irail: newIrailClient(d.Fetch, d.MinInterval, d.Now), now: d.Now, store: d.store(store), storeFlag: store}
 }
 
 func readOrFail(d Deps, pathOrDash, flag string) (string, error) {
@@ -273,7 +275,7 @@ func runCheck(args []string, d Deps) (any, error) {
 		{name: "ticket"}, {name: "price"}, {name: "actuals"},
 		{name: "delay", multiple: true}, {name: "observed-arrival"},
 		{name: "min-transfer", def: defaultMinTransfer}, {name: "offline", boolean: true}, {name: "store"},
-		{name: "profile"},
+		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"},
 	})
 	if err != nil {
 		return nil, err
@@ -293,13 +295,18 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dep, err := required(f.str("dep"), "--dep", hhmmPattern)
+	dep, window, err := depFlags(f)
 	if err != nil {
 		return nil, err
 	}
 	common, err := checkFlags(f)
 	if err != nil {
 		return nil, err
+	}
+	// Manual actuals describe the one train the traveller took; spread over a window's candidates they
+	// would put that train's arrival on trains nobody said they rode.
+	if window != nil && (f.str("actuals") != nil || len(f.lists["delay"]) > 0 || f.str("observed-arrival") != nil) {
+		return nil, usageError("--actuals, --delay and --observed-arrival describe the train taken; pick its departure with --dep, not a window")
 	}
 	var fromFile *ManualActuals
 	if path := f.str("actuals"); path != nil {
@@ -315,7 +322,25 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return checkTrip(checkQuery{date, from, to, dep, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}, d.context(f.str("store")))
+	q := checkQuery{date, from, to, dep, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	if window != nil {
+		return checkWindow(q, *window, d.context(f.str("store")))
+	}
+	return checkTrip(q, d.context(f.str("store")))
+}
+
+// depFlags reads --dep, or a departure window: --dep with --window, or --dep-from/--dep-to (dep "").
+func depFlags(f flags) (string, *departureWindow, error) {
+	spec, err := windowFlags(f)
+	if err != nil || spec.explicit != nil {
+		return "", spec.explicit, err
+	}
+	dep, err := required(f.str("dep"), "--dep", hhmmPattern)
+	if err != nil {
+		return "", nil, err
+	}
+	window, err := spec.at(dep)
+	return dep, window, err
 }
 
 func runIngest(args []string, d Deps) (any, error) {
@@ -346,7 +371,7 @@ func runScan(args []string, d Deps) (any, error) {
 	f, err := parseFlags(args, []option{
 		{name: "from"}, {name: "to"}, {name: "dep"}, {name: "since"}, {name: "until"}, {name: "weekdays"},
 		{name: "ticket"}, {name: "price"}, {name: "min-transfer", def: defaultMinTransfer}, {name: "store"},
-		{name: "profile"},
+		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"},
 	})
 	if err != nil {
 		return nil, err
@@ -362,7 +387,7 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dep, err := required(f.str("dep"), "--dep", hhmmPattern)
+	dep, window, err := depFlags(f)
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +405,7 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scan(scanQuery{from, to, dep, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
+	return scan(scanQuery{from, to, dep, window, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
 }
 
 func scanRange(f flags) (since, until string, err error) {

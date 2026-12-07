@@ -10,6 +10,7 @@
 - `check-manual`: `--delay "TRAIN=MIN"`, `--observed-arrival HH:MM`, `--actuals FILE|-`; a manual value over an official record is marked `overriddenBy: "manual"`.
 - `check-errors`: usage errors (exit 1), `no_matching_departure` and `ambiguous_departure` (exit 2), `unknown_station` / `ambiguous_station` / `itinerary_unknown` / `store_error` (exit 1).
 - `check-rounding`: `delayMinutes` counts whole minutes down from `delaySeconds`; a note flags delays within 2 minutes of a threshold.
+- `check-window`: `--dep HH:MM --window MIN` or `--dep-from/--dep-to`; one departure (or one confirmed in the travel log) gives that departure's check byte for byte, several exit 2 `ambiguous_window` with `error.candidates`; iRail down never resolves without a confirmed departure.
 
 ## How to get to it (user POV)
 
@@ -29,6 +30,8 @@ Preconditions:
 - **Manual override.** Add a `--delay` value taken from the scenario list (`$S scenarios 'cached/check-cached-alternative'`) to an offline cached check. A note quotes the manual and the official time, and the overridden record carries `overriddenBy: "manual"`.
 - **Station errors.** Run the `hermetic` `cached/check-station-unknown` arguments offline. Exit 1, `error.code` `unknown_station`, `error.candidates` lists stations from the store's points.
 - **Itinerary unknown.** Run the `hermetic` `cached/check-cached-itinerary-unknown` arguments offline. Exit 1, `error.code` `itinerary_unknown`, with `nextSteps`.
+- **Window, offline.** In a store holding 2026-10 (golden group `window`, `$S scenarios window`): `$S offline check --date 2026-10-15 --from Puurs --to Turnhout --dep 17:06 --window 60`. Exit 2, `error.code` `ambiguous_window`, `error.candidates[].departure` 17:06, 17:36, 18:06, all `unknown` (iRail blocked: Infrabel-planned), no top-level `delayMinutes`. Then `$S offline log confirm --date 2026-10-15 --from Puurs --to Turnhout --dep 18:06`, rerun the window and `$S offline check ... --dep 18:06`: both exit 0 and their stdout is identical (`diff` the two evidence files below the header).
+- **Window, live timetable.** The same window with `$S live check ...` (three iRail requests: 17:06, 17:36, 18:06). Candidates 17:06 and 18:06 rest on `irail-timetable` and carry `delayMinutes`; 17:36 (S32 2367 via Antwerpen-Berchem, in Infrabel only) is `unknown`. Matches `internal/sncb/testdata/golden/window/check-ambiguous.out`.
 - **Live today.** Only when the change touches realtime: a route from the report under test, today's date and a departure that has finished, via `$S live check ...`. `actuals.sources` includes iRail realtime; a departure still running reads as forecast, never definite.
 
 ## Gotchas
@@ -37,4 +40,5 @@ Preconditions:
 - A date the store lacks makes `check` call iRail; offline that exits 1 `irail_error` with `proxyconnect`.
 - The fixture months are slices: only the trains and stations the tests need. A live check on a cached date reads actuals from those slices, so a train outside them reads as canceled.
 - iRail realtime is gone after about 2 days; a live check of an older uncached date has an unknown arrival and notes naming the `ingest` command.
+- A window's replay steps are `NEEDS-HTTP` (recorded iRail); drive them offline or live as above.
 - The autumn clock-change hour (2026-10-25 02:00-02:59) is ambiguous by design; results touching it are not definite or exit 2 `ambiguous_departure`.

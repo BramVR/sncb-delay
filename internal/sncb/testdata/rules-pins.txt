@@ -73,3 +73,4 @@ f81468db7eebb4b8 repeated-hour-old-file/check-outside-hour.out
 25b0004b6caba9f5 ticket-validity/check-no-ice.out
 c7575e0c8eeaa46d timetable-assumption/check.out
 eb016274cae75afd wall-minute/check-planned-seconds.out
+a7b396d1a0ac9faa window/check-single.out

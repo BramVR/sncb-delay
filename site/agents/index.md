@@ -10,6 +10,7 @@ Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.g
 - Never guess actual times. When `actualArrival` is `null`, run the `ingest` command from `notes` or ask the traveller for the delay certificate values.
 - Confirm every `scan` date with the traveller before preparing a claim. A late train in the data is not proof they rode it. Record their answer with `log confirm` or `log skip`; never log a trip for them without asking.
 - Never present a `deadlines` item with `confirmed: false` as ready to file. The trip needs a `log confirm` first.
+- Never pick a departure from a window yourself, not the first, the latest or the most delayed. Ask the traveller which one they boarded.
 - Never decide which trip of a `tally` `excluded` pair counts. The official page does not say; the traveller decides.
 - Use `claim --force` only when the traveller asks for it.
 - Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.
@@ -30,23 +31,25 @@ The tool's own help text:
 sncb-delay: check SNCB/NMBS train delays and prepare compensation claims (JSON output)
 
 Usage:
-  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
+                   (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
-  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
-                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+  sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
+                  --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
                          --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
-  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
-  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
+  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--window MIN] [--min-transfer MIN] [--offline]
+                   [--store DIR]
+  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--window MIN]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
                          [--train TRAIN] [--store DIR]
@@ -71,6 +74,14 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 ### A commute
 
 `sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date. Skip `claims` entries with `deadlinePassed: true` and those whose `log` is not `confirmed`; `claim` refuses a scanned trip the log does not confirm. An `unknown` day is never on time: follow its `nextStep`.
+
+### Missed the usual train
+
+```sh
+sncb-delay check|scan ... (--dep HH:MM --window MIN | --dep-from HH:MM --dep-to HH:MM)
+```
+
+When the traveller says they missed their usual train or took a later one, add a window: every planned departure from `--dep` through `--dep` plus MIN minutes (1 to 180, one date, no look-behind). Never add one they did not ask for. One departure in a complete list, or exactly one the travel log confirms, gives exactly the `check` of that departure. Several departures without exactly one confirmed, a single one in a list iRail could not complete or in a window overlapping the hour repeated by the autumn clock change, exit 2 with `ambiguous_window` and `error.candidates` (`departure`, `trains`, `plannedArrival`, `status`, `log`, and `delayMinutes` only where that departure's own check is definite): ask which one they boarded, then rerun with that `--dep`, or `log confirm` it and rerun with the window (in the hour repeated by the autumn clock change a confirmation names only the wall minute: use `check --dep` or the delay certificate). `scan` lists `days[].candidates` and reports a date with several departures and none confirmed as `needs-choice`, outside `claims` and `frequentDelays`; ask about each, starting with dates where a candidate is `delayed`. `deadlines --profile` matches each leg's exact `--dep`, so after confirming another minute run `deadlines` without `--profile`.
 
 ### Catching up
 
@@ -166,7 +177,7 @@ Every top-level field of each schema. The build checks these lists against the r
 | `summary` | Counts of dates, delayed, 60+, ok, unknown and no-departure dates, and in `log` the confirmed, skipped and unlogged dates. |
 | `claims` | Claim form values for every 60+ minute date, with `deadlinePassed`, evidence and notes. |
 | `frequentDelays` | The 30+ minute dates for the season-ticket track, with `reached` true, false or null. |
-| `days` | One entry per date with `status` `delayed`, `ok`, `unknown` or `no-departure`, and `log` `confirmed`, `skipped` or `unlogged` from the travel log. |
+| `days` | One entry per date with `status` `delayed`, `ok`, `unknown` or `no-departure`, and `log` `confirmed`, `skipped` or `unlogged` from the travel log. With a departure window, also `needs-choice` and each date's `candidates`; `summary.needsChoice` counts them. |
 | `attribution` | Data sources and licenses. |
 
 ### sncb-delay/deadlines@1
@@ -204,6 +215,7 @@ Errors print `{"error": {"code", "message"}}` on stdout, sometimes with more fie
 | --- | --- | --- |
 | `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
 | `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
+| `ambiguous_window` | 2 | Several departures in the window and none confirmed: show `error.candidates` and ask which one the traveller boarded. Never pick one. |
 | `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |
 | `itinerary_unknown` | 1 | Cached date, iRail down, no such train in Infrabel data. Rerun when iRail answers, or follow `error.nextSteps`. |
 | `store_error` | 1 | If it names an older `sncb-delay/day@` schema, run the `ingest` command it gives. |

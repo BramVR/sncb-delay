@@ -1,0 +1,50 @@
+exit 2
+{
+  "error": {
+    "code": "ambiguous_window",
+    "message": "3 departures from Puurs to Turnhout leave between 17:06 and 18:06 on 2026-10-15: 17:06 (S32 2567 + IC 4238), 17:36 (S32 2367 + IC 4239), 18:06 (S32 2568 + IC 4239); sncb-delay does not guess which one the traveller took",
+    "window": {
+      "from": "17:06",
+      "to": "18:06"
+    },
+    "candidates": [
+      {
+        "departure": "17:06",
+        "trains": [
+          "S32 2567",
+          "IC 4238"
+        ],
+        "plannedArrival": "18:38",
+        "status": "ok",
+        "delayMinutes": 0,
+        "log": "unlogged"
+      },
+      {
+        "departure": "17:36",
+        "trains": [
+          "S32 2367",
+          "IC 4239"
+        ],
+        "plannedArrival": "19:38",
+        "status": "unknown",
+        "log": "unlogged",
+        "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 2 min against it, not proof)"
+      },
+      {
+        "departure": "18:06",
+        "trains": [
+          "S32 2568",
+          "IC 4239"
+        ],
+        "plannedArrival": "19:38",
+        "status": "ok",
+        "delayMinutes": 2,
+        "log": "unlogged"
+      }
+    ],
+    "nextSteps": [
+      "Ask the traveller which departure they boarded, then rerun check with --dep HH:MM instead of the window.",
+      "Or record it with `sncb-delay log confirm --date 2026-10-15 --from Puurs --to Turnhout --dep HH:MM` and rerun this check with the window."
+    ]
+  }
+}

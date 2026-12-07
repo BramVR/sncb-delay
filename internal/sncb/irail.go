@@ -204,10 +204,24 @@ type irailClient struct {
 	sleep       func(time.Duration)
 	now         func() int64
 	last        time.Time
+	// A window lists departures with the same request a check of its first departure makes, so recent
+	// good replies are kept by URL; a failure is retried by the next caller. Bounded: a year-long scan
+	// must not hold every reply. A kept reply is read at its fetch time, so a forecast in it never
+	// turns into an actual because the clock moved on.
+	replies map[string]irailReply
+	order   []string
+}
+
+const keptReplies = 32
+
+type irailReply struct {
+	text      string
+	body      any
+	fetchedMs int64
 }
 
 func newIrailClient(fetch Fetch, minInterval time.Duration, now func() int64) *irailClient {
-	return &irailClient{fetch: fetch, minInterval: minInterval, sleep: time.Sleep, now: now}
+	return &irailClient{fetch: fetch, minInterval: minInterval, sleep: time.Sleep, now: now, replies: map[string]irailReply{}}
 }
 
 func readAllString(r io.ReadCloser) (string, error) {
@@ -248,9 +262,24 @@ func (c *irailClient) get(rawURL string) (string, any, error) {
 // connections asks iRail for connections; realtime false asks for the timetable only.
 func (c *irailClient) connections(from, to string, atMs int64, realtime bool) (Connections, error) {
 	u := connectionsURL(from, to, atMs)
+	if r, ok := c.replies[u]; ok {
+		return parseConnections(u, r.text, r.body, realtime, r.fetchedMs)
+	}
 	text, body, err := c.get(u)
 	if err != nil {
 		return Connections{}, err
 	}
-	return parseConnections(u, text, body, realtime, c.now())
+	fetchedMs := c.now()
+	found, err := parseConnections(u, text, body, realtime, fetchedMs)
+	if err != nil {
+		// A planner error is not kept: the next caller asks again.
+		return Connections{}, err
+	}
+	if len(c.order) == keptReplies {
+		delete(c.replies, c.order[0])
+		c.order = c.order[1:]
+	}
+	c.replies[u] = irailReply{text, body, fetchedMs}
+	c.order = append(c.order, u)
+	return found, nil
 }

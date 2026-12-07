@@ -14,7 +14,7 @@ Each rule exists because the same mistake happened more than once. When a check 
 | Rule | Enforced by |
 | --- | --- |
 | The CLI has one implementation, the Go binary. Site examples are its real output. | `scripts/site-run`, CI job `site` |
-| A README example that cites a golden (`golden NAME.out`) shows that golden byte for byte. | `TestReadmeExamplesMatchGoldens` |
+| A README example that cites a golden (`golden NAME.out`) sits right under a `<!-- golden: GROUP/NAME.out -->` marker and shows that golden byte for byte. | `TestReadmeExamplesMatchGoldens` |
 | A change to what `claim` reads from a check (certainty, arrival, delay, trains, reached tracks, basis) bumps `rulesVersion` with a legacy rule, or says why older documents stay correct. | `TestRulesVersionPins`, `internal/sncb/testdata/rules-pins.txt` |
 | Every formal check can still fail, and a change to the code a mutation patches triggers a recheck. | CI job `formal-mutations`, `.claude/skills/formal-sncb-delay/mutations.json` |
 | Formal oracles write documented values out instead of naming product constants. | `TestFormalOraclesWriteConstantsOut` |

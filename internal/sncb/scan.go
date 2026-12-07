@@ -10,15 +10,16 @@ import (
 var weekdays = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 
 type scanQuery struct {
-	From        string   `json:"from"`
-	To          string   `json:"to"`
-	Dep         string   `json:"dep"`
-	Since       string   `json:"since"`
-	Until       string   `json:"until"`
-	Weekdays    []string `json:"weekdays"`
-	Ticket      string   `json:"ticket"`
-	Price       *float64 `json:"price,omitempty"`
-	MinTransfer float64  `json:"minTransfer"`
+	From        string           `json:"from"`
+	To          string           `json:"to"`
+	Dep         string           `json:"dep,omitempty"`
+	Window      *departureWindow `json:"window,omitempty"`
+	Since       string           `json:"since"`
+	Until       string           `json:"until"`
+	Weekdays    []string         `json:"weekdays"`
+	Ticket      string           `json:"ticket"`
+	Price       *float64         `json:"price,omitempty"`
+	MinTransfer float64          `json:"minTransfer"`
 }
 
 // ScanDay: measured days (delayed, ok) carry the delay fields; unknown and no-departure days a reason.
@@ -36,6 +37,8 @@ type ScanDay struct {
 	Reached60      *bool     `json:"reached60,omitempty"`
 	Reason         string    `json:"reason,omitempty"`
 	NextStep       string    `json:"nextStep,omitempty"`
+	// Each departure in the window, with --window only.
+	Candidates []windowCandidate `json:"candidates,omitzero"`
 }
 
 type scanClaim struct {
@@ -56,6 +59,7 @@ type scanSummary struct {
 	Ok          int       `json:"ok"`
 	Unknown     int       `json:"unknown"`
 	NoDeparture int       `json:"noDeparture"`
+	NeedsChoice *int      `json:"needsChoice,omitempty"` // with --window only
 	Log         logCounts `json:"log"`
 }
 
@@ -183,61 +187,196 @@ func bestWindow(dates []string) bestWindowOut {
 	return best
 }
 
+// scannedDate is what scan's checks found on one date: the departure at --dep, or each one in the
+// window. none is set instead when no departure was found or (window) none could be listed.
+type scannedDate struct {
+	date string
+	windowChecks
+	none *CliError
+}
+
+// errorDay is a day without a check result: no departure, or an error that leaves it unknown.
+func errorDay(date string, ce *CliError, nowMs int64) ScanDay {
+	day := ScanDay{Date: date, Weekday: weekdayOf(date), Reason: ce.Message}
+	if ce.Code == "no_matching_departure" {
+		day.Status = "no-departure"
+		return day
+	}
+	day.Status = "unknown"
+	if steps, ok := ce.Details.Get("nextSteps"); ok {
+		day.NextStep = strings.Join(steps.([]string), " ")
+	} else if day.NextStep = ingestAdvice(date, nowMs); day.NextStep == "" {
+		day.NextStep = certificateStep
+	}
+	return day
+}
+
+// needsChoiceDay is a window day where the travel log names no single departure: no delay is
+// reported for it, and it counts toward no claim.
+func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *string) ScanDay {
+	cands := found.cands
+	deps, confirmed := make([]string, len(cands)), 0
+	log := cands[0].log
+	for i, c := range cands {
+		deps[i] = c.dep
+		if c.log == logConfirmed {
+			confirmed++
+		}
+		if c.log != log {
+			log = logUnlogged
+		}
+	}
+	listed := fmt.Sprintf("%d departures in the window (%s) and the travel log confirms ", len(cands), strings.Join(deps, ", "))
+	switch {
+	case confirmed == 1:
+		// Only a repeated-hour confirmation leaves a day open: it names the wall minute, not the instant.
+		listed = fmt.Sprintf("%d departure(s) in the window (%s) and the travel log confirms only a wall minute in the hour repeated by the autumn clock change", len(cands), strings.Join(deps, ", "))
+	case len(cands) == 1 && cands[0].log == logSkipped:
+		listed = fmt.Sprintf("1 departure in the window (%s) and the travel log marks it skipped", deps[0])
+	case len(cands) == 1:
+		listed = fmt.Sprintf("1 departure in the window (%s) and the travel log does not confirm it", deps[0])
+	case confirmed > 1:
+		listed += fmt.Sprintf("%d of them", confirmed)
+	default:
+		listed += "none of them"
+	}
+	if found.incomplete != "" {
+		listed = found.incomplete + "; " + listed
+	}
+	next := fmt.Sprintf("Ask the traveller which departure they boarded, run `%s`, then rerun scan.", confirmHint(date, q.From, q.To, storeFlag))
+	if found.repeatedHour() {
+		next = strings.Join(repeatedHourSteps, " ")
+	}
+	return ScanDay{
+		Date: date, Weekday: weekdayOf(date), Status: "needs-choice", Log: log,
+		Reason:   listed + "; sncb-delay does not guess which one the traveller took",
+		NextStep: next,
+	}
+}
+
 func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
-	days := []ScanDay{}
-	claims := []scanClaim{}
-	scans := []scanRecord{}
-	var unresolved []string
-	today := localDate(ctx.now())
+	var dates []scannedDate
+	confirmed := map[string][]string{}
+	if q.Window != nil {
+		var err error
+		if confirmed, err = confirmedInWindow(ctx.store, q.From, q.To, *q.Window, q.Since, q.Until); err != nil {
+			return nil, err
+		}
+	}
 	for date := q.Since; date <= q.Until; date = addDays(date, 1) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
 		}
-		c, err := checkTrip(checkQuery{date, q.From, q.To, q.Dep, q.Ticket, q.Price, q.MinTransfer, false, nil}, ctx)
+		cq := checkQuery{date, q.From, q.To, q.Dep, q.Ticket, q.Price, q.MinTransfer, false, nil}
+		d := scannedDate{date: date}
+		var err error
+		if q.Window != nil {
+			d.windowChecks, err = checkEach(cq, *q.Window, ctx, confirmed[date])
+		} else {
+			var c *CheckOutput
+			if c, err = checkTrip(cq, ctx); err == nil {
+				d.cands = []candidateCheck{{dep: q.Dep, check: c}}
+			}
+		}
 		if err != nil {
 			ce, ok := asCliError(err, "")
 			if !ok {
 				return nil, err
 			}
-			day := ScanDay{Date: date, Weekday: weekdayOf(date), Reason: ce.Message}
-			if ce.Code == "no_matching_departure" {
-				day.Status = "no-departure"
+			if q.Window == nil && ce.Code != "no_matching_departure" {
+				d.cands = []candidateCheck{{dep: q.Dep, err: ce}}
 			} else {
-				day.Status = "unknown"
-				unresolved = append(unresolved, date)
-				if steps, ok := ce.Details.Get("nextSteps"); ok {
-					day.NextStep = strings.Join(steps.([]string), " ")
-				} else if day.NextStep = ingestAdvice(date, ctx.now()); day.NextStep == "" {
-					day.NextStep = certificateStep
-				}
+				d.none = ce
 			}
-			days = append(days, day)
-			continue
 		}
-		day := classify(date, c, ctx.now())
-		days = append(days, day)
-		cl := c.claimable()
-		scans = append(scans, scanRecord{date, c.DelayMinutes, c.Certainty.Definite, cl.reached, c.ActualArrival, c.DelaySeconds})
-		if day.Status == "delayed" && *day.Reached60 {
-			form := claimForm(cl)
-			deadline, isString := form.ClaimDeadline.(string)
-			claims = append(claims, scanClaim{date, "", isString && deadline < today, c.ActualArrival, c.DelaySeconds, form, c.Actuals.Evidence, c.Notes})
+		dates = append(dates, d)
+	}
+
+	// Each departure is its own trip in the travel log. A day without one reads the log at --dep (or the
+	// window's start), as scan without a window does.
+	anchor := route{q.From, q.To, q.Dep}
+	if q.Window != nil {
+		anchor.dep = q.Window.From
+	}
+	routes := []routeScan{{route: anchor}}
+	at := map[string]int{anchor.key(): 0}
+	for _, d := range dates {
+		for _, c := range d.cands {
+			r := route{q.From, q.To, c.dep}
+			i, seen := at[r.key()]
+			if !seen {
+				i = len(routes)
+				at[r.key()] = i
+				routes = append(routes, routeScan{route: r})
+			}
+			a := &routes[i].attempts
+			switch {
+			case c.err != nil && c.err.Code == "no_matching_departure":
+				// Listed by the window but missed by its own reply: shown, saved nowhere, as an exact scan.
+			case c.err != nil:
+				a.unresolved = append(a.unresolved, d.date)
+			default:
+				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds})
+			}
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scanAttempts{scans, unresolved}, utcISO(ctx.now()), q.Since, q.Until)
+	statuses, err := scanLog(ctx.store, routes, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}
-	for i := range claims {
-		claims[i].Log = statusOn(statuses, claims[i].Date)
+
+	days := []ScanDay{}
+	claims := []scanClaim{}
+	// Window days still open to a qualifying delay: they keep frequentDelays.reached unsettled.
+	var undecided []string
+	today := localDate(ctx.now())
+	for _, d := range dates {
+		var day ScanDay
+		for i := range d.cands {
+			d.cands[i].log = statusOn(statuses[route{q.From, q.To, d.cands[i].dep}.key()], d.date)
+		}
+		resolved := resolveWindow(d.windowChecks)
+		if q.Window == nil && len(d.cands) == 1 {
+			// An exact --dep names its departure; the log (skipped included) only labels the day.
+			resolved = &d.cands[0]
+		}
+		switch {
+		case d.none != nil:
+			day = errorDay(d.date, d.none, ctx.now())
+			day.Log = statusOn(statuses[anchor.key()], d.date)
+		case resolved == nil:
+			day = needsChoiceDay(q, d.date, d.windowChecks, ctx.storeFlag)
+		case resolved.err != nil:
+			day = errorDay(d.date, resolved.err, ctx.now())
+			day.Log = resolved.log
+		default:
+			c := resolved.check
+			day = classify(d.date, c, ctx.now())
+			day.Log = resolved.log
+			if day.Status == "delayed" && *day.Reached60 {
+				form := claimForm(c.claimable())
+				deadline, isString := form.ClaimDeadline.(string)
+				claims = append(claims, scanClaim{d.date, day.Log, isString && deadline < today, c.ActualArrival, c.DelaySeconds, form, c.Actuals.Evidence, c.Notes})
+			}
+		}
+		if q.Window != nil {
+			day.Candidates = projectAll(d.date, d.cands, ctx.now())
+			// An incomplete list may miss the departure taken, so even all-on-time candidates settle nothing.
+			if day.Status == "needs-choice" && (d.incomplete != "" || slices.ContainsFunc(day.Candidates, func(c windowCandidate) bool { return c.Status != "ok" })) {
+				undecided = append(undecided, d.date)
+			}
+		}
+		days = append(days, day)
 	}
 
 	qualifying, unknown := []string{}, []string{}
 	summary := scanSummary{Dates: len(days), Delayed60: len(claims)}
-	for i, d := range days {
-		days[i].Log = statusOn(statuses, d.Date)
-		switch days[i].Log {
+	if q.Window != nil {
+		summary.NeedsChoice = ptr(0)
+	}
+	for _, d := range days {
+		switch d.Log {
 		case logConfirmed:
 			summary.Log.Confirmed++
 		case logSkipped:
@@ -256,10 +395,12 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			summary.Unknown++
 		case "no-departure":
 			summary.NoDeparture++
+		case "needs-choice":
+			*summary.NeedsChoice++
 		}
 	}
 	known := bestWindow(qualifying)
-	possible := bestWindow(append(slices.Clone(qualifying), unknown...))
+	possible := bestWindow(slices.Concat(qualifying, unknown, undecided))
 	var reached *bool
 	switch {
 	case known.Count >= frequentCount:
@@ -280,6 +421,9 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		Conditions:       rule.conditions,
 		Source:           compensationURLNL,
 		Note:             "Counts only this departure; other delayed trips on the same route count too.",
+	}
+	if q.Window != nil {
+		fd.Note = "Counts only days whose departure in the window is settled (one departure, or one confirmed in the travel log); other delayed trips on the same route count too."
 	}
 	if reached != nil && *reached && known.First != nil {
 		fd.FilingWindow = filingWindow(*known.First, bundleBasis)

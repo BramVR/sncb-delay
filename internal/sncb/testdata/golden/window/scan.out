@@ -1,0 +1,201 @@
+exit 0
+{
+  "schema": "sncb-delay/scan@1",
+  "query": {
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "window": {
+      "from": "17:06",
+      "to": "17:36"
+    },
+    "since": "2026-10-05",
+    "until": "2026-10-12",
+    "weekdays": [
+      "mon",
+      "tue",
+      "wed",
+      "sat"
+    ],
+    "ticket": "season",
+    "minTransfer": 2
+  },
+  "caveat": "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming.",
+  "summary": {
+    "dates": 5,
+    "delayed": 0,
+    "delayed60": 0,
+    "ok": 0,
+    "unknown": 2,
+    "noDeparture": 0,
+    "needsChoice": 3,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 5
+    }
+  },
+  "claims": [],
+  "frequentDelays": {
+    "appliesToTicket": true,
+    "thresholdMinutes": 30,
+    "requiredDelays": 10,
+    "windowMonths": 6,
+    "count": 0,
+    "dates": [],
+    "bestWindow": {
+      "count": 0,
+      "first": null
+    },
+    "reached": false,
+    "conditions": [
+      "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "50% of the journey price per qualifying delay.",
+      "File between 6 and 9 months after the first qualifying delay.",
+      "A single check only tells whether this trip counts as one qualifying delay."
+    ],
+    "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
+    "note": "Counts only days whose departure in the window is settled (one departure, or one confirmed in the travel log); other delayed trips on the same route count too."
+  },
+  "days": [
+    {
+      "date": "2026-10-05",
+      "weekday": "mon",
+      "status": "needs-choice",
+      "log": "unlogged",
+      "reason": "2 departures in the window (17:06, 17:36) and the travel log confirms none of them; sncb-delay does not guess which one the traveller took",
+      "nextStep": "Ask the traveller which departure they boarded, run `sncb-delay log confirm --date 2026-10-05 --from Puurs --to Turnhout --dep HH:MM`, then rerun scan.",
+      "candidates": [
+        {
+          "departure": "17:06",
+          "trains": [
+            "S32 2567",
+            "IC 4238"
+          ],
+          "plannedArrival": "18:38",
+          "status": "ok",
+          "delayMinutes": 1,
+          "log": "unlogged"
+        },
+        {
+          "departure": "17:36",
+          "trains": [
+            "S32 2367",
+            "IC 4239"
+          ],
+          "plannedArrival": "19:38",
+          "status": "unknown",
+          "log": "unlogged",
+          "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 0 min against it, not proof)"
+        }
+      ]
+    },
+    {
+      "date": "2026-10-06",
+      "weekday": "tue",
+      "status": "needs-choice",
+      "log": "unlogged",
+      "reason": "2 departures in the window (17:06, 17:36) and the travel log confirms none of them; sncb-delay does not guess which one the traveller took",
+      "nextStep": "Ask the traveller which departure they boarded, run `sncb-delay log confirm --date 2026-10-06 --from Puurs --to Turnhout --dep HH:MM`, then rerun scan.",
+      "candidates": [
+        {
+          "departure": "17:06",
+          "trains": [
+            "S32 2567",
+            "IC 4238"
+          ],
+          "plannedArrival": "18:38",
+          "status": "delayed",
+          "delayMinutes": 59,
+          "log": "unlogged"
+        },
+        {
+          "departure": "17:36",
+          "trains": [
+            "S32 2367",
+            "IC 4239"
+          ],
+          "plannedArrival": "19:38",
+          "status": "unknown",
+          "log": "unlogged",
+          "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured -1 min against it, not proof)"
+        }
+      ]
+    },
+    {
+      "date": "2026-10-07",
+      "weekday": "wed",
+      "status": "needs-choice",
+      "log": "unlogged",
+      "reason": "2 departures in the window (17:06, 17:36) and the travel log confirms none of them; sncb-delay does not guess which one the traveller took",
+      "nextStep": "Ask the traveller which departure they boarded, run `sncb-delay log confirm --date 2026-10-07 --from Puurs --to Turnhout --dep HH:MM`, then rerun scan.",
+      "candidates": [
+        {
+          "departure": "17:06",
+          "trains": [
+            "S32 2567",
+            "IC 4238"
+          ],
+          "plannedArrival": "18:38",
+          "status": "delayed",
+          "delayMinutes": 60,
+          "log": "unlogged"
+        },
+        {
+          "departure": "17:36",
+          "trains": [
+            "S32 2367",
+            "IC 4239"
+          ],
+          "plannedArrival": "19:38",
+          "status": "unknown",
+          "log": "unlogged",
+          "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 0 min against it, not proof)"
+        }
+      ]
+    },
+    {
+      "date": "2026-10-10",
+      "weekday": "sat",
+      "status": "unknown",
+      "log": "unlogged",
+      "reason": "Infrabel data for 2026-10-10 does not settle the arrival: Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv). L 4441 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 13269 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 4241 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. No catchable alternative found from Antwerpen-Berchem.",
+      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals.",
+      "candidates": [
+        {
+          "departure": "17:36",
+          "trains": [
+            "S32 2367",
+            "IC 4918",
+            "L 4441",
+            "IC 13269",
+            "IC 4241"
+          ],
+          "plannedArrival": "21:54",
+          "status": "unknown",
+          "log": "unlogged",
+          "reason": "Infrabel data for 2026-10-10 does not settle the arrival: Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv). L 4441 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 13269 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. IC 4241 not in Infrabel data for 2026-10-10: did not run or did not stop; treated as canceled. No catchable alternative found from Antwerpen-Berchem."
+        }
+      ]
+    },
+    {
+      "date": "2026-10-12",
+      "weekday": "mon",
+      "status": "unknown",
+      "log": "unlogged",
+      "reason": "iRail request failed: unmapped iRail request in test: https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=121026&time=1706&timesel=departure&results=6&format=json&lang=nl",
+      "nextStep": "Run `sncb-delay ingest --month 2026-10` to load official Infrabel actuals for this date, then rerun.",
+      "candidates": []
+    }
+  ],
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ]
+}

@@ -575,23 +575,25 @@ submit: manual: log in to My NMBS and paste these values
         <pre tabindex="0" aria-label="Output of sncb-delay --help" data-example="help">sncb-delay: check SNCB/NMBS train delays and prepare compensation claims (JSON output)
 
 Usage:
-  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
+                   (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
-  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
-                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+  sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
+                  --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
                          --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
-  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
-  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
+  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--window MIN] [--min-transfer MIN] [--offline]
+                   [--store DIR]
+  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--window MIN]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
                          [--train TRAIN] [--store DIR]
@@ -979,6 +981,15 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <p>To check or scan a saved commute without retyping the route, use <code>profile add</code>, then <code>check --profile NAME</code> or <code>scan --profile NAME</code>. The <a href="https://github.com/BramVR/sncb-delay#commute-profiles">commute profiles section of the README</a> documents them.</p>
       <p>A late train is not a trip taken. After a scan, record each delayed date in the local travel log with <code>log confirm</code> (you took that trip) or <code>log skip</code> (you did not). <code>scan</code> then marks each date <code>confirmed</code>, <code>skipped</code> or <code>unlogged</code>, and <code>claim</code> refuses a scanned trip the log does not confirm. Confirming only records the trip; nothing is filed. The <a href="https://github.com/BramVR/sncb-delay#travel-log">travel log section of the README</a> documents it.</p>
 
+      <h3 id="window">Departure window</h3>
+      <p>Missed the usual train, or not sure of the time? Add <code>--window MIN</code> to <code>check</code> or <code>scan</code> for every planned departure from <code>--dep</code> through <code>--dep</code> plus MIN minutes, or give <code>--dep-from HH:MM --dep-to HH:MM</code>. A window is 1 to 180 minutes on one date. Without it, <code>--dep</code> stays the exact minute.</p>
+      <ul>
+        <li>The tool never guesses which train you boarded. One departure in the window gives exactly the <code>check</code> of that departure; so does exactly one you confirmed with <code>log confirm --dep HH:MM</code>. When iRail could not list every departure, even a single one waits for your confirmation.</li>
+        <li>Several departures: <code>check</code> exits 2 with <code>ambiguous_window</code> and lists each one in <code>error.candidates</code>, with its trains, planned arrival and a delay only where that departure's own check is definite. Rerun with the <code>--dep</code> you took.</li>
+        <li><code>scan</code> lists the departures of each date in <code>candidates</code>. A date with several and none confirmed is <code>needs-choice</code>: no delay, no claim, not counted for the season-ticket track until you confirm the one you took. A departure confirmed at another minute than a profile leg's <code>--dep</code> shows in <code>deadlines</code> without <code>--profile</code>.</li>
+      </ul>
+      <p>The <a href="https://github.com/BramVR/sncb-delay#departure-window">departure window section of the README</a> documents every field.</p>
+
       <h3 id="deadlines">deadlines</h3>
       <p><code>sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged] [--format json|ics]</code> lists every claim window from the travel log, soonest first, with the days left, and prints <code>sncb-delay/deadlines@1</code>. It reads only the local log and makes no network request.</p>
       <ul>
@@ -1005,7 +1016,6 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <h2 id="planned-h">Planned features</h2>
       <p>None of these exist yet. Each is an open issue on GitHub.</p>
       <ul>
-        <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/10">#10 Scan and check across a departure window, not only one planned time</a></li>
         <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/11">#11 Store coverage and a prompt for delay certificates before the 7-day window closes</a></li>
         <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/12">#12 A claim pack that batches confirmed forms for manual My NMBS filing</a></li>
         <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/13">#13 Compensation amounts from the official journey-price and rounding rules</a></li>
@@ -1129,7 +1139,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <ul>
         <li><code>0</code>: success, also when actuals are unavailable.</li>
         <li><code>1</code>: usage or input error, iRail, store or station error, or <code>not_published</code>.</li>
-        <li><code>2</code>: no matching departure (<code>no_matching_departure</code>) or an ambiguous one (<code>ambiguous_departure</code>).</li>
+        <li><code>2</code>: no matching departure (<code>no_matching_departure</code>), an ambiguous one (<code>ambiguous_departure</code>), or several in a departure window (<code>ambiguous_window</code>).</li>
         <li><code>3</code>: <code>claim</code> refused (<code>claim_not_eligible</code>).</li>
       </ul>
       <p>Errors print <code>{"error": {"code", "message"}}</code> on stdout. The <a href="../agents/">page for AI agents</a> lists the schemas, the error codes and the rules an agent must follow.</p>
