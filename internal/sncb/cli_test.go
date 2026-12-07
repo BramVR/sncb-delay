@@ -212,3 +212,38 @@ func TestCheckWithoutActualArrivalIsNotDefinite(t *testing.T) {
 		})
 	}
 }
+
+// claim --format text refuses in plain text, with the same exit 3; the JSON refusal is unchanged (#52).
+func TestClaimTextRefusalIsPlainText(t *testing.T) {
+	d := testDeps(t, nil)
+	var check bytes.Buffer
+	if code := Main(append(slices.Clone(acceptance), "--ticket", "flex"), d, &check); code != 0 {
+		t.Fatalf("check: exit %d\n%s", code, check.String())
+	}
+	path := filepath.Join(t.TempDir(), "check.json")
+	if err := os.WriteFile(path, check.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	claim := func(extra ...string) (int, string) {
+		var out bytes.Buffer
+		code := Main(append([]string{"claim", "--check", path}, extra...), d, &out)
+		return code, out.String()
+	}
+
+	code, text := claim("--format", "text")
+	if code != 3 || json.Valid([]byte(text)) || strings.Contains(text, "{") {
+		t.Fatalf("text refusal: exit %d, want 3 and plain text\n%s", code, text)
+	}
+	for _, want := range []string{"claim_not_eligible", "not claiming: actual arrival is unknown", "no actual time for S32 2567", delayCertificateURL} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text refusal lacks %q:\n%s", want, text)
+		}
+	}
+
+	defaultCode, defaultOut := claim()
+	jsonCode, jsonOut := claim("--format", "json")
+	var doc map[string]any
+	if defaultCode != 3 || jsonCode != 3 || jsonOut != defaultOut || json.Unmarshal([]byte(jsonOut), &doc) != nil || errorCode(doc) != "claim_not_eligible" {
+		t.Fatalf("json refusal: exit %d and %d, want 3; same output %v\n%s", defaultCode, jsonCode, jsonOut == defaultOut, jsonOut)
+	}
+}
