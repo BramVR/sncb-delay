@@ -366,14 +366,18 @@ func certaintyOf(m measured) Certainty {
 // unknownArrival names what left the arrival unknown: a train on the plan without an actual time, or a
 // missed leg with no catchable alternative. Any basis but irail read a cached Infrabel day.
 func unknownArrival(m measured) string {
+	cached := m.basis != "irail"
 	gap := ""
 	switch {
+	// A cached day can hold a time the store reads as missing (the repeated autumn hour), so "usable".
+	case len(m.unknownActuals) > 0 && cached:
+		gap = "no usable actual time for " + strings.Join(m.unknownActuals, ", ")
 	case len(m.unknownActuals) > 0:
 		gap = "no actual time for " + strings.Join(m.unknownActuals, ", ")
 	case m.stranded != nil:
 		gap = "no catchable alternative found from " + m.stranded.Name
 	}
-	if m.basis != "irail" {
+	if cached {
 		return fmt.Sprintf("the actual arrival is unknown: %s in the Infrabel data for %s", gap, m.date)
 	}
 	return fmt.Sprintf("the actual arrival is unknown: %s on %s, and no official actuals are stored for that date", gap, m.date)

@@ -70,7 +70,7 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
-      "the actual arrival is unknown: no actual time for S1 1974 in the Infrabel data for 2026-10-25",
+      "the actual arrival is unknown: no usable actual time for S1 1974 in the Infrabel data for 2026-10-25",
       "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on"
     ],
     "nextSteps": [

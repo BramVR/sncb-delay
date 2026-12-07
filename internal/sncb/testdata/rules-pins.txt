@@ -3,7 +3,7 @@
 rulesVersion 3
 5741a5a5e6aa285d autumn-night-monthly/check-early-train.out
 cc63444281a07e7d autumn-night-monthly/check-late-train.out
-e3c6ec00fe996e18 autumn-night-monthly/check-night-train.out
+2f9c6875c2337ac5 autumn-night-monthly/check-night-train.out
 810417ee90e3d310 autumn-saved-0300/check-fresh.out
 b57f16420a98d9dd autumn-saved-0302/check-fresh.out
 45a02416a5444f89 cached/check-antoing-observed-1045.out
@@ -23,7 +23,7 @@ b90e903dcb8e5f27 cached/check-gent-irail-ic2309-first.out
 b90e903dcb8e5f27 cached/check-gent-irail-ic2810-first.out
 af42085441b65f2d cached/check-no-day-advice.out
 345d2ed2118ed82f cached/check-official-2026-10-15.out
-5dec5cbeb3154ef3 cached/check-s1-1974.out
+0eee51312c925780 cached/check-s1-1974.out
 00791cc1d2137df3 cached/check-station-exact.out
 37b18aa0b3d4b180 cached/check-station-french.out
 d13fb865807dbbf2 derived/check-35-not-proof.out
@@ -68,7 +68,7 @@ e6dad045e1330123 nostore/price-half-cent.out
 7db9d6015b530a8e nostore/price-negative-zero.out
 e9b0e457f7445f47 nostore/price-overflow.out
 f81468db7eebb4b8 repeated-hour-old-file/check-outside-hour.out
-5dec5cbeb3154ef3 repeated-hour-old-file/check-s1-1974.out
+0eee51312c925780 repeated-hour-old-file/check-s1-1974.out
 9a689f7122a45019 reroute-missing-departure/check.out
 53c22d8ad499e0c9 ticket-validity/check-domestic-only.out
 03fc3243499d4ef4 ticket-validity/check-no-ice-unicode-space.out
