@@ -1,5 +1,7 @@
 package sncb
 
+import "slices"
+
 // Rules as given in the maintainer's brief (2026-12), checked against the NL and EN pages in a browser on 2026-12-07,
 // the frequent-delays section and its outward/return 2-hour exclusion included.
 // The site answers automated fetches with HTTP 403, so the CLI cannot re-fetch them.
@@ -58,7 +60,7 @@ var tracks = map[string]trackRule{
 	// NL page: "minstens 10 vertragingen van minimum 30 minuten" (preferred wording). The EN page says
 	// "10 delays" without restating the 30-minute minimum there, and "more than 30 minutes" for the rate.
 	trackFrequent: {30, 0.5, []string{
-		"Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+		"Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
 		"50% of the journey price per qualifying delay.",
 		"File between 6 and 9 months after the first qualifying delay.",
 		"A single check only tells whether this trip counts as one qualifying delay.",
@@ -72,12 +74,22 @@ const (
 	twoHourRuleEN = "if you suffered a delay both on the outward and return journeys and less than 2 hours elapsed between the time of arrival of the outward journey and the departure time of the return journey."
 )
 
-// Flex, half-time multi-tickets and Student Flex Trips are grouped with ordinary tickets.
-func ticketTracks(ticket string) []string {
-	if ticket == "season" {
-		return []string{trackLongDelay, trackFrequent}
-	}
-	return []string{trackLongDelay}
+// The tracks each ticket type has. A Flex / Half-Time season ticket gets frequent-delays too (owner
+// decision of 2026-12-07, issue #37): the page asks for the "MoBIB of Flex abonnementnummer" there and
+// excludes only "Als je NIET reisde met een abonnement". Student Flex Trips stay with ordinary tickets.
+var ticketTrackTable = map[string][]string{
+	"single":       {trackLongDelay},
+	"return":       {trackLongDelay},
+	"flex":         {trackLongDelay, trackFrequent},
+	"student-flex": {trackLongDelay},
+	"season":       {trackLongDelay, trackFrequent},
+}
+
+func ticketTracks(ticket string) []string { return ticketTrackTable[ticket] }
+
+// hasFrequentTrack: the ticket counts toward the frequent-delays track (season tickets, Flex / Half-Time included).
+func hasFrequentTrack(ticket string) bool {
+	return slices.Contains(ticketTracks(ticket), trackFrequent)
 }
 
 // The claim anchors, shared by compensation, scan and deadlines.

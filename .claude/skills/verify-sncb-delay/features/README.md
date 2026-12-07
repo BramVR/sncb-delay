@@ -34,4 +34,4 @@ Each feature file has an H1, one paragraph on the user-visible behaviour, then `
 - [ingest](ingest.md): official Infrabel actuals into the local store, monthly or D-1.
 - [log](log.md): the travel log; confirm or skip a trip, show what is logged.
 - [scan](scan.md): one departure across a date range; per-date status and travel-log mark, ready claims, frequent delays.
-- [tally](tally.md): the season-ticket frequent-delays count on one corridor, both directions, with outward/return pairs under 2 hours flagged and the filing window.
+- [tally](tally.md): the season-ticket (`season`, `flex`) frequent-delays count on one corridor, both directions, with outward/return pairs under 2 hours flagged and the filing window.

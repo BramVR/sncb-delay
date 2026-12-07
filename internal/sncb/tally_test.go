@@ -392,6 +392,9 @@ func TestTallyProfile(t *testing.T) {
 		"--leg", "out", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06",
 		"--leg", "home", "--from", "turnhout", "--to", "PUURS ", "--dep", "07:40"}, d, 0)
 	mustRun(t, []string{"profile", "add", "--name", "flex", "--ticket", "flex", "--leg", "out", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+	for _, ticket := range []string{"student-flex", "single", "return"} {
+		mustRun(t, []string{"profile", "add", "--name", ticket, "--ticket", ticket, "--leg", "out", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+	}
 	mustRun(t, []string{"profile", "add", "--name", "two", "--ticket", "season",
 		"--leg", "a", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--leg", "b", "--from", "Puurs", "--to", "Lier", "--dep", "08:00"}, d, 0)
 	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "18:00:00", "2026-11-02")
@@ -409,9 +412,17 @@ func TestTallyProfile(t *testing.T) {
 	if direct["profile"] != nil || !reflect.DeepEqual(direct["bestWindow"], doc["bestWindow"]) {
 		t.Errorf("--from/--to: %v", direct)
 	}
-	refused := mustRun(t, []string{"tally", "--profile", "flex", "--store", d.StoreDir}, d, 1)
-	if e := refused["error"].(map[string]any); e["code"] != "track_not_applicable" || e["nextStep"] != "sncb-delay deadlines --profile flex --store "+shellQuote(d.StoreDir) {
-		t.Errorf("flex: %v", refused)
+	// A Flex / Half-Time season ticket has the track too (issue #37).
+	flex := mustRun(t, []string{"tally", "--profile", "flex"}, d, 0)
+	if flex["profile"] != "flex" || !reflect.DeepEqual(flex["bestWindow"], doc["bestWindow"]) || len(listOf(t, flex, "qualifying")) != 3 {
+		t.Errorf("flex: %v", flex)
+	}
+	for _, ticket := range []string{"student-flex", "single", "return"} {
+		refused := mustRun(t, []string{"tally", "--profile", ticket, "--store", d.StoreDir}, d, 1)
+		if e := refused["error"].(map[string]any); e["code"] != "track_not_applicable" || e["nextStep"] != "sncb-delay deadlines --profile "+ticket+" --store "+shellQuote(d.StoreDir) ||
+			!strings.Contains(e["message"].(string), "Flex or Half-Time") {
+			t.Errorf("%s: %v", ticket, refused)
+		}
 	}
 	if doc := mustRun(t, []string{"tally", "--profile", "two"}, d, 1); errorCode(doc) != "usage" || !strings.Contains(errorMessage(doc), "Puurs – Lier") {
 		t.Errorf("two corridors: %v", doc)

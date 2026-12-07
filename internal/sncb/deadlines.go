@@ -273,8 +273,8 @@ func runDeadlines(args []string, d Deps) (any, error) {
 			return nil, err
 		}
 	}
-	// Without a profile the ticket is unknown: bundles are listed, and their conditions say season only.
-	withFrequent := p == nil || p.Ticket == "season"
+	// Without a profile the ticket is unknown: bundles are listed, and their conditions say who has the track.
+	withFrequent := p == nil || hasFrequentTrack(p.Ticket)
 	items := deadlineItems(trips, legs, withFrequent, len(include) > 0, today)
 	if format == "ics" {
 		// RFC 5545 wants at least one component, and an event with no window behind it would be invented.

@@ -26,7 +26,7 @@ Source : la [page officielle de la SNCB sur les compensations](https://www.belgi
 
 ## Abonnement : retards fréquents
 
-- Abonnements uniquement (`--ticket season`) : au moins 10 retards d'au moins 30 minutes sur le même trajet en 6 mois. Un billet Flex ou un abonnement mi-temps (`--ticket flex`) n'a droit qu'à la règle des 60 minutes.
+- Abonnements uniquement (`--ticket season`, ou `--ticket flex` pour un abonnement Flex ou mi-temps) : au moins 10 retards d'au moins 30 minutes sur le même trajet en 6 mois. Les autres titres (`single`, `return`, `student-flex`) n'ont droit qu'à la règle des 60 minutes. L'abonnement Flex ou mi-temps compte, par décision du propriétaire du 2026-12-07 appuyée par la page : sous « Herhaaldelijke vertragingen », la page NL demande le « MoBIB of Flex abonnementnummer » et n'exclut que « Als je NIET reisde met een abonnement ».
 - Chaque retard donne droit à 50% du prix du trajet.
 - La demande s'introduit entre 6 et 9 mois après le premier retard.
 - Pas de compensation si l'aller et le retour ont tous deux eu du retard et que moins de 2 heures séparent l'arrivée de l'aller du départ du retour. `sncb-delay` ne le vérifie pas.
