@@ -44,7 +44,7 @@ Website: `site/` is published to GitHub Pages. Its examples, rule numbers, insta
 
 ## Output and exit codes
 
-`check`, `claim`, `ingest`, `scan`, `profile` and `log` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, `sncb-delay/profile@1` for `profile show`, and `sncb-delay/log@1` for `log show`. `profile list`, `add` and `remove`, and `log confirm` and `skip`, print a small object without a schema. Two outputs are text: `claim --format text`, and the usage that `sncb-delay --help` prints.
+`check`, `claim`, `ingest`, `scan`, `profile`, `log` and `deadlines` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, `sncb-delay/profile@1` for `profile show`, `sncb-delay/log@1` for `log show`, and `sncb-delay/deadlines@1` for `deadlines`. `profile list`, `add` and `remove`, and `log confirm` and `skip`, print a small object without a schema. Three outputs are text: `claim --format text`, the iCalendar file that `deadlines --format ics` prints, and the usage that `sncb-delay --help` prints.
 
 An error prints `{"error": {"code", "message"}}` on stdout, sometimes with more fields such as `nearest`, `departures`, `candidates` or `nextSteps`. Only an unexpected internal failure writes to stderr.
 
@@ -231,7 +231,7 @@ Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 
 
 ### Store
 
-Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check`, `scan`, `profile`, `log` and `claim`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. Saved [commute profiles](#commute-profiles) live in `profiles/NAME.json`, the [travel log](#travel-log) in `sncb-delay.db` (SQLite, owner-only on macOS and Linux). A day file from an older version is refused with the `ingest` command that rewrites it.
+Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check`, `scan`, `profile`, `log`, `deadlines` and `claim`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. Saved [commute profiles](#commute-profiles) live in `profiles/NAME.json`, the [travel log](#travel-log) in `sncb-delay.db` (SQLite, owner-only on macOS and Linux). A day file from an older version is refused with the `ingest` command that rewrites it.
 
 ### When data exists
 
@@ -313,6 +313,22 @@ sncb-delay log show    [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD
 - `scan` gives each date a `log` (`confirmed`, `skipped` or `unlogged`), also on its `claims`, and counts them in `summary.log`. It still lists every late train; unlogged is not confirmed.
 - [`claim`](#claim) on a check whose date and route a scan covered refuses with exit 3 unless the trip is confirmed: a skipped trip, or one not in the log. The message gives the `log confirm` (and `log skip`) command to run. A one-off check never scanned claims as before. `claim` reads the log in its own store, so with `--store DIR` pass the same `--store` to `claim` as to `scan` and `log` (or set `SNCB_DELAY_STORE`).
 - The log is `sncb-delay.db` in the [store](#store), created owner-only (mode 0600; on Windows it inherits the store folder's permissions) on the first `log confirm`, `log skip` or `scan` with a result; `log show` and `claim` never create it. It holds dates, routes, the optional train and reason, and scan results; never ticket photos, MoBIB card numbers or My NMBS credentials. A file written by a newer sncb-delay, or one that is not SQLite, is refused with a hint.
+
+### Deadlines
+
+`deadlines` lists every claim window from the travel log, soonest first, with the days left:
+
+```sh
+sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged]
+                     [--format json|ics] [--store DIR]
+```
+
+- It reads only the travel log (scan results plus `log confirm`/`skip`) and, with `--profile`, the profile. No network, and it never creates the store or the log: without one it lists nothing.
+- `occasional-long-delay`: one item per scanned 60+ minute trip, closing 3 months after the travel date (the same `claimDeadline` as `check`). `frequent-delays`: per route and departure, the best 6-month window with at least 10 definite 30+ minute delays (as `scan` counts them), open 6 to 9 months after the first one (the same `filingWindow` as `scan`). With `--profile` the profile's legs only, each item's `leg`, and `frequent-delays` only for a `season` ticket; without one the ticket is unknown, and the conditions say season tickets only.
+- By default only confirmed trips count. `--include unlogged` adds scanned trips not in the log, marked `confirmed: false` (a bundle lists them in `unconfirmedDates`): confirm them with `log confirm` before filing. Skipped trips never count. A 60+ minute result that is not definite is listed with `certaintyDefinite: false`; `claim` refuses it until a rerun settles it.
+- `--since`/`--until` bound the travel dates considered (default the 9 months up to today, Europe/Brussels).
+- JSON `sncb-delay/deadlines@1`: `today`, `since`, `until`, `include`, `summary` (`items`, `unconfirmed`, `byStatus`, `byKind`), `items[]` and a `note`. Each item has `kind`, `route` (`from`, `to`, `dep`), `dates`, `delayMinutes` (60-minute track), `opensOn` (`null` for the 60-minute track), `closesOn`, `daysRemaining` (negative once passed), `status` (`expires-soon` within 14 days, `open`, `not-yet-open`, `passed`; the closing day is still open), `confirmed`, `certaintyDefinite`, `basis`, `conditions` and `source`. Open windows come first by `closesOn`, passed ones last. No amounts.
+- `--format ics` prints an iCalendar file (RFC 5545) with one all-day event on the closing day of each window not yet passed. Event ids are stable, so importing again updates the same events. An event is a reminder: the tool never files anything, and a trip marked unconfirmed needs a `log confirm` first.
 
 ### Data sources
 

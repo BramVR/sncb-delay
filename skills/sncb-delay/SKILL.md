@@ -9,7 +9,7 @@ Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form value
 
 Install with Go 1.24 or newer: `go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` (or `go run . ...`) in a clone.
 
-Output: `check`, `claim`, `ingest`, `scan` and `profile` print one JSON object on stdout (`claim --format text` prints text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching or ambiguous departure, 3 claim refused.
+Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log` and `deadlines` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching or ambiguous departure, 3 claim refused.
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM [--ticket single|return|flex|student-flex|season] [--price EUR]
@@ -28,6 +28,7 @@ scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--mi
 log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID]) [--train TRAIN] [--store DIR]
 log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID]) [--reason TEXT] [--store DIR]
 log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
+deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged] [--format json|ics] [--store DIR]
 ```
 
 Store: `--store DIR`, else `$SNCB_DELAY_STORE`, else the platform data dir (macOS `~/Library/Application Support/sncb-delay`, Windows `%LOCALAPPDATA%\sncb-delay`, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`). About 14 MB per month; the ~340 MB monthly download is streamed, not kept.
@@ -97,3 +98,7 @@ After a scan, ask the traveller about each delayed date whose `log` is `unlogged
 - `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true` and those whose `log` is not `confirmed`.
 - `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this, so flag such days when you scan both directions.
 - `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. A check that is not definite is unknown too, with `certainty.reasons` as its `reason`: "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest; "iRail timetable unavailable" means the itinerary was derived from Infrabel data, where a canceled train is invisible and the planned train may differ, so no delay on it is proof, 60+ included (scan again when iRail answers, or use the delay certificate); "skipped stops with a planned time but no official one" means a faster route through that stop cannot be ruled out (delay certificate). An `ambiguous_departure` date is unknown as well.
+
+## Catching up
+
+Run `deadlines` first (`--profile NAME` for a saved commute). It lists every claim window from the travel log, soonest first, with `daysRemaining`; it reads only the local log, so it knows only dates a `scan` covered. Add `--include unlogged` to see scanned trips that still need a `log confirm` (or `log skip`); ask the traveller about each. Start with `status: "expires-soon"` items. Never present an item with `confirmed: false` as ready to file: confirm the trip first. One with `certaintyDefinite: false` needs the same follow-up as a scan date that is not definite. For each ready `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file of the closing days; it is a reminder, and nothing is filed.

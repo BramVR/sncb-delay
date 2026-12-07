@@ -109,6 +109,7 @@ Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.g
 - Never log in to My NMBS. Never file or submit a claim. The traveller does that with the values you hand over.
 - Never guess actual times. When `actualArrival` is `null`, run the `ingest` command from `notes` or ask the traveller for the delay certificate values.
 - Confirm every `scan` date with the traveller before preparing a claim. A late train in the data is not proof they rode it. Record their answer with `log confirm` or `log skip`; never log a trip for them without asking.
+- Never present a `deadlines` item with `confirmed: false` as ready to file. The trip needs a `log confirm` first.
 - Use `claim --force` only when the traveller asks for it.
 - Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.
 
@@ -152,6 +153,15 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 ### A commute
 
 `sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date. Skip `claims` entries with `deadlinePassed: true` and those whose `log` is not `confirmed`; `claim` refuses a scanned trip the log does not confirm. An `unknown` day is never on time: follow its `nextStep`.
+
+### Catching up
+
+```sh
+sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged]
+                     [--format json|ics] [--store DIR]
+```
+
+Run `deadlines` first. It lists every claim window from the travel log, soonest first. Add `--include unlogged` to see scanned trips that still need a `log confirm`, and ask the traveller about each. Start with `expires-soon` items. For each confirmed `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file of the closing days.
 
 ## Output schemas
 
@@ -231,6 +241,10 @@ Every top-level field of each schema. The build checks these lists against the r
 | `frequentDelays` | The 30+ minute dates for the season-ticket track, with `reached` true, false or null. |
 | `days` | One entry per date with `status` `delayed`, `ok`, `unknown` or `no-departure`, and `log` `confirmed`, `skipped` or `unlogged` from the travel log. |
 | `attribution` | Data sources and licenses. |
+
+### sncb-delay/deadlines@1
+
+Claim windows from the travel log, from `deadlines`. `items[]` come soonest first, passed ones last; each has `kind` (`occasional-long-delay` or `frequent-delays`), `route`, `dates`, `opensOn` (`null` for the 60-minute track), `closesOn`, `daysRemaining`, `status` (`expires-soon`, `open`, `not-yet-open`, `passed`), `confirmed`, `certaintyDefinite`, `basis`, `conditions` and `source`. `summary` counts the items by status and kind. There are no amounts. The [README](https://github.com/BramVR/sncb-delay#deadlines) lists every field.
 
 ### sncb-delay/ingest@1
 
@@ -1021,11 +1035,21 @@ To check or scan a saved commute without retyping the route, use `profile add`, 
 
 A late train is not a trip taken. After a scan, record each delayed date in the local travel log with `log confirm` (you took that trip) or `log skip` (you did not). `scan` then marks each date `confirmed`, `skipped` or `unlogged`, and `claim` refuses a scanned trip the log does not confirm. Confirming only records the trip; nothing is filed. The [travel log section of the README](https://github.com/BramVR/sncb-delay#travel-log) documents it.
 
+### deadlines
+
+`sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged] [--format json|ics]` lists every claim window from the travel log, soonest first, with the days left, and prints `sncb-delay/deadlines@1`. It reads only the local log and makes no network request.
+
+- A confirmed 60+ minute trip closes 3 months after its travel date, the same deadline `check` gives. A route with at least 10 confirmed 30+ minute delays within 6 months opens 6 months and closes 9 months after the first one, the same window `scan` gives.
+- Each window has a `status`: `expires-soon` (14 days or fewer left), `open`, `not-yet-open` or `passed`.
+- `--include unlogged` adds scanned trips you have not confirmed yet, marked `confirmed: false`. Confirm them with `log confirm` before filing. Skipped trips never appear.
+- `--format ics` prints a calendar file with one all-day event on each closing day. It is a reminder: nothing is filed, and there are no amounts.
+
+The [deadlines section of the README](https://github.com/BramVR/sncb-delay#deadlines) documents every field.
+
 ## Planned features
 
 None of these exist yet. Each is an open issue on GitHub.
 
-- Planned [#8 A deadlines command and optional calendar export for claim windows](https://github.com/BramVR/sncb-delay/issues/8)
 - Planned [#9 Coaching season-ticket holders through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9)
 - Planned [#10 Scan and check across a departure window, not only one planned time](https://github.com/BramVR/sncb-delay/issues/10)
 - Planned [#11 Store coverage and a prompt for delay certificates before the 7-day window closes](https://github.com/BramVR/sncb-delay/issues/11)
