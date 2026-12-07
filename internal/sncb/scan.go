@@ -254,6 +254,13 @@ func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *str
 
 func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	var dates []scannedDate
+	confirmed := map[string][]string{}
+	if q.Window != nil {
+		var err error
+		if confirmed, err = confirmedInWindow(ctx.store, q.From, q.To, *q.Window, q.Since, q.Until); err != nil {
+			return nil, err
+		}
+	}
 	for date := q.Since; date <= q.Until; date = addDays(date, 1) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
@@ -262,7 +269,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		d := scannedDate{date: date}
 		var err error
 		if q.Window != nil {
-			d.windowChecks, err = checkEach(cq, *q.Window, ctx)
+			d.windowChecks, err = checkEach(cq, *q.Window, ctx, confirmed[date])
 		} else {
 			var c *CheckOutput
 			if c, err = checkTrip(cq, ctx); err == nil {

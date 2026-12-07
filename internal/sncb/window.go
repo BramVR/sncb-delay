@@ -242,11 +242,19 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 
 // checkEach runs a direct check of every departure in the window, in departure order. A minute whose
 // check finds no departure is dropped; any other error stays as that candidate's result.
-func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks, error) {
+func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []string) (windowChecks, error) {
 	minutes, nearest, irailFailure, gap, err := windowMinutes(q, w, ctx)
 	if err != nil {
 		return windowChecks{}, err
 	}
+	// A minute the traveller confirmed is checked even when no page listed it: the pages may omit it,
+	// and the window must not settle on another departure over the traveller's word.
+	for _, m := range confirmed {
+		if !slices.Contains(minutes, m) {
+			minutes = append(minutes, m)
+		}
+	}
+	slices.Sort(minutes)
 	cands := []candidateCheck{}
 	for _, m := range minutes {
 		one := q
@@ -259,13 +267,12 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks
 				return windowChecks{}, err
 			}
 		}
-		repeated := len(brusselsInstants(q.date, m)) > 1
-		// A repeated-hour minute the window listed stays, unknown, even when its own reply misses it:
-		// the reply may name the other instant.
-		if ce != nil && ce.Code == "no_matching_departure" && !repeated {
-			continue
+		// A listed or confirmed minute whose own reply finds no departure stays, unknown: the sources
+		// disagree, so the list cannot be taken as complete.
+		if ce != nil && ce.Code == "no_matching_departure" && gap == "" {
+			gap = disagreeGap
 		}
-		cands = append(cands, candidateCheck{dep: m, check: c, err: ce, log: logUnlogged, repeatedHour: repeated})
+		cands = append(cands, candidateCheck{dep: m, check: c, err: ce, log: logUnlogged, repeatedHour: len(brusselsInstants(q.date, m)) > 1})
 	}
 	// Paging can step over the second pass without a page repeating, so any window touching the hour
 	// may miss a departure in it, listed candidate or not.
@@ -300,6 +307,27 @@ func windowUnknown(q checkQuery, w departureWindow, irailFailure string, nearest
 	return e
 }
 
+// confirmedInWindow lists, by date, the departure minutes in w the travel log confirms for this route.
+func confirmedInWindow(store, from, to string, w departureWindow, since, until string) (map[string][]string, error) {
+	out := map[string][]string{}
+	l, err := openLog(store, false)
+	if err != nil || l == nil {
+		return out, err
+	}
+	defer l.close()
+	entries, err := l.entries(since, until)
+	if err != nil {
+		return nil, err
+	}
+	corridor := route{from, to, ""}.key()
+	for _, e := range entries {
+		if e.Status == logConfirmed && (route{e.From, e.To, ""}).key() == corridor && e.Dep >= w.From && e.Dep <= w.To {
+			out[e.Date] = append(out[e.Date], e.Dep)
+		}
+	}
+	return out, nil
+}
+
 // readLogs sets each candidate's travel-log status; check only reads the log, never creates it.
 func readLogs(store, date string, q checkQuery, cands []candidateCheck) error {
 	l, err := openLog(store, false)
@@ -322,7 +350,11 @@ func readLogs(store, date string, q checkQuery, cands []candidateCheck) error {
 // checkWindow returns a direct check of the departure the window resolves to, field for field, or
 // ambiguous_window listing every candidate.
 func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutput, error) {
-	found, err := checkEach(q, w, ctx)
+	confirmed, err := confirmedInWindow(ctx.store, q.from, q.to, w, q.date, q.date)
+	if err != nil {
+		return nil, err
+	}
+	found, err := checkEach(q, w, ctx, confirmed[q.date])
 	if err != nil {
 		return nil, err
 	}
@@ -356,6 +388,9 @@ func overlapsRepeatedHour(date string, w departureWindow) bool {
 	}
 	return false
 }
+
+// disagreeGap: a minute the window listed (or the traveller confirmed) that its own reply does not show.
+const disagreeGap = "a departure the window lists or the travel log confirms is missing from that minute's own iRail reply, so the sources disagree and a departure may be missing"
 
 // staleGap: a page that repeats an earlier one outside the autumn hour.
 const staleGap = "an iRail timetable page repeated an earlier one, so a departure after it may be missing"

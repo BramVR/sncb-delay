@@ -515,3 +515,39 @@ func TestWindowScanSavesNoMissedRepeatedHourMinute(t *testing.T) {
 		}
 	}
 }
+
+var (
+	plain1706 = time.Date(2026, 10, 26, 16, 6, 0, 0, time.UTC).Unix() // 17:06+01:00
+	plain1736 = plain1706 + 30*60
+	plain1806 = plain1706 + 60*60
+)
+
+// A minute the traveller confirmed is checked even when the window's pages omit it, and the window
+// settles on it rather than on the one departure the pages listed.
+func TestWindowChecksAConfirmedMinuteThePagesOmit(t *testing.T) {
+	d := testDeps(t, nil)
+	d.StoreDir = filepath.Join(t.TempDir(), "store")
+	d.Fetch = pagesByTime(t, map[string]string{
+		"1700": trainsPage(plain1706), "1707": trainsPage(plain1806),
+		"1706": trainsPage(plain1706), "1736": trainsPage(plain1736),
+	})
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-26", "--dep", "17:36"}, octTrip...), d, 0)
+	doc := mustRun(t, checkArgs("2026-10-26", "--dep-from", "17:00", "--dep-to", "17:59"), d, 0)
+	if q := doc["query"].(map[string]any); q["dep"] != "17:36" {
+		t.Fatalf("window ignored the confirmed 17:36: %v", doc)
+	}
+}
+
+// A listed minute whose own reply omits it stays, unknown, and the window settles nothing.
+func TestWindowKeepsAListedMinuteItsReplyOmits(t *testing.T) {
+	d := testDeps(t, nil)
+	d.Fetch = pagesByTime(t, map[string]string{
+		"1700": trainsPage(plain1706, plain1736), "1737": trainsPage(plain1806),
+		"1706": trainsPage(plain1706), "1736": trainsPage(plain1806),
+	})
+	doc := mustRun(t, checkArgs("2026-10-26", "--dep-from", "17:00", "--dep-to", "17:59"), d, 2)
+	e := doc["error"].(map[string]any)
+	if got := departuresOf(candidatesOf(t, e["candidates"])); e["code"] != "ambiguous_window" || !slices.Equal(got, []any{"17:06", "17:36"}) {
+		t.Fatalf("window dropped 17:36: %v", doc)
+	}
+}
