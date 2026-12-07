@@ -274,7 +274,7 @@ ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to
 
 // scanAttempts is what one scan learned about a route, by date.
 type scanAttempts struct {
-	checked    []scanRecord // a check result, replacing any earlier one
+	checked    []scanRecord // a check result: replaces the saved one, unless that is a definite delay and this is not
 	unresolved []string     // no check result: saved as not definite so tally sees the trip, never over a result
 }
 
@@ -292,7 +292,8 @@ ON CONFLICT (date, route) DO NOTHING`, date, r.key(), at); err != nil {
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET delay_minutes = excluded.delay_minutes, definite = excluded.definite,
   reached = excluded.reached, scanned_at = excluded.scanned_at, actual_arrival = excluded.actual_arrival,
-  delay_seconds = excluded.delay_seconds`,
+  delay_seconds = excluded.delay_seconds
+WHERE (excluded.definite AND excluded.delay_minutes IS NOT NULL) OR NOT (scanned.definite AND scanned.delay_minutes IS NOT NULL)`,
 				s.date, r.key(), s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds)
 			if err != nil {
 				return err
