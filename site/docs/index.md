@@ -736,11 +736,21 @@ A late train is not a trip taken. After a scan, record each delayed date in the 
 
 The [deadlines section of the README](https://github.com/BramVR/sncb-delay#deadlines) documents every field.
 
+### tally
+
+`sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD]` counts a season ticket's frequent delays on one corridor and prints `sncb-delay/tally@1`. It reads only the local log and makes no network request.
+
+- Trips between the two stations count in either direction and at any departure, when you confirmed them with `log confirm` and their scan is definite with 30 minutes or more. Scanned delays you have not confirmed are listed in `unloggedDelayed` and never counted.
+- When both an outward and a return trip on one day were delayed and less than 2 hours passed between the outward arrival and the return departure, the pair is listed in `excluded` with the gap. The official page does not say which of the two is excluded, so neither counts until you decide.
+- It shows how many delays count and how many are still `needed`. Once 10 count within 6 months, `filingWindow` says when to file: 6 to 9 months after the first one.
+- A profile whose ticket is not a season ticket is refused with `track_not_applicable`. Nothing is filed, and there are no amounts.
+
+The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) documents every field.
+
 ## Planned features
 
 None of these exist yet. Each is an open issue on GitHub.
 
-- Planned [#9 Coaching season-ticket holders through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9)
 - Planned [#10 Scan and check across a departure window, not only one planned time](https://github.com/BramVR/sncb-delay/issues/10)
 - Planned [#11 Store coverage and a prompt for delay certificates before the 7-day window closes](https://github.com/BramVR/sncb-delay/issues/11)
 - Planned [#12 A claim pack that batches confirmed forms for manual My NMBS filing](https://github.com/BramVR/sncb-delay/issues/12)

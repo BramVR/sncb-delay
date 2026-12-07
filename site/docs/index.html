@@ -936,13 +936,22 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
         <li><code>--format ics</code> prints a calendar file with one all-day event per window: on the closing day, or across the whole frequent-delay window. It is a reminder: nothing is filed, and there are no amounts.</li>
       </ul>
       <p>The <a href="https://github.com/BramVR/sncb-delay#deadlines">deadlines section of the README</a> documents every field.</p>
+
+      <h3 id="tally">tally</h3>
+      <p><code>sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD]</code> counts a season ticket's frequent delays on one corridor and prints <code>sncb-delay/tally@1</code>. It reads only the local log and makes no network request.</p>
+      <ul>
+        <li>Trips between the two stations count in either direction and at any departure, when you confirmed them with <code>log confirm</code> and their scan is definite with <span data-fact="freq-threshold">30</span> minutes or more. Scanned delays you have not confirmed are listed in <code>unloggedDelayed</code> and never counted.</li>
+        <li>When both an outward and a return trip on one day were delayed and less than 2 hours passed between the outward arrival and the return departure, the pair is listed in <code>excluded</code> with the gap. The official page does not say which of the two is excluded, so neither counts until you decide.</li>
+        <li>It shows how many delays count and how many are still <code>needed</code>. Once <span data-fact="freq-count">10</span> count within <span data-fact="freq-window-months">6</span> months, <code>filingWindow</code> says when to file: <span data-fact="filing-opens-months">6</span> to <span data-fact="filing-closes-months">9</span> months after the first one.</li>
+        <li>A profile whose ticket is not a season ticket is refused with <code>track_not_applicable</code>. Nothing is filed, and there are no amounts.</li>
+      </ul>
+      <p>The <a href="https://github.com/BramVR/sncb-delay#tally">tally section of the README</a> documents every field.</p>
     </section>
 
     <section id="planned" aria-labelledby="planned-h">
       <h2 id="planned-h">Planned features</h2>
       <p>None of these exist yet. Each is an open issue on GitHub.</p>
       <ul>
-        <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/9">#9 Coaching season-ticket holders through the frequent-delay filing window</a></li>
         <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/10">#10 Scan and check across a departure window, not only one planned time</a></li>
         <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/11">#11 Store coverage and a prompt for delay certificates before the 7-day window closes</a></li>
         <li><span class="planned">Planned</span> <a href="https://github.com/BramVR/sncb-delay/issues/12">#12 A claim pack that batches confirmed forms for manual My NMBS filing</a></li>

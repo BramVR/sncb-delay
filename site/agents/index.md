@@ -10,6 +10,7 @@ Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.g
 - Never guess actual times. When `actualArrival` is `null`, run the `ingest` command from `notes` or ask the traveller for the delay certificate values.
 - Confirm every `scan` date with the traveller before preparing a claim. A late train in the data is not proof they rode it. Record their answer with `log confirm` or `log skip`; never log a trip for them without asking.
 - Never present a `deadlines` item with `confirmed: false` as ready to file. The trip needs a `log confirm` first.
+- Never decide which trip of a `tally` `excluded` pair counts. The official page does not say; the traveller decides.
 - Use `claim --force` only when the traveller asks for it.
 - Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.
 
@@ -62,6 +63,15 @@ sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] 
 ```
 
 Run `deadlines` first. It lists every claim window from the travel log, soonest first. Add `--include unlogged` to see scanned trips that still need a `log confirm`, and ask the traveller about each. Start with `expires-soon` items. For each confirmed `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file, one all-day event per item (the closing day, or the whole filing window for `frequent-delays`); with no items it exits 1 with `no_deadlines`.
+
+### Season tickets: frequent delays
+
+```sh
+sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+                 [--store DIR]
+```
+
+For a `season` ticket: `scan` every departure the traveller takes in both directions, `log confirm` or `log skip` each date with the traveller, then run `tally`. Trips between the two stations count in either direction and at any departure. Report `bestWindow.count` and `needed`; ask about each `unloggedDelayed` trip and follow each `unknown` trip's `nextStep`, since either can still change the answer while `reached` is `null`. Show each `excluded` pair (an outward and a return trip less than 2 hours apart, `gapMinutes`) with its `rule`, and let the traveller decide which one is out. Once 10 count, give `filingWindow`: file between `opens` and `closes`. Another ticket exits 1 with `track_not_applicable`; run `deadlines` instead. Nothing is filed and there are no amounts.
 
 ## Output schemas
 
@@ -145,6 +155,10 @@ Every top-level field of each schema. The build checks these lists against the r
 ### sncb-delay/deadlines@1
 
 Claim windows from the travel log, from `deadlines`. `items[]` come soonest first, passed ones last; each has `kind` (`occasional-long-delay` or `frequent-delays`), `route`, `dates`, `opensOn` (`null` for the 60-minute track), `closesOn`, `daysRemaining`, `status` (`expires-soon`, `open`, `not-yet-open`, `passed`), `confirmed`, `certaintyDefinite`, `basis`, `conditions` and `source`. `summary` counts the items by status and kind. There are no amounts. The [README](https://github.com/BramVR/sncb-delay#deadlines) lists every field.
+
+### sncb-delay/tally@1
+
+The frequent-delays tally for one corridor, from `tally`. `route` is the station pair, both directions. `bestWindow` has `first`, `last`, `count` and `reached` (`null` while unlogged or unknown trips could still make 10). Then `filingWindow` (`opens`, `closes`, `status`, `daysRemaining`, `basis`) once 10 count, or `needed` before. `qualifying[]` are the counted trips; `excluded[]` the outward/return pairs the 2-hour rule may exclude, each with `gapMinutes`, `whichExcluded: "unspecified"` and the official `rule` text; `unloggedDelayed[]` scanned delays not in the travel log, never counted; `unknown[]` trips without a definite result. There are no amounts. The [README](https://github.com/BramVR/sncb-delay#tally) lists every field.
 
 ### sncb-delay/ingest@1
 

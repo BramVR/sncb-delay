@@ -8,7 +8,7 @@ Season ticket holders have two compensation tracks: the 60-minute occasional lon
 - At least 10 delays of minimum 30 minutes on the same route within 6 months.
 - 50% of the journey price per qualifying delay.
 - File between 6 and 9 months after the first qualifying delay.
-- No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. `scan` counts one departure time and does not check this, so check it yourself when you scan both directions.
+- No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. `scan` counts one departure time and does not check this; `tally` does, across both directions.
 
 Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. The page does not say outright whether a Half-Time season ticket counts toward frequent delays. It asks you to note your "MoBIB or Flex season ticket number"; the tool has no ticket type for a Flex season ticket.
 
@@ -74,7 +74,7 @@ Excerpt: the compensation field
 - `dates`: the dates with a delay of 30 minutes or more on this departure; `count` how many.
 - `bestWindow`: the most qualifying dates inside one 6-month window, and its first date.
 - `reached`: `true`, `false`, or `null` when unknown days could still complete the count.
-- It counts only the scanned departure. Other delayed trips on the same route count too, so scan your other usual departures as well.
+- It counts only the scanned departure. Other delayed trips on the same route count too, so scan your other usual departures as well, and run `tally` to count them together.
 
 **A late train in the data is not proof you rode it.** A claim needs that you made that trip with a valid ticket. `scan` lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in `caveat`.
 
@@ -114,9 +114,23 @@ Excerpt: the caveat and frequentDelays fields, three dates on an example route
 
 Run against recorded iRail responses and a slice of Infrabel's official October 2026 file. Older dates need cached Infrabel data first: see [ingest in the guide](https://bramvr.github.io/sncb-delay/docs/#ingest).
 
+## Both directions: tally
+
+`sncb-delay tally --profile NAME` (or `--from A --to B`) counts the corridor's delays from your travel log: trips from A to B and back, at any departure time.
+
+1. Scan every departure you take in both directions over the period.
+2. Record each trip you took with `log confirm`, and each one you did not with `log skip`.
+3. Run `tally`. It counts confirmed trips whose scan is definite with 30 minutes or more, and says how many more are `needed`.
+
+- An outward and a return trip on one day with less than 2 hours between the outward arrival and the return departure are listed in `excluded`, with the gap and the official wording. The page does not say which of the two is excluded, so neither counts until you decide.
+- Scanned delays you have not confirmed, and trips without a definite result, are listed apart. They never count, but they can still change the answer.
+- Once 10 count within 6 months, `filingWindow` gives the dates to file between and the days left.
+
+It never files: you enter the claim in My NMBS yourself. The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) documents every field.
+
 ## Planned
 
-Planned Coaching through the filing window is not built yet: [issue #9, season-ticket coaching through the frequent-delay filing window](https://github.com/BramVR/sncb-delay/issues/9). A batch of confirmed claims for manual filing is [issue #12, the claim pack](https://github.com/BramVR/sncb-delay/issues/12).
+Planned A batch of confirmed claims for manual filing is [issue #12, the claim pack](https://github.com/BramVR/sncb-delay/issues/12).
 
 ---
 
