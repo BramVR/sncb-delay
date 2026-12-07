@@ -331,9 +331,9 @@ func confirmedInWindow(store, from, to string, w departureWindow, since, until s
 	if err != nil {
 		return nil, err
 	}
-	corridor := route{from, to, ""}.key()
+	corridor := l.routeID(route{from, to, ""})
 	for _, e := range entries {
-		if e.Status == logConfirmed && (route{e.From, e.To, ""}).key() == corridor && e.Dep >= w.From && e.Dep <= w.To {
+		if e.Status == logConfirmed && l.routeID(route{e.From, e.To, ""}) == corridor && e.Dep >= w.From && e.Dep <= w.To {
 			out[e.Date] = append(out[e.Date], e.Dep)
 		}
 	}

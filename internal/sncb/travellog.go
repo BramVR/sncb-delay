@@ -476,8 +476,8 @@ func logStations(l *travelLog, store string) stationIDs {
 	return l.stations()
 }
 
-// routeID is the route id r reads as, on a reader. #39's confirmedInWindow compares l.routeID(route{from, to, ""})
-// with l.routeID(route{e.From, e.To, ""}).
+// routeID is the route id r reads as, on a reader. confirmedInWindow compares corridors by it, with
+// no departure.
 func (l *travelLog) routeID(r route) string { return l.stations().routeID(r) }
 
 func (l *travelLog) failed(err error) error {
