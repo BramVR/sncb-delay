@@ -277,22 +277,25 @@ func (l *travelLog) staleKeys() ([][2]string, error) {
 func (l *travelLog) merged() (*travelLog, error) {
 	stale, err := l.staleKeys()
 	if err != nil {
-		err = l.failed(err)
-	} else if len(stale) > 0 {
-		err = l.inTx(func(tx *sql.Tx) error {
-			for _, keys := range stale {
-				for _, statement := range mergeAlias {
-					if _, err := tx.Exec(statement, keys[0], keys[1]); err != nil {
-						return err
-					}
+		l.db.Close()
+		return nil, l.failed(err)
+	}
+	if len(stale) == 0 {
+		return l, nil
+	}
+	err = l.inTx(func(tx *sql.Tx) error {
+		for _, keys := range stale {
+			for _, statement := range mergeAlias {
+				if _, err := tx.Exec(statement, keys[0], keys[1]); err != nil {
+					return err
 				}
 			}
-			return nil
-		})
-	}
+		}
+		return nil
+	})
 	if err != nil {
 		l.db.Close()
-		return nil, err
+		return nil, cliError("store_error", fmt.Sprintf("%s; the travel log holds trips saved under another name of a station, and merging them writes next to the file, so its directory must be writable", err))
 	}
 	return l, nil
 }

@@ -1,8 +1,11 @@
 package sncb
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -152,6 +155,32 @@ func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 			entries[1]["date"] != "2026-10-07" || entries[1]["status"] != "skipped" || entries[1]["from"] != "Anvers-Berchem" || !reflect.DeepEqual(entries[1]["check"], any(scan40)) {
 			t.Fatalf("merged log: %v", entries)
 		}
+	}
+}
+
+// The merge writes a journal next to the log; in a read-only store the error says so.
+func TestMergingNamesNeedsAWritableStore(t *testing.T) {
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("directory permissions do not bind here")
+	}
+	d := profileDeps(t, nil)
+	l, err := openLog(d.StoreDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = l.setTrip("2026-10-06", berchemFR, logConfirmed, "", "", "2026-12-06T08:00:00.000Z")
+	l.close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingestCatalog(t, d)
+	if err := os.Chmod(d.StoreDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(d.StoreDir, 0o700) })
+	doc := mustRun(t, []string{"log", "show"}, d, 1)
+	if msg := errorMessage(doc); errorCode(doc) != "store_error" || !strings.Contains(msg, "another name of a station") || !strings.Contains(msg, "directory must be writable") {
+		t.Errorf("read-only store: %v", doc)
 	}
 }
 
