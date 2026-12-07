@@ -940,9 +940,8 @@ func TestFormalGapBounds(t *testing.T) {
 			official: at("08:50:00"), feasible: at("08:50:00"), filled: at("08:50:00"),
 		},
 		{
-			// TestFormalGapPastSixHours (issue #28): IC 1001's arrival at 1 is planned at 14:01, past the
-			// 6 h cutoff, with no official time, yet its official times allow it from 13:34, so the search
-			// must report it. Pinned so fillFeasible, which the seeded checks use, keeps this class in.
+			// TestFormalGapPastSixHours (#28): a missing arrival planned past the 6 h cutoff but feasible
+			// before it. Pinned so fillFeasible, which the seeded checks use, keeps this class in.
 			name: "missing arrival planned past the 6 h cutoff",
 			n: synNet{
 				{"1101", "L-1", "SNCB/NMBS", []synStop{{3, noTime, at("08:30:00"), noTime, at("08:30:00")}, {1, at("13:59:00"), noTime, at("13:59:00"), noTime}}},

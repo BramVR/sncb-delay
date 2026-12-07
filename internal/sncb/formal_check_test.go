@@ -127,9 +127,9 @@ func TestFormalSkippedStopReachesCertainty(t *testing.T) {
 }
 
 // README "check on a cached date": the alternative search never alights at a stop with no official time,
-// and when it skips one the result is not definite and claim refuses (issue #28). Found in review, then
-// cut down to this synthetic trip: the traveller's IC 1100 from 3 at 08:00, planned at 1 at 12:59, did
-// not run, so the reroute searches from 08:00 with arrivals up to 14:00. IC 1001 left 3 at 08:10 and was
+// and when it skips one the result is not definite and claim refuses (issue #28). The traveller's IC 1100
+// from 3 at 08:00, planned at 1 at 12:59, did not run, so the reroute searches from 08:00 with arrivals
+// up to 14:00. IC 1001 left 3 at 08:10 and was
 // officially at 4 seven minutes early (13:33 for 13:40, on at 13:34); its arrival at 1, planned 14:01,
 // has no official time. Its official times allow any arrival from 13:34 on, 13:54 among them, so though
 // its planned time is past the 6 h cutoff the search must report it: L 1101 at 13:59 (60 min) is not
@@ -158,5 +158,5 @@ func TestFormalGapPastSixHours(t *testing.T) {
 		{"1001", "IC 30", "SNCB/NMBS", []synStop{{3, noTime, at("08:10:00"), noTime, at("08:10:00")}, {4, at("13:40:00"), at("13:41:00"), at("13:33:00"), at("13:34:00")}, {1, at("14:01:00"), noTime, noTime, noTime}}},
 	}
 	own := []ownLeg{{"IC 1100", "1100", 3, 1, at("08:00:00"), at("12:59:00"), noTime, noTime, true}}
-	checkOwnTrip(t, n, own, 2) // gapMode stays fillFeasible: the seeded checks' completion does not leave this class out
+	checkOwnTrip(t, n, own, 2)
 }
