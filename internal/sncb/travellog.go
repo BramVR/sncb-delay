@@ -155,6 +155,73 @@ func (ids stationIDs) station(name string) string { return ids.part(normalizeSta
 
 func (ids stationIDs) routeID(r route) string { return ids.canon(r.key()) }
 
+// identity tells whether a checked journey ran on a route as the travel log keeps it. The log keeps a
+// typed name on its pin, then the catalog. check reads a journey's stations by today's catalog, so a
+// journey's station is the catalog's point for it, then its pin.
+type identity struct{ logged, measured stationIDs }
+
+// identityOf is how the store's travel log reads stations, or the catalog alone with no log.
+func identityOf(l *travelLog, store string) identity {
+	logged := logStations(l, store)
+	if l == nil {
+		return identity{logged, logged}
+	}
+	return identity{logged, logged.pinned(l.catalog)}
+}
+
+// readIdentity is identityOf for a store, read once before a scan checks anything.
+func readIdentity(store string) (identity, error) {
+	l, err := openLog(store, false)
+	if err != nil {
+		return identity{}, err
+	}
+	if l != nil {
+		defer l.close()
+	}
+	return identityOf(l, store), nil
+}
+
+// strayed says why a journey between two stations is not route r as the log keeps it, or "" when it
+// is: the log keeps an end of r on an Infrabel point, and the journey's station there is another
+// point (the catalog gave the name to it after the pin, or iRail read the name as another station)
+// or one neither the catalog nor a pin names. An end kept as typed finds only itself, as before #41.
+func (id identity) strayed(r route, from, to StationRef) string {
+	for _, end := range []struct {
+		typed, verb string
+		at          StationRef
+	}{{r.from, "leaves from", from}, {r.to, "arrives at", to}} {
+		kept := id.logged.station(end.typed)
+		if !strings.HasPrefix(kept, pointTag) {
+			continue
+		}
+		ran, where := id.measured.station(end.at.Name), "a station the Infrabel points do not name"
+		if ptcar, built := strings.CutPrefix(end.at.ID, "ptcar:"); built {
+			ran = pointTag + ptcar
+		}
+		if ran == kept {
+			continue
+		}
+		if point, named := strings.CutPrefix(ran, pointTag); named {
+			where = "point " + point
+		}
+		return fmt.Sprintf("the travel log keeps %s as Infrabel point %s, but the journey checked %s %s, %s",
+			jsTrim(end.typed), strings.TrimPrefix(kept, pointTag), end.verb, end.at.Name, where)
+	}
+	return ""
+}
+
+// strayedCheck is strayed for a check of route r, as the error scan reports the day with: the day is
+// saved without a result, so the delay of another station's journey is never evidence for r.
+func (id identity) strayedCheck(r route, c *CheckOutput) *CliError {
+	legs := c.Planned.Legs
+	why := id.strayed(r, legs[0].From.Station, legs[len(legs)-1].To.Station)
+	if why == "" {
+		return nil
+	}
+	return cliError("other_station", why+"; its result is not saved for the logged route",
+		KV{"nextSteps", []string{"The travel log keeps a name on the Infrabel point it first named. If the station meant has another name in the Infrabel points, scan and log the trip under that name."}})
+}
+
 // scanRecord is what scan saves about one day it got a check result for.
 type scanRecord struct {
 	date          string
