@@ -1038,6 +1038,39 @@
     ]
    },
    {
+    "name": "observed-planned-minute-irail-down",
+    "irail": false,
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Puurs&to=Antwerpen-Berchem&date=041226&time=1710&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Puurs\",\"stationinfo\":{\"id\":\"BE.NMBS.008822715\",\"name\":\"Puurs\"},\"time\":\"1796400600\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.S322599\",\"vehicleinfo\":{\"shortname\":\"S32 2599\"}},\"arrival\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796401800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.S322599\",\"vehicleinfo\":{\"shortname\":\"S32 2599\"}}}]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821121&date=041226&time=1640&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 503,
+      "body": "Service Unavailable"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821121&date=041226&time=1710&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 503,
+      "body": "Service Unavailable"
+     }
+    },
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Antwerpen-Berchem",
+     "--dep",
+     "17:10",
+     "--ticket",
+     "flex",
+     "--observed-arrival",
+     "17:30"
+    ]
+   },
+   {
     "name": "observed-over-12h",
     "irail": false,
     "served": {

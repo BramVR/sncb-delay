@@ -60,6 +60,7 @@ ab6238a995c32f05 nostore/observed-departure-minute.out
 2e9df34abcdde5da nostore/observed-later-than-computed.out
 0dc7fb3d49fcb839 nostore/observed-nearest-plan.out
 80130ad443eb3e82 nostore/observed-past-midnight.out
+0f79fd0c97ecfc91 nostore/observed-planned-minute-irail-down.out
 bde287b577b6a5b7 nostore/observed-repeated-hour.out
 e6dad045e1330123 nostore/price-half-cent.out
 401eeac4811ade48 nostore/price-huge-hex.out
