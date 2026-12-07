@@ -427,6 +427,41 @@ func TestFormalClaimGate(t *testing.T) {
 	t.Logf("%d synthetic documents x 2", len(docs))
 }
 
+// README "claim" refuses when the 60-minute track is not reached or delayMinutes is missing or below 60,
+// and claims a definite 60 with reached true. Every combination of delayMinutes (null, 59, 60) and the
+// track's reached (null, false, true) on a current, definite document with a known arrival. check never
+// writes a reached that disagrees with delayMinutes, so this guards hand-made or edited documents.
+func TestFormalClaimNeverBelowSixty(t *testing.T) {
+	trip := claimTrips[0]
+	deps := claimDeps(t, "")
+	var failures []string
+	for _, delay := range []any{nil, 59, 60} {
+		for _, reached := range []any{nil, false, true} {
+			doc := map[string]any{}
+			if err := json.Unmarshal([]byte(claimDoc{trip: trip, rulesVersion: ptr(2), certainty: ptr(true), offset: ptr(int64(3600))}.json()), &doc); err != nil {
+				t.Fatal(err)
+			}
+			doc["delayMinutes"] = delay
+			doc["compensation"].(map[string]any)["tracks"].([]any)[0].(map[string]any)["reached"] = reached
+			b, _ := json.Marshal(doc)
+			deps.ReadInput = func(string) (string, error) { return string(b), nil }
+			var out bytes.Buffer
+			code := Main([]string{"claim", "--check", "-"}, deps, &out)
+			// Printing a form below 60 is the harm; refusing a 60 whose reached is not true is README's gate.
+			want := 3
+			if delay == 60 && reached == true {
+				want = 0
+			}
+			if code != want {
+				failures = append(failures, fmt.Sprintf("delayMinutes %v, reached %v: exit %d; want exit %d", delay, reached, code, want))
+			}
+		}
+	}
+	if len(failures) > 0 {
+		t.Fatalf("claim must judge both delayMinutes and the 60-minute track's reached:\n  %s", strings.Join(failures, "\n  "))
+	}
+}
+
 func reasonsText(rs []claimReason) string {
 	var out []string
 	for _, r := range rs {

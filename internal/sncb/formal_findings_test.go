@@ -6,46 +6,7 @@ package sncb
 // green. Run with `go test -tags formal ./internal/sncb -run Formal`. Skill:
 // .claude/skills/formal-sncb-delay/SKILL.md. Every document here is synthetic.
 
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"strings"
-	"testing"
-)
-
-// Hardening probe, not a documented promise broken. README "claim" refuses when "the 60-minute track is
-// not reached", and claim judges exactly that flag. This asks whether claim also cross-checks
-// delayMinutes: every combination of delayMinutes (null, 59, 60) and the track's reached (null, false,
-// true) on a current, definite document with a known arrival. check never writes a reached that
-// disagrees with delayMinutes, so only a hand-made or edited document fails here; no unedited check
-// below 60 minutes can claim.
-func TestFormalClaimNeverBelowSixty(t *testing.T) {
-	trip := claimTrips[0]
-	deps := claimDeps(t, "")
-	var failures []string
-	for _, delay := range []any{nil, 59, 60} {
-		for _, reached := range []any{nil, false, true} {
-			doc := map[string]any{}
-			if err := json.Unmarshal([]byte(claimDoc{trip: trip, rulesVersion: ptr(2), certainty: ptr(true), offset: ptr(int64(3600))}.json()), &doc); err != nil {
-				t.Fatal(err)
-			}
-			doc["delayMinutes"] = delay
-			doc["compensation"].(map[string]any)["tracks"].([]any)[0].(map[string]any)["reached"] = reached
-			b, _ := json.Marshal(doc)
-			deps.ReadInput = func(string) (string, error) { return string(b), nil }
-			var out bytes.Buffer
-			code := Main([]string{"claim", "--check", "-"}, deps, &out)
-			// Refusing a 60 whose reached is not true is conservative; printing a form below 60 is the harm.
-			if code == 0 && delay != 60 {
-				failures = append(failures, fmt.Sprintf("delayMinutes %v, reached %v: exit 0, a claim form; want exit 3", delay, reached))
-			}
-		}
-	}
-	if len(failures) > 0 {
-		t.Fatalf("claim judges the reached flag, not delayMinutes:\n  %s", strings.Join(failures, "\n  "))
-	}
-}
+import "testing"
 
 // README "check on a cached date": missing official times are never estimated, and a skipped stop makes
 // the result not definite. Found by FuzzFormalNetwork, then cut down to this synthetic trip: the
