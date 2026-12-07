@@ -6,7 +6,7 @@
 
 - `log-confirm-skip`: one entry per date and route. A second confirm or skip replaces it (`previous` names the old status), never a second row.
 - `log-route-forms`: `--from/--to/--dep` or `--profile NAME [--leg ID]`, never both. `--leg` may be left out for a one-leg profile. A date after today exits 1.
-- `log-show`: entries sorted by date, each with `check` (the last scan's `delayMinutes`, `certainty.definite`, `reached`, `scannedAt`) or `null`. `--profile` keeps that profile's legs and adds `leg`.
+- `log-show`: entries sorted by date, each with `check` (the saved scan's `delayMinutes`, `certainty.definite`, `reached`, `scannedAt`) or `null`. A rescan replaces it, unless the saved result is definite and the new one is not. `--profile` keeps that profile's legs and adds `leg`.
 - `log-file`: `sncb-delay.db` is created owner-only (0600 on macOS and Linux) by `log confirm`, `log skip` or a `scan` with a result. `log show` and `claim` never create it. A non-SQLite file, or one from a newer version, exits 1 `store_error` with a hint.
 
 ## How to get to it (user POV)
