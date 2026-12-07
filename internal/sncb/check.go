@@ -325,13 +325,16 @@ func certaintyOf(m measured) Certainty {
 	}
 	// A typed wall time in the repeated autumn hour names two instants an hour apart; check had to pick
 	// one. Only one that decided the arrival counts. iRail and stored times are instants and need no such rule.
-	if o := m.observed; o != nil && inRepeatedHour(floorDiv(fromIso(o.arrival), 1000)) {
+	o := m.observed
+	repeated := o != nil && inRepeatedHour(floorDiv(fromIso(o.arrival), 1000))
+	if repeated {
 		reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart", o.arrival[11:16], o.label))
 		steps.add(fmt.Sprintf(`Get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" instead of an observed arrival.`, delayCertificateURL))
 	}
 	// An observed minute that ends before the trains taken arrive matches none of them: a mistyped minute,
 	// or an arrival by other means. Like fasterIfOnTime, it counts only when the two delays differ in band.
-	if o := m.observed; o != nil && o.computed != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
+	// In the repeated hour the minute's other instant could match, so the reason above stands alone.
+	if o != nil && !repeated && o.computed != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
 		if late := int(math.Floor(float64(fromIso(*o.computed)-fromIso(m.plannedArrival)) / minuteMs)); band(*m.delayMinutes) != band(late) {
 			reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) matches no train: the trains taken arrive at %s (%d min late), and the observed %d min is in another delay band", o.arrival[11:16], o.label, (*o.computed)[11:19], late, *m.delayMinutes))
 			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
