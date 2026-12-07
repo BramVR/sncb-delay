@@ -262,11 +262,15 @@ type legSet struct {
 	exit int
 }
 
+// runLegs lists what run gives each leg of p. A leg it gives nothing, and no error, is left out.
 func runLegs(head Obj, key string, p profile, run func(profileLeg) (any, error)) (any, error) {
 	legs := []Obj{}
 	exit := 0
 	for _, leg := range p.Legs {
 		out, err := run(leg)
+		if out == nil && err == nil {
+			continue
+		}
 		if err == nil {
 			legs = append(legs, Obj{{"leg", leg.ID}, {key, out}})
 			continue
@@ -379,12 +383,21 @@ func scanProfile(f flags, d Deps) (any, error) {
 	}
 	head := Obj{{"schema", "sncb-delay/scan-set@1"}, {"profile", p.Name}, {"since", since}, {"until", until}}
 	return runLegs(head, "scan", p, func(leg profileLeg) (any, error) {
-		return scan(scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
+		out, err := scan(scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
+		if err != nil {
+			return nil, err
+		}
+		// The first ingest may install the station list while a leg is scanned, and its scan is then
+		// saved as the trip of an earlier leg: the legs are compared again once the scan is saved.
+		if trips, err := tripLegs(ctx.store, p); err != nil || !slices.Contains(trips, leg) {
+			return nil, err
+		}
+		return out, nil
 	})
 }
 
-// tripLegs is p's legs without those that read as a route an earlier leg names (two names of a
-// station at one minute): scan checks such a trip once, under the leg stationIDs.legs gives it.
+// tripLegs is p's legs without those that read now as a route an earlier leg names (two names of a
+// station at one minute): scan lists such a trip once, under the leg stationIDs.legs gives it.
 func tripLegs(store string, p profile) ([]profileLeg, error) {
 	l, err := openLog(store, false)
 	if err != nil {
@@ -395,7 +408,7 @@ func tripLegs(store string, p profile) ([]profileLeg, error) {
 	}
 	ids := logStations(l, store)
 	first := ids.legs(p)
-	return slices.DeleteFunc(p.Legs, func(leg profileLeg) bool {
+	return slices.DeleteFunc(slices.Clone(p.Legs), func(leg profileLeg) bool {
 		return first[ids.routeID(route{leg.From, leg.To, leg.Dep})] != leg.ID
 	}), nil
 }
