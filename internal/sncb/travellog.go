@@ -183,8 +183,9 @@ func readIdentity(store string) (identity, error) {
 
 // strayed says why a journey between two stations is not route r as the log keeps it, or "" when it
 // is: the log keeps an end of r on an Infrabel point, and the journey's station there is another
-// point (the catalog gave the name to it after the pin, or iRail read the name as another station)
-// or one neither the catalog nor a pin names. An end kept as typed finds only itself, as before #41.
+// point (the catalog gave the name to it after the pin, or iRail read the name as another station).
+// A journey station that names no single point is unknown, not another one: iRail answers with a
+// spelling the catalog may lack. An end kept as typed finds only itself, as before #41.
 func (id identity) strayed(r route, from, to StationRef) string {
 	for _, end := range []struct {
 		typed, verb string
@@ -194,18 +195,16 @@ func (id identity) strayed(r route, from, to StationRef) string {
 		if !strings.HasPrefix(kept, pointTag) {
 			continue
 		}
-		ran, where := id.measured.station(end.at.Name), "a station the Infrabel points do not name"
+		ran := id.measured.station(end.at.Name)
 		if ptcar, built := strings.CutPrefix(end.at.ID, "ptcar:"); built {
 			ran = pointTag + ptcar
 		}
-		if ran == kept {
+		point, named := strings.CutPrefix(ran, pointTag)
+		if !named || ran == kept {
 			continue
 		}
-		if point, named := strings.CutPrefix(ran, pointTag); named {
-			where = "point " + point
-		}
-		return fmt.Sprintf("the travel log keeps %s as Infrabel point %s, but the journey checked %s %s, %s",
-			jsTrim(end.typed), strings.TrimPrefix(kept, pointTag), end.verb, end.at.Name, where)
+		return fmt.Sprintf("the travel log keeps %s as Infrabel point %s, but the journey checked %s %s, point %s",
+			jsTrim(end.typed), strings.TrimPrefix(kept, pointTag), end.verb, end.at.Name, point)
 	}
 	return ""
 }
