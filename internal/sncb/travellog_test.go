@@ -1,12 +1,14 @@
 package sncb
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -150,10 +152,9 @@ func TestScanMarksLoggedDays(t *testing.T) {
 		t.Errorf("summary.log: %v", counts)
 	}
 	entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
-	want := map[string]any{"delayMinutes": nil, "certainty": map[string]any{"definite": true}, "reached": false, "scannedAt": "2026-12-06T08:00:00.000Z"}
-	// 12-03 has no check result; the attempt is saved as not definite, since the log exists.
-	unresolved := map[string]any{"delayMinutes": nil, "certainty": map[string]any{"definite": false}, "reached": false, "scannedAt": "2026-12-06T08:00:00.000Z"}
-	if !reflect.DeepEqual(entries[0]["check"], any(unresolved)) || !reflect.DeepEqual(entries[1]["check"], any(want)) {
+	// 12-03 has no check result and 12-04 no actual arrival: both are saved as not definite, since the log exists.
+	want := map[string]any{"delayMinutes": nil, "certainty": map[string]any{"definite": false}, "reached": false, "scannedAt": "2026-12-06T08:00:00.000Z"}
+	if !reflect.DeepEqual(entries[0]["check"], any(want)) || !reflect.DeepEqual(entries[1]["check"], any(want)) {
 		t.Errorf("linked checks: %v", entries)
 	}
 }
@@ -365,6 +366,28 @@ func TestClaimConsultsTheLog(t *testing.T) {
 	hinted := mustRun(t, []string{"claim", "--store", other}, d, 3)
 	if !strings.Contains(errorMessage(hinted), "--dep 17:06 --store '"+other+"'`") {
 		t.Errorf("--store hint: %v", hinted)
+	}
+}
+
+// A skip reason can hold a line break, Unicode ones included; the text refusal still prints one key: value
+// line per value for any line splitter (#52).
+func TestClaimTextRefusalKeepsOneLinePerValue(t *testing.T) {
+	d := profileDeps(t, nil)
+	doc := eligibleCheck(t)
+	d.ReadInput = func(string) (string, error) { return doc, nil }
+	mustRun(t, scanTwoDays, d, 0)
+	mustRun(t, logArgs("skip", "2026-12-04", "--reason", "worked\nfrom\u2028home\u0085today"), d, 0)
+	var out bytes.Buffer
+	if code := Main([]string{"claim", "--format", "text"}, d, &out); code != 3 {
+		t.Fatalf("exit %d, want 3\n%s", code, out.String())
+	}
+	keyed := regexp.MustCompile(`^[A-Za-z]+: `)
+	// The breaks Python's str.splitlines knows.
+	breaks := regexp.MustCompile("\r\n|[\n\r\v\f\x1c\x1d\x1e\u0085\u2028\u2029]")
+	for _, line := range breaks.Split(strings.TrimSuffix(out.String(), "\n"), -1) {
+		if !keyed.MatchString(line) {
+			t.Errorf("line %q is not key: value\n%s", line, out.String())
+		}
 	}
 }
 

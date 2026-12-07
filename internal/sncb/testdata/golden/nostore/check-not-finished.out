@@ -123,9 +123,13 @@ exit 0
   "delayMinutes": null,
   "delaySeconds": null,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "the journey has not finished yet (forecast arrival 11:57)"
+    ],
+    "nextSteps": [
+      "Rerun after arrival."
+    ]
   },
   "missedConnections": [],
   "fastestAlternative": null,

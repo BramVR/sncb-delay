@@ -113,10 +113,12 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
-      "the computed arrival (19:30) assumes IC 4239 ran on time: no actual time for them on 2026-12-04"
+      "the computed arrival (19:30) assumes IC 4239 ran on time: no actual time for them on 2026-12-04",
+      "the observed arrival 19:30 (--delay/--observed-arrival flags) matches no train: the trains taken arrive at 19:38:00 (60 min late), and the observed 52 min is in another delay band"
     ],
     "nextSteps": [
-      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for IC 4239."
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for IC 4239.",
+      "Check the minute you arrived and rerun, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun check with --delay \"TRAIN=MIN\" for the train you took instead of an observed arrival."
     ]
   },
   "missedConnections": [

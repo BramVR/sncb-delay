@@ -792,6 +792,23 @@ func runClaim(args []string, d Deps) (any, error) {
 			e.Details = append(e.Details, KV{"log", logged})
 		}
 		e.Exit = 3
+		if format == "text" {
+			lines := []string{"error: " + e.Code, "message: " + oneLine(e.Message)}
+			for _, r := range c.reasons {
+				lines = append(lines, "reason: "+oneLine(r))
+			}
+			steps, _ := field(c.certainty, "nextSteps")
+			list, _ := steps.([]any)
+			for _, s := range list {
+				if s, ok := s.(string); ok {
+					lines = append(lines, "nextStep: "+oneLine(s))
+				}
+			}
+			if logged != "" {
+				lines = append(lines, "log: "+string(logged))
+			}
+			e.Text = strings.Join(lines, "\n") + "\n"
+		}
 		return nil, e
 	}
 
@@ -833,6 +850,25 @@ func runClaim(args []string, d Deps) (any, error) {
 	}
 	lines = append(lines, "submit: "+submit)
 	return strings.Join(lines, "\n") + "\n", nil
+}
+
+// oneLine escapes every line break a line splitter knows (Python's str.splitlines is the widest), so a
+// value with one (a log skip reason) stays on its key: value line.
+func oneLine(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // jsValueString is String(v) for parsed JSON values used in text.
@@ -912,6 +948,9 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 			return 1
 		}
 		output, code = ce.output(), ce.Exit
+		if ce.Text != "" {
+			output = ce.Text
+		}
 	}
 	if r, ok := output.(legSet); ok {
 		output, code = r.doc, r.exit

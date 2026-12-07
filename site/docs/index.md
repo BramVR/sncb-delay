@@ -419,13 +419,18 @@ The check for 2026-12-04, run on 2026-12-06 with nothing cached, has no realtime
 {
   "error": {
     "code": "claim_not_eligible",
-    "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
+    "message": "not claiming: actual arrival is unknown; the result is not definite: the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date; pass --force to print the values anyway",
     "actualArrival": null,
     "delayMinutes": null,
     "certainty": {
-      "definite": true,
-      "reasons": [],
-      "nextSteps": []
+      "definite": false,
+      "reasons": [
+        "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date"
+      ],
+      "nextSteps": [
+        "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+        "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+      ]
     }
   }
 }
@@ -901,9 +906,14 @@ Excerpt: actuals, arrival, certainty and notes
   "actualArrival": null,
   "delayMinutes": null,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date"
+    ],
+    "nextSteps": [
+      "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+    ]
   },
   "notes": [
     "Actual arrival delay unknown for: S32 2567.",
@@ -945,7 +955,7 @@ The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/s
 - `2`: no matching departure (`no_matching_departure`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
 - `3`: `claim` refused (`claim_not_eligible`).
 
-Errors print `{"error": {"code", "message"}}` on stdout. The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.
+Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines). The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.
 
 ## FAQ
 

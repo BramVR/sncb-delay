@@ -251,6 +251,8 @@ var (
 	derivedPlanStep = fmt.Sprintf("Rerun when the iRail timetable has this departure, or get the delay certificate (%s, about 7 days back).", delayCertificateURL)
 	derivedPlanNote = "The itinerary was derived from Infrabel data, not the timetable: Infrabel holds only trains that ran, so a canceled train is invisible and the traveller's planned trains may differ. The planned and actual arrivals and the delay above are not proof, neither as a delay nor as a lower bound. " + derivedPlanStep
 	certificateStep = fmt.Sprintf("Get the delay certificate (%s, about 7 days back) and run check with manual actuals.", delayCertificateURL)
+	// Completes "get" in the notes and "Get" in certainty's next steps.
+	manualActuals = fmt.Sprintf(`the delay certificate (%s, about 7 days back) and rerun with --actuals FILE, --delay "TRAIN=MIN" or --observed-arrival HH:MM`, delayCertificateURL)
 )
 
 // band: 0 under 30 minutes, 1 for 30-59, 2 for 60 or more.
@@ -267,6 +269,10 @@ func band(minutes int) int {
 type measured struct {
 	date, basis, plannedArrival string
 	actualArrival               *string
+	forecastArrival             *string // the computed arrival, when it is still in the future
+	unknownActuals              []string
+	stranded                    *StationRef
+	ingestAdvice                string
 	delayMinutes                *int
 	fastestAlternative          *Alternative
 	fasterIfOnTime              *Alternative
@@ -275,12 +281,30 @@ type measured struct {
 	fasterSearchFailure         string
 }
 
-type observation struct{ arrival, label string }
+// computed is the arrival of the trains taken by their own times, nil when they have none.
+type observation struct {
+	arrival, label string
+	computed       *string
+}
 
 // certaintyOf is the one place that decides whether a result is proof; scan and claim only read it.
 func certaintyOf(m measured) Certainty {
 	reasons := []string{}
 	steps := newSet()
+	// No actual arrival, no proof of any delay.
+	switch {
+	case m.actualArrival != nil:
+	case m.forecastArrival != nil:
+		reasons = append(reasons, fmt.Sprintf("the journey has not finished yet (forecast arrival %s)", localTime(fromIso(*m.forecastArrival))))
+		steps.add("Rerun after arrival.")
+	default:
+		// The steps are the notes' own; why a source lacked the time is in actuals.tried, not guessed here.
+		reasons = append(reasons, unknownArrival(m))
+		if m.ingestAdvice != "" {
+			steps.add(m.ingestAdvice)
+		}
+		steps.add("Get " + manualActuals + ".")
+	}
 	// Without the timetable the itinerary itself is a guess (see derivedPlanNote): no delay on it is proof.
 	if m.basis == "infrabel-planned" {
 		against := ""
@@ -321,11 +345,42 @@ func certaintyOf(m measured) Certainty {
 	}
 	// A typed wall time in the repeated autumn hour names two instants an hour apart; check had to pick
 	// one. Only one that decided the arrival counts. iRail and stored times are instants and need no such rule.
-	if o := m.observed; o != nil && inRepeatedHour(floorDiv(fromIso(o.arrival), 1000)) {
+	o := m.observed
+	repeated := o != nil && inRepeatedHour(floorDiv(fromIso(o.arrival), 1000))
+	if repeated {
 		reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) falls in the hour repeated by the autumn clock change, so it names two instants an hour apart", o.arrival[11:16], o.label))
 		steps.add(fmt.Sprintf(`Get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" instead of an observed arrival.`, delayCertificateURL))
 	}
+	// An observed minute that ends before the trains taken arrive matches none of them: a mistyped minute,
+	// or an arrival by other means. Like fasterIfOnTime, it counts only when the two delays differ in band.
+	// In the repeated hour the minute's other instant could match, so the reason above stands alone.
+	if o != nil && !repeated && o.computed != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
+		if late := int(math.Floor(float64(fromIso(*o.computed)-fromIso(m.plannedArrival)) / minuteMs)); band(*m.delayMinutes) != band(late) {
+			reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) matches no train: the trains taken arrive at %s (%d min late), and the observed %d min is in another delay band", o.arrival[11:16], o.label, (*o.computed)[11:19], late, *m.delayMinutes))
+			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
+		}
+	}
 	return Certainty{len(reasons) == 0, reasons, steps.values()}
+}
+
+// unknownArrival names what left the arrival unknown: a train on the plan without an actual time, or a
+// missed leg with no catchable alternative. Any basis but irail read a cached Infrabel day.
+func unknownArrival(m measured) string {
+	cached := m.basis != "irail"
+	gap := ""
+	switch {
+	// A cached day can hold a time the store reads as missing (the repeated autumn hour), so "usable".
+	case len(m.unknownActuals) > 0 && cached:
+		gap = "no usable actual time for " + strings.Join(m.unknownActuals, ", ")
+	case len(m.unknownActuals) > 0:
+		gap = "no actual time for " + strings.Join(m.unknownActuals, ", ")
+	case m.stranded != nil:
+		gap = "no catchable alternative found from " + m.stranded.Name
+	}
+	if cached {
+		return fmt.Sprintf("the actual arrival is unknown: %s in the Infrabel data for %s", gap, m.date)
+	}
+	return fmt.Sprintf("the actual arrival is unknown: %s on %s, and no official actuals are stored for that date", gap, m.date)
 }
 
 // legsTaken: the planned legs up to the reroute, then the alternative's legs.
@@ -649,13 +704,15 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if len(ev.UnknownActuals) > 0 {
 		notes = append(notes, fmt.Sprintf("Actual arrival delay unknown for: %s.", strings.Join(ev.UnknownActuals, ", ")))
 	}
+	advice := ""
+	if day == nil {
+		advice = ingestAdvice(q.date, ctx.now())
+	}
 	if !actuals.Available {
-		if day == nil {
-			if advice := ingestAdvice(q.date, ctx.now()); advice != "" {
-				notes = append(notes, advice)
-			}
+		if advice != "" {
+			notes = append(notes, advice)
 		}
-		notes = append(notes, fmt.Sprintf(`Next steps: get the delay certificate (%s, about 7 days back) and rerun with --actuals FILE, --delay "TRAIN=MIN" or --observed-arrival HH:MM. Actuals are never guessed.`, delayCertificateURL))
+		notes = append(notes, "Next steps: get "+manualActuals+". Actuals are never guessed.")
 	}
 	if f := ev.FasterIfOnTime; f != nil {
 		notes = append(notes, fmt.Sprintf("If %s ran on time, %s would have arrived at %s; their actuals are unknown, so the delay above does not assume it. Compensation does not apply if that train was catchable and under 60 minutes late.",
@@ -694,17 +751,18 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		Notes:              notes,
 	}
 	var delayMinutes *int
+	forecast := ev.ActualArrival
 	if finished {
 		out.ActualArrival, out.ArrivalBasis, out.DelayMinutes, out.DelaySeconds = ev.ActualArrival, ev.ArrivalBasis, ev.DelayMinutes, ev.DelaySeconds
-		delayMinutes = ev.DelayMinutes
+		delayMinutes, forecast = ev.DelayMinutes, nil
 	}
 	// An observed arrival later than the computed one decided nothing, whichever instant it names. A tie
 	// counts as deciding: the wall time's other instant could be the earlier one.
 	var deciding *observation
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
-		deciding = &observation{*observedArrival, q.manual.Label}
+		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
 	}
-	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
+	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

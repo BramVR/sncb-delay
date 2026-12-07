@@ -3,9 +3,13 @@ package sncb
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -142,5 +146,104 @@ func TestJSRoundMatchesMathRound(t *testing.T) {
 		if got := jsRound(x); got != want || (got == 0 && 1/got < 0) {
 			t.Errorf("jsRound(%v) = %v, want %v", x, got, want)
 		}
+	}
+}
+
+// An observed 02:59 on the autumn clock-change night names two instants an hour apart, so check cannot tell
+// which train it matches: the only honest reason is the repeated hour, never "matches no train" (#20).
+func TestObservedRepeatedHourGivesOnlyTheRepeatedHourReason(t *testing.T) {
+	stop := func(name, id, iso, delay string) map[string]any {
+		return map[string]any{"station": name, "stationinfo": map[string]string{"id": id}, "time": fmt.Sprint(epochMs(t, iso) / 1000),
+			"delay": delay, "canceled": "0", "vehicle": "BE.NMBS.L1234", "vehicleinfo": map[string]string{"shortname": "L 1234"}}
+	}
+	body, err := json.Marshal(map[string]any{"connection": []any{map[string]any{
+		"departure": stop("A", "BE.NMBS.0000001", "2026-10-25T01:40:00+02:00", "60"),
+		"arrival":   stop("B", "BE.NMBS.0000002", "2026-10-25T02:00:00+02:00", "3600"),
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{
+		Fetch: func(string, map[string]string) (*Response, error) {
+			return &Response{200, io.NopCloser(bytes.NewReader(body))}, nil
+		},
+		Now:      func() int64 { return epochMs(t, "2026-12-06T09:00:00+01:00") },
+		StoreDir: t.TempDir(),
+	}
+	out := mustRun(t, []string{"check", "--date", "2026-10-25", "--from", "A", "--to", "B", "--dep", "01:40", "--observed-arrival", "02:59"}, d, 0)
+	certainty := out["certainty"].(map[string]any)
+	reasons := fmt.Sprint(certainty["reasons"])
+	if certainty["definite"] != false || !strings.Contains(reasons, "repeated by the autumn clock change") || strings.Contains(reasons, "matches no train") {
+		t.Fatalf("certainty: %v", certainty)
+	}
+}
+
+// A check with no actual arrival proves no delay, so it is never definite: certainty names why and the
+// steps that settle it (#51).
+func TestCheckWithoutActualArrivalIsNotDefinite(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		now   string
+		args  []string
+		steps []string
+	}{
+		{"no actuals", goldenNow, append(slices.Clone(acceptance), "--ticket", "flex"),
+			[]string{"sncb-delay ingest --month 2026-12", delayCertificateURL, "--actuals FILE", `--delay "TRAIN=MIN"`, "--observed-arrival HH:MM"}},
+		{"not finished", "2026-12-06T10:00:00+01:00", []string{"check", "--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06", "--delay", "IC 4230=70"},
+			[]string{"Rerun after arrival."}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := testDeps(t, nil)
+			d.Now = func() int64 { return epochMs(t, tc.now) }
+			out := mustRun(t, tc.args, d, 0)
+			if out["actualArrival"] != nil {
+				t.Fatalf("actualArrival %v, want null", out["actualArrival"])
+			}
+			certainty := out["certainty"].(map[string]any)
+			reasons, steps := fmt.Sprint(certainty["reasons"]), fmt.Sprint(certainty["nextSteps"])
+			if certainty["definite"] != false || !strings.Contains(reasons, "arrival") {
+				t.Fatalf("certainty: %v", certainty)
+			}
+			for _, want := range tc.steps {
+				if !strings.Contains(steps, want) {
+					t.Errorf("nextSteps lack %q: %v", want, certainty["nextSteps"])
+				}
+			}
+		})
+	}
+}
+
+// claim --format text refuses in plain text, with the same exit 3; the JSON refusal is unchanged (#52).
+func TestClaimTextRefusalIsPlainText(t *testing.T) {
+	d := testDeps(t, nil)
+	var check bytes.Buffer
+	if code := Main(append(slices.Clone(acceptance), "--ticket", "flex"), d, &check); code != 0 {
+		t.Fatalf("check: exit %d\n%s", code, check.String())
+	}
+	path := filepath.Join(t.TempDir(), "check.json")
+	if err := os.WriteFile(path, check.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	claim := func(extra ...string) (int, string) {
+		var out bytes.Buffer
+		code := Main(append([]string{"claim", "--check", path}, extra...), d, &out)
+		return code, out.String()
+	}
+
+	code, text := claim("--format", "text")
+	if code != 3 || json.Valid([]byte(text)) || strings.Contains(text, "{") {
+		t.Fatalf("text refusal: exit %d, want 3 and plain text\n%s", code, text)
+	}
+	for _, want := range []string{"claim_not_eligible", "not claiming: actual arrival is unknown", "no actual time for S32 2567", delayCertificateURL} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text refusal lacks %q:\n%s", want, text)
+		}
+	}
+
+	defaultCode, defaultOut := claim()
+	jsonCode, jsonOut := claim("--format", "json")
+	var doc map[string]any
+	if defaultCode != 3 || jsonCode != 3 || jsonOut != defaultOut || json.Unmarshal([]byte(jsonOut), &doc) != nil || errorCode(doc) != "claim_not_eligible" {
+		t.Fatalf("json refusal: exit %d and %d, want 3; same output %v\n%s", defaultCode, jsonCode, jsonOut == defaultOut, jsonOut)
 	}
 }

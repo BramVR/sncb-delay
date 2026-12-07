@@ -84,9 +84,13 @@ exit 0
   "delayMinutes": null,
   "delaySeconds": null,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "the actual arrival is unknown: no actual time for IC 4230 on 2026-12-06, and no official actuals are stored for that date"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+    ]
   },
   "missedConnections": [],
   "fastestAlternative": null,
