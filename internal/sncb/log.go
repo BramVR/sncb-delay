@@ -204,7 +204,8 @@ func showLog(f flags, store string) (any, error) {
 }
 
 // scanLog saves what scan learned about a route and returns each date's logged status. A scan with
-// only no-departure days writes nothing, so it never creates the store.
+// only no-departure days writes nothing, so it never creates the store; nor does it delete anything,
+// since a reply without the departure does not prove the train did not run.
 func scanLog(store string, r route, a scanAttempts, at, since, until string) (map[string]logStatus, error) {
 	l, err := openLog(store, len(a.checked)+len(a.unresolved) > 0)
 	if err != nil || l == nil {

@@ -274,9 +274,8 @@ ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to
 
 // scanAttempts is what one scan learned about a route, by date.
 type scanAttempts struct {
-	checked     []scanRecord // a check result, replacing any earlier one
-	unresolved  []string     // no check result: saved as not definite so tally sees the trip, never over a result
-	noDeparture []string     // no train at that time: an earlier result that was not definite is dropped
+	checked    []scanRecord // a check result, replacing any earlier one
+	unresolved []string     // no check result: saved as not definite so tally sees the trip, never over a result
 }
 
 // saveScans records a scan of a route in one transaction.
@@ -285,11 +284,6 @@ func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
 		for _, date := range a.unresolved {
 			if _, err := tx.Exec(`INSERT INTO scanned (date, route, definite, reached, scanned_at) VALUES (?, ?, 0, 0, ?)
 ON CONFLICT (date, route) DO NOTHING`, date, r.key(), at); err != nil {
-				return err
-			}
-		}
-		for _, date := range a.noDeparture {
-			if _, err := tx.Exec(`DELETE FROM scanned WHERE date = ? AND route = ? AND definite = 0`, date, r.key()); err != nil {
 				return err
 			}
 		}

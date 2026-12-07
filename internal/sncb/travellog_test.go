@@ -175,8 +175,7 @@ func TestScanSavesADayWithoutResult(t *testing.T) {
 	}
 }
 
-// A failed rescan never overwrites a check result; a day later found to have no such departure drops
-// an earlier result that was not definite, and keeps a definite one.
+// A failed rescan never overwrites a check result, and a no-departure day deletes nothing.
 func TestSaveScansKeepsResults(t *testing.T) {
 	store := t.TempDir()
 	l, err := openLog(store, true)
@@ -190,7 +189,6 @@ func TestSaveScansKeepsResults(t *testing.T) {
 	steps := []scanAttempts{
 		{checked: checked, unresolved: []string{"2026-10-07"}},
 		{unresolved: []string{"2026-10-06"}},
-		{noDeparture: []string{"2026-10-06", "2026-10-07"}},
 	}
 	for _, a := range steps {
 		if err := l.saveScans(r, a, at); err != nil {
@@ -198,7 +196,7 @@ func TestSaveScansKeepsResults(t *testing.T) {
 		}
 	}
 	trips, err := l.scannedTrips("2026-10-01", "2026-10-31")
-	if err != nil || len(trips) != 1 || trips[0].date != "2026-10-06" || !trips[0].definite || *trips[0].delayMinutes != 70 {
+	if err != nil || len(trips) != 2 || trips[0].date != "2026-10-06" || !trips[0].definite || *trips[0].delayMinutes != 70 || trips[1].definite {
 		t.Errorf("scanned: %+v %v", trips, err)
 	}
 }

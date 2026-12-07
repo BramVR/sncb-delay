@@ -187,7 +187,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	days := []ScanDay{}
 	claims := []scanClaim{}
 	scans := []scanRecord{}
-	var unresolved, noDeparture []string
+	var unresolved []string
 	today := localDate(ctx.now())
 	for date := q.Since; date <= q.Until; date = addDays(date, 1) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
@@ -202,7 +202,6 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			day := ScanDay{Date: date, Weekday: weekdayOf(date), Reason: ce.Message}
 			if ce.Code == "no_matching_departure" {
 				day.Status = "no-departure"
-				noDeparture = append(noDeparture, date)
 			} else {
 				day.Status = "unknown"
 				unresolved = append(unresolved, date)
@@ -226,7 +225,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scanAttempts{scans, unresolved, noDeparture}, utcISO(ctx.now()), q.Since, q.Until)
+	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scanAttempts{scans, unresolved}, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}
