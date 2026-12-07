@@ -209,6 +209,7 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860))}
 	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720))}
 	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840))}
+	unmeasured := scanRecord{date, nil, true, false, nil, nil} // a definite check with no arrival: timetable only
 	for _, c := range []struct {
 		name                string
 		saved, rescan, want scanRecord
@@ -217,6 +218,9 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 		{"definite after definite", definite, laterDefinite, laterDefinite},
 		{"definite after uncertain", uncertain, definite, definite},
 		{"uncertain after uncertain", uncertain, laterUncertain, laterUncertain},
+		{"unmeasured after definite", definite, unmeasured, definite},
+		{"definite after unmeasured", unmeasured, definite, definite},
+		{"uncertain after unmeasured", unmeasured, uncertain, uncertain},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			l, err := openLog(t.TempDir(), true)
@@ -235,11 +239,18 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 			}
 			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds}
 			if !reflect.DeepEqual(got, c.want) {
-				t.Errorf("saved %d min definite %v reached %v, want %d min definite %v reached %v",
-					*got.delayMinutes, got.definite, got.reached, *c.want.delayMinutes, c.want.definite, c.want.reached)
+				t.Errorf("saved %v min definite %v reached %v, want %v min definite %v reached %v",
+					savedMinutes(got.delayMinutes), got.definite, got.reached, savedMinutes(c.want.delayMinutes), c.want.definite, c.want.reached)
 			}
 		})
 	}
+}
+
+func savedMinutes(m *int) any {
+	if m == nil {
+		return nil
+	}
+	return *m
 }
 
 // Golden cached/check-antoing recorded iRail's answer for Antoing → Blaton 09:33 on 2026-09-04: scan
