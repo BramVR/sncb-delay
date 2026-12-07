@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `check` on a cached date: a first departure with no official time, planned just after the 3-hour alternative window, is reported as a skipped stop and the result is not definite, unless the train's latest official time before it is after the window. It was neither used nor reported, so a slower alternative read definite and `claim` printed a form (synthetic case: a definite 250 min via a train at 12:40, where the skipped one may have arrived at 11:05; #29).
 - `check` on a cached date: a missing official arrival planned just past the 6-hour search cutoff, on a train whose earlier official times allow it to arrive before the cutoff, is now reported as a skipped stop, so the result is not definite and `claim` refuses naming it; the arrival is never estimated (issue #28: a 60-minute claim that read 55 once the official arrival was supplied).
 - `claim`: refuses a check whose `delayMinutes` is missing or below 60 even when the 60-minute track says `reached: true`. `check` never writes such a document; this guards hand-made or edited ones. Unedited check output is unchanged (#30).
 - `log confirm|skip|show`: a local travel log of the trips the traveller took or skipped, in `sncb-delay.db` (SQLite via `modernc.org/sqlite`, pure Go; owner-only on macOS and Linux, never ticket photos, MoBIB numbers or credentials). `scan` marks each date `confirmed`, `skipped` or `unlogged` (`days[].log`, `claims[].log`, `summary.log`), and `claim` (new `--store`) refuses a scanned trip that is not confirmed unless `--force`.
