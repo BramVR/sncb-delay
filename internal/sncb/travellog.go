@@ -588,11 +588,15 @@ func (l *travelLog) reconcile(tx *sql.Tx, r route) (string, error) {
 	return id, nil
 }
 
-// routesIn lists the route ids of a table, one index seek per route id.
+// eachRoute is a WITH clause naming r, the route ids of a table: one seek per route id in the
+// table's route index.
+func eachRoute(table string) string {
+	return `WITH RECURSIVE r(route) AS (SELECT MIN(route) FROM ` + table + `
+  UNION ALL SELECT (SELECT MIN(route) FROM ` + table + ` WHERE route > r.route) FROM r WHERE r.route IS NOT NULL) `
+}
+
 func routesIn(tx *sql.Tx, table string) ([]string, error) {
-	rows, err := tx.Query(`WITH RECURSIVE r(route) AS (SELECT MIN(route) FROM ` + table + `
-  UNION ALL SELECT (SELECT MIN(route) FROM ` + table + ` WHERE route > r.route) FROM r WHERE r.route IS NOT NULL)
-SELECT route FROM r WHERE route IS NOT NULL`)
+	rows, err := tx.Query(eachRoute(table) + `SELECT route FROM r WHERE route IS NOT NULL`)
 	if err != nil {
 		return nil, err
 	}
@@ -763,9 +767,21 @@ func inDates(since, until string) (string, []any) {
 
 // tripsQuery and scansQuery select the rows with date in [since, until]. Older schemas are read as
 // they are: schema 1 has no arrival or delay seconds, schema 2 keyed a scan on its typed route.
+const tripsSelect = "SELECT date, route, from_station, to_station, dep, status, train, reason, logged_at FROM trips"
+
 func tripsQuery(since, until string) (string, []any) {
 	where, args := inDates(since, until)
-	return "SELECT date, route, from_station, to_station, dep, status, train, reason, logged_at FROM trips" + where, args
+	return tripsSelect + where, args
+}
+
+// latestDatesQuery selects each stored route id with the date of its latest trips row: seeks in the
+// route index of schema 3, and one pass over the primary key's index of an older schema, which has
+// no route index.
+func latestDatesQuery(version int) string {
+	if version < 3 {
+		return "SELECT route, MAX(date) FROM trips GROUP BY route"
+	}
+	return eachRoute("trips") + "SELECT route, (SELECT MAX(date) FROM trips WHERE route = r.route) FROM r WHERE route IS NOT NULL"
 }
 
 func scansQuery(version int, since, until string) (string, []any) {
@@ -782,6 +798,46 @@ func scansQuery(version int, since, until string) (string, []any) {
 
 func (v *logView) trips(since, until string) ([]storedTrip, error) {
 	query, args := tripsQuery(since, until)
+	return v.tripRows(query, args...)
+}
+
+// latestTrips is the latest trips row of each wanted route id as the log reads it now, whichever
+// route ids its rows are stored under.
+func (v *logView) latestTrips(wanted map[string]bool) (map[string]storedTrip, error) {
+	rows, err := v.tx.Query(latestDatesQuery(v.version))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var last []tripID // the route id as stored
+	for rows.Next() {
+		var at tripID
+		if err := rows.Scan(&at.route, &at.date); err != nil {
+			return nil, err
+		}
+		if wanted[v.ids.canon(at.route)] {
+			last = append(last, at)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	latest := map[string]storedTrip{}
+	for _, at := range last {
+		found, err := v.tripRows(tripsSelect+" WHERE date = ? AND route = ?", at.date, at.route)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range found {
+			if kept, ok := latest[t.route]; !ok || t.Date > kept.Date || (t.Date == kept.Date && t.outranks(kept)) {
+				latest[t.route] = t
+			}
+		}
+	}
+	return latest, nil
+}
+
+func (v *logView) tripRows(query string, args ...any) ([]storedTrip, error) {
 	rows, err := v.tx.Query(query, args...)
 	if err != nil {
 		return nil, err
@@ -921,6 +977,7 @@ type scannedTrip struct {
 
 // scannedTrips lists every scanned trip with date in [since, until], logged or not. An unlogged trip
 // borrows the names of its route's latest trips row; with none, the names scan was given (normalized).
+// It reads the rows in those dates only, and the latest row of a route only for an unlogged scan there.
 func (l *travelLog) scannedTrips(since, until string) ([]scannedTrip, error) {
 	out := []scannedTrip{}
 	err := l.reading(func(v *logView) error {
@@ -928,23 +985,33 @@ func (l *travelLog) scannedTrips(since, until string) ([]scannedTrip, error) {
 		if err != nil {
 			return err
 		}
-		rows, err := v.trips("", "")
+		rows, err := v.trips(since, until)
 		if err != nil {
 			return err
 		}
-		logged := best(rows)
-		latest := map[string]storedTrip{}
-		for _, t := range logged {
-			if kept, ok := latest[t.route]; !ok || t.Date > kept.Date {
-				latest[t.route] = t
+		logged, checks := best(rows), best(scans)
+		unlogged := map[string]bool{}
+		for id := range checks {
+			if _, ok := logged[id]; !ok {
+				unlogged[id.route] = true
 			}
 		}
-		for id, s := range best(scans) {
+		var latest map[string]storedTrip
+		if len(unlogged) > 0 {
+			if latest, err = v.latestTrips(unlogged); err != nil {
+				return err
+			}
+		}
+		for id, s := range checks {
 			trip := scannedTrip{date: s.date, key: s.route, status: logUnlogged, delayMinutes: s.delayMinutes, definite: s.definite,
 				reached: s.reached, actualArrival: s.actualArrival, delaySeconds: s.delaySeconds}
-			if t, ok := logged[id]; ok {
-				trip.status, trip.route = t.Status, route{t.From, t.To, t.Dep}
-			} else if t, ok := latest[s.route]; ok {
+			t, named := logged[id]
+			if named {
+				trip.status = t.Status
+			} else {
+				t, named = latest[s.route]
+			}
+			if named {
 				trip.route = route{t.From, t.To, t.Dep}
 			} else if parts := strings.Split(s.typed, "\x1f"); len(parts) == 3 {
 				trip.route = route{parts[0], parts[1], parts[2]}

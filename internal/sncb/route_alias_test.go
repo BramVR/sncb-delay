@@ -1214,3 +1214,41 @@ func TestUnloggedScanBorrowsTheLatestNamesOfItsRoute(t *testing.T) {
 	}
 }
 
+// The latest date of each route is found by seeks in the route index of a schema-3 log, and its row
+// by the primary key: never by a pass over the trips table.
+func TestLatestTripsSeekTheRouteIndex(t *testing.T) {
+	d := profileDeps(t, nil)
+	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+	l, err := openLog(d.StoreDir, false)
+	if err != nil || l == nil {
+		t.Fatalf("open: %v %v", l, err)
+	}
+	defer l.close()
+	for _, q := range []struct {
+		query string
+		args  []any
+	}{{latestDatesQuery(l.snap.version), nil}, {tripsSelect + " WHERE date = ? AND route = ?", []any{"2026-10-09", "x"}}} {
+		rows, err := l.snap.tx.Query("EXPLAIN QUERY PLAN "+q.query, q.args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		searches := 0
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(detail, "SCAN trips") {
+				t.Errorf("a pass over the table: %s\n%s", detail, q.query)
+			}
+			if strings.HasPrefix(detail, "SEARCH trips USING ") {
+				searches++
+			}
+		}
+		if err := rows.Err(); err != nil || searches == 0 {
+			t.Errorf("no index search (%v): %s", err, q.query)
+		}
+		rows.Close()
+	}
+}
