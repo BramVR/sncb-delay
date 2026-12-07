@@ -17,7 +17,8 @@ import (
 // golden with -update also fails here until the README shows the new output.
 var (
 	goldenMarker     = regexp.MustCompile(`^<!-- golden: ([\w.-]+/[\w.-]+\.out) -->$`)
-	goldenMarkerLike = regexp.MustCompile(`(?i)<!--\s*golden`) // may wrap: matched on the whole text
+	goldenMarkerLike = regexp.MustCompile(`(?i)<!--\s*golden[\s:]+[^\s>]*\.out`) // may wrap: matched on the whole text
+	atxHeading       = regexp.MustCompile(`^ {0,3}#{1,6}(\s|$)`)
 	// Any run of backticks, and prose whitespace (a no-break space, one line break, never a blank
 	// line) around the name or inside the code span, still cites.
 	goldenMention = regexp.MustCompile("golden" + inlineSpace + "`+" + inlineSpace + "([\\w.-]+\\.out)" + inlineSpace + "`+")
@@ -98,12 +99,13 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 			fail(i+1, "marker names %s, the paragraph above it cites golden %s", path, cited)
 			continue
 		}
+		// Flush left: an indented opener strips that indent from the rendered block.
 		f, ok := fence{}, false
-		if i+1 < len(lines) {
+		if i+1 < len(lines) && strings.TrimLeft(lines[i+1], " ") == lines[i+1] {
 			f, ok = openFence(lines[i+1])
 		}
 		if !ok {
-			fail(i+1, "marker %s: the next line must open a fenced block", path)
+			fail(i+1, "marker %s: the next line must open a fenced block, unindented", path)
 			continue
 		}
 		end := i + 2
@@ -141,10 +143,11 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 	return errs
 }
 
-// isProse: not blank, not a heading, and not a fence run at any indent (a list item nests fences).
+// isProse: not blank, not a heading, and no fence run anywhere, so a fence behind any container
+// prefix (a list item, a quote) ends the paragraph. Prose with a literal ``` fails closed.
 func isProse(line string) bool {
-	s := strings.TrimLeft(line, " \t>")
-	return s != "" && !strings.HasPrefix(s, "#") && !strings.HasPrefix(s, "```") && !strings.HasPrefix(s, "~~~")
+	return strings.TrimSpace(line) != "" && !atxHeading.MatchString(line) &&
+		!strings.Contains(line, "```") && !strings.Contains(line, "~~~")
 }
 
 // The cases each doc must fail or pass, against a one-golden fixture (exit 3, stdout "a\nb\n").
@@ -188,6 +191,12 @@ func TestGoldenCitationFailures(t *testing.T) {
 		{"code span wraps, no marker", "Refused (golden ``\nx.out\n``):\n\n```text\na\nb\n```\n", "cites golden x.out with no marker"},
 		{"blank line is no citation", "Refused, golden\n\n`x.out`.\n", "no golden marker"},
 		{"multiline marker-like comment", cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n\n<!--\ngolden: g/x.out -->\n", "malformed golden marker"},
+		// Review 3 of #40: an unclosed fence in a list item ends at the item and shows its drift.
+		{"unclosed list fence before the marker", cited + "- ```text\n  a\n  c\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
+		{"comment that is not a marker", "<!-- Golden fixtures for the examples below are offline. -->\n" + cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n", ""},
+		{"wrapped line starting with #", "Refused, see\n#40 (golden `x.out`):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", ""},
+		{"indented opener", cited + "<!-- golden: g/x.out -->\n  ```text\na\nb\n```\n", "unindented"},
+		{"missing colon marker", cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n\n<!-- golden g/x.out -->\n", "malformed golden marker"},
 		{"later marker claims earlier citation", cited + "```text\na\nc\n```\n\n### Reference copy\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
