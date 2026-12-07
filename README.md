@@ -84,7 +84,7 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
 
 ### Departure window
 
-For a traveller who missed the usual train or does not know the exact time, `--window MIN` covers every planned departure from `--dep` through `--dep` plus MIN minutes, and `--dep-from HH:MM --dep-to HH:MM` gives the bounds directly. A window is 1 to 180 minutes, stays on the travel date (no wrap past midnight) and has no look-behind. Without these flags `--dep` is the exact minute, as above; there is no default window.
+For a traveller who missed the usual train or does not know the exact time, `--window MIN` covers every planned departure from `--dep` through `--dep` plus MIN minutes, and `--dep-from HH:MM --dep-to HH:MM` gives the bounds directly. A window is 1 to 180 minutes, stays on the travel date (no wrap past midnight) and has no look-behind. Without these flags `--dep` is the exact minute, as above; there is no default window. `--actuals`, `--delay` and `--observed-arrival` describe the train taken, so `check` refuses them with a window (exit 1, `usage`): pick the departure with `--dep` first.
 
 - The departures are the first departures the iRail timetable lists in the window (asked again from the minute after each page's last departure until a page passes the window, through the same rate-limited client; a check reuses the reply for the same request), plus, on a cached date, each minute in which Infrabel planned times leave `--from` on an itinerary to `--to`. Each one gets the same `check` a direct `--dep` of that minute runs.
 - One departure in the window, or several of which the [travel log](#travel-log) confirms exactly one: the output is that departure's `check`, field for field the same as a direct `check --dep HH:MM`.
