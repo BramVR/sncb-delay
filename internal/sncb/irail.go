@@ -233,10 +233,7 @@ func readAllString(r io.ReadCloser) (string, error) {
 	return string(b), err
 }
 
-func (c *irailClient) get(rawURL string) (irailReply, error) {
-	if r, ok := c.replies[rawURL]; ok {
-		return r, nil
-	}
+func (c *irailClient) get(rawURL string) (string, any, error) {
 	for attempt := 0; ; attempt++ {
 		if wait := time.Until(c.last.Add(c.minInterval)); wait > 0 {
 			c.sleep(wait)
@@ -248,22 +245,15 @@ func (c *irailClient) get(rawURL string) (irailReply, error) {
 			text, err = readAllString(res.Body)
 		}
 		if err != nil {
-			return irailReply{}, cliError("irail_error", "iRail request failed: "+err.Error(), KV{"url", rawURL})
+			return "", nil, cliError("irail_error", "iRail request failed: "+err.Error(), KV{"url", rawURL})
 		}
 		retryable := res.Status == 429 || res.Status >= 500
 		body, perr := parseJSON(text)
 		if perr == nil && !retryable {
-			if len(c.order) == keptReplies {
-				delete(c.replies, c.order[0])
-				c.order = c.order[1:]
-			}
-			r := irailReply{text, body, c.now()}
-			c.replies[rawURL] = r
-			c.order = append(c.order, rawURL)
-			return r, nil
+			return text, body, nil
 		}
 		if attempt >= 1 {
-			return irailReply{}, cliError("irail_error", "iRail request failed (HTTP "+strconv.Itoa(res.Status)+"): "+truncateUTF16(text, 200), KV{"url", rawURL})
+			return "", nil, cliError("irail_error", "iRail request failed (HTTP "+strconv.Itoa(res.Status)+"): "+truncateUTF16(text, 200), KV{"url", rawURL})
 		}
 		c.sleep(time.Second)
 	}
@@ -272,9 +262,24 @@ func (c *irailClient) get(rawURL string) (irailReply, error) {
 // connections asks iRail for connections; realtime false asks for the timetable only.
 func (c *irailClient) connections(from, to string, atMs int64, realtime bool) (Connections, error) {
 	u := connectionsURL(from, to, atMs)
-	r, err := c.get(u)
+	if r, ok := c.replies[u]; ok {
+		return parseConnections(u, r.text, r.body, realtime, r.fetchedMs)
+	}
+	text, body, err := c.get(u)
 	if err != nil {
 		return Connections{}, err
 	}
-	return parseConnections(u, r.text, r.body, realtime, r.fetchedMs)
+	fetchedMs := c.now()
+	found, err := parseConnections(u, text, body, realtime, fetchedMs)
+	if err != nil {
+		// A planner error is not kept: the next caller asks again.
+		return Connections{}, err
+	}
+	if len(c.order) == keptReplies {
+		delete(c.replies, c.order[0])
+		c.order = c.order[1:]
+	}
+	c.replies[u] = irailReply{text, body, fetchedMs}
+	c.order = append(c.order, u)
+	return found, nil
 }

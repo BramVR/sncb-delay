@@ -292,11 +292,12 @@ func TestIrailClientKeepsRecentRepliesOnly(t *testing.T) {
 		calls = append(calls, fetchCall{url: u})
 		return &Response{200, io.NopCloser(strings.NewReader(`{"connection":[]}`))}, nil
 	}, 0, func() int64 { return 0 })
+	ask := func(i int) { c.connections(fmt.Sprintf("u%d", i), "b", 0, false) }
 	for i := range keptReplies + 1 {
-		c.get(fmt.Sprintf("u%d", i))
+		ask(i)
 	}
-	c.get(fmt.Sprintf("u%d", keptReplies))
-	c.get("u0")
+	ask(keptReplies)
+	ask(0)
 	if len(calls) != keptReplies+2 {
 		t.Fatalf("requests: %d", len(calls))
 	}
@@ -356,5 +357,64 @@ func TestWindowConfirmHintsCarryTheStore(t *testing.T) {
 	day := scanDoc["days"].([]any)[0].(map[string]any)
 	if day["status"] != "needs-choice" || !strings.Contains(day["nextStep"].(string), "--store "+shellQuote(store)) {
 		t.Errorf("scan hint: %v", day)
+	}
+}
+
+// A planner error is not kept: the next caller asks iRail again and can get the connections.
+func TestIrailClientDoesNotKeepPlannerErrors(t *testing.T) {
+	replies := []string{`{"error":404,"message":"no connections"}`, `{"connection":[]}`}
+	var calls int
+	c := newIrailClient(func(string, map[string]string) (*Response, error) {
+		calls++
+		return &Response{200, io.NopCloser(strings.NewReader(replies[min(calls-1, 1)]))}, nil
+	}, 0, func() int64 { return 0 })
+	if _, err := c.connections("a", "b", 0, false); err == nil {
+		t.Fatal("planner error read as connections")
+	}
+	if _, err := c.connections("a", "b", 0, false); err != nil || calls != 2 {
+		t.Errorf("second ask: err %v, requests %d", err, calls)
+	}
+}
+
+// oneTrainPage is an iRail connections reply with one Puurs-Turnhout train leaving at unix second dep.
+func oneTrainPage(dep int64) string {
+	return fmt.Sprintf(`{"connection":[{"departure":{"station":"Puurs","stationinfo":{"id":"BE.NMBS.008821980"},"time":"%d","delay":"0","canceled":"0","vehicle":"BE.NMBS.S32%d","vehicleinfo":{"shortname":"S32 %d"}},"arrival":{"station":"Turnhout","stationinfo":{"id":"BE.NMBS.008821659"},"time":"%d","delay":"0","canceled":"0"}}]}`, dep, dep%1000, dep%1000, dep+5400)
+}
+
+// pagesByTime serves iRail replies by the URL's time parameter.
+func pagesByTime(t *testing.T, pages map[string]string) Fetch {
+	return func(u string, _ map[string]string) (*Response, error) {
+		for hhmm, page := range pages {
+			if strings.Contains(u, "time="+hhmm+"&") {
+				return &Response{200, io.NopCloser(strings.NewReader(page))}, nil
+			}
+		}
+		t.Fatalf("unexpected request %s", u)
+		return nil, nil
+	}
+}
+
+// A window that saw 02:00 at both autumn instants, on two pages, holds two trips in one wall minute:
+// it reports ambiguous_departure, never the train of the first page.
+func TestWindowSeesBothAutumnInstantsOfAMinute(t *testing.T) {
+	first := time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC).Unix() // 02:00+02:00
+	d := testDeps(t, nil)
+	d.Fetch = pagesByTime(t, map[string]string{"0159": oneTrainPage(first), "0201": oneTrainPage(first + 3600)})
+	doc := mustRun(t, checkArgs("2026-10-25", "--dep-from", "01:59", "--dep-to", "02:00"), d, 2)
+	if errorCode(doc) != "ambiguous_departure" {
+		t.Fatalf("one wall minute at two instants resolved: %v", doc)
+	}
+}
+
+// Outside the autumn hour a page that repeats an earlier one still leaves the list incomplete, and
+// says so without blaming the clock change.
+func TestWindowStalePageOutsideTheAutumnHour(t *testing.T) {
+	dep := time.Date(2026, 10, 26, 22, 30, 0, 0, time.UTC).Unix() // 23:30+01:00
+	d := testDeps(t, nil)
+	d.Fetch = pagesByTime(t, map[string]string{"2300": oneTrainPage(dep), "2330": oneTrainPage(dep), "2331": oneTrainPage(dep)})
+	doc := mustRun(t, checkArgs("2026-10-26", "--dep-from", "23:00", "--dep-to", "23:59"), d, 2)
+	msg := errorMessage(doc)
+	if errorCode(doc) != "ambiguous_window" || !strings.Contains(msg, "repeated an earlier one") || strings.Contains(msg, "autumn") {
+		t.Fatalf("stale page: %v", doc)
 	}
 }

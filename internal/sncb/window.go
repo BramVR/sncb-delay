@@ -163,12 +163,14 @@ func windowEnd(date, hhmm string) int64 {
 // connections, so it asks again from the minute after a page's last departure until one passes the
 // window. nearest is what to show when the window holds no departure; irailFailure is set when
 // iRail failed and the minutes come from the store alone, gap when paging could not reach every minute.
-func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure, gap string, err error) {
+// twice holds the minutes iRail listed at two instants (the repeated autumn hour), with a journey each.
+func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure, gap string, twice map[string][]Journey, err error) {
 	day, err := ctx.day(q.date)
 	if err != nil {
-		return nil, nil, "", "", err
+		return nil, nil, "", "", nil, err
 	}
 	found := newSet()
+	byMinute := map[string][]Journey{}
 	inWindow := func(ms int64) bool {
 		t := localTime(ms)
 		return localDate(ms) == q.date && t >= w.From && t <= w.To
@@ -180,7 +182,7 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 			// Without the day, a direct check fails the same way; with it, Infrabel still lists the trains.
 			ce, isIrail := asCliError(err, "irail_error")
 			if !isIrail || day == nil {
-				return nil, nil, "", "", err
+				return nil, nil, "", "", nil, err
 			}
 			irailFailure = ce.Message
 			break
@@ -191,8 +193,11 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		last := int64(math.MinInt64)
 		for _, j := range c.Journeys {
 			ms := fromIso(j.Legs[0].From.Planned)
-			if inWindow(ms) {
-				found.add(localTime(ms))
+			if m := localTime(ms); inWindow(ms) {
+				found.add(m)
+				if !slices.ContainsFunc(byMinute[m], func(k Journey) bool { return fromIso(k.Legs[0].From.Planned) == ms }) {
+					byMinute[m] = append(byMinute[m], j)
+				}
 			}
 			last = max(last, ms)
 		}
@@ -201,7 +206,10 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 			// earlier page: in the autumn hour the URL's HH:MM cannot name the second pass, so departures
 			// in it may be missing, and the list is incomplete like one iRail failed to give.
 			if len(c.Journeys) > 0 {
-				gap = autumnGap
+				gap = staleGap
+				if len(brusselsInstants(q.date, localTime(at))) > 1 {
+					gap = autumnGap
+				}
 			}
 			break
 		}
@@ -223,18 +231,24 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		}
 		// A station Infrabel cannot name fails a direct check only when iRail lists no departure either.
 		if err != nil && found.size() == 0 {
-			return nil, nil, "", "", err
+			return nil, nil, "", "", nil, err
 		}
 	}
 	minutes = found.values()
 	slices.Sort(minutes)
-	return minutes, nearest, irailFailure, gap, nil
+	twice = map[string][]Journey{}
+	for m, js := range byMinute {
+		if len(js) > 1 {
+			twice[m] = js
+		}
+	}
+	return minutes, nearest, irailFailure, gap, twice, nil
 }
 
 // checkEach runs a direct check of every departure in the window, in departure order. A minute whose
 // check finds no departure is dropped; any other error stays as that candidate's result.
 func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks, error) {
-	minutes, nearest, irailFailure, gap, err := windowMinutes(q, w, ctx)
+	minutes, nearest, irailFailure, gap, twice, err := windowMinutes(q, w, ctx)
 	if err != nil {
 		return windowChecks{}, err
 	}
@@ -242,6 +256,12 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks
 	for _, m := range minutes {
 		one := q
 		one.dep = m
+		// A minute the window saw at both autumn instants is two trips, whatever one page of a direct
+		// check would show; no confirmation of the wall minute can tell them apart.
+		if js, ok := twice[m]; ok {
+			cands = append(cands, candidateCheck{dep: m, err: ambiguousDeparture(one, js), log: logUnlogged})
+			continue
+		}
 		c, err := checkTrip(one, ctx)
 		var ce *CliError
 		if err != nil {
@@ -324,6 +344,9 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 // autumnGap: the iRail URL names a wall-clock minute, so paging cannot reach the second pass of the
 // repeated autumn hour; a page that repeats an earlier one says so.
 const autumnGap = "the iRail timetable cannot page into the second pass of the hour repeated by the autumn clock change, so a departure in it may be missing"
+
+// staleGap: a page that repeats an earlier one outside the autumn hour.
+const staleGap = "an iRail timetable page repeated an earlier one, so a departure after it may be missing"
 
 // storeOnly says why a list of departures read from the store alone may miss one.
 func storeOnly(irailFailure string) string {

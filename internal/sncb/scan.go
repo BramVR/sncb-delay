@@ -340,7 +340,8 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 		if q.Window != nil {
 			day.Candidates = projectAll(d.date, d.cands, ctx.now())
-			if day.Status == "needs-choice" && slices.ContainsFunc(day.Candidates, func(c windowCandidate) bool { return c.Status != "ok" }) {
+			// An incomplete list may miss the departure taken, so even all-on-time candidates settle nothing.
+			if day.Status == "needs-choice" && (d.incomplete != "" || slices.ContainsFunc(day.Candidates, func(c windowCandidate) bool { return c.Status != "ok" })) {
 				undecided = append(undecided, d.date)
 			}
 		}
