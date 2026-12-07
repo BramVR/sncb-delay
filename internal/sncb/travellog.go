@@ -408,7 +408,7 @@ func (l *travelLog) upgrade(tx *sql.Tx) error {
 			return err
 		}
 	}
-	_, err := l.reconcile(tx)
+	_, err := l.reconcile(tx, route{})
 	return err
 }
 
@@ -429,9 +429,11 @@ func (l *travelLog) view() (*logView, error) {
 		tx.Rollback()
 		return nil, nil
 	case v.version >= 3:
-		if v.ids, err = l.stationsIn(tx); err != nil {
+		var pins stationIDs
+		if pins, err = pinsIn(tx); err != nil {
 			err = l.failed(err)
 		}
+		v.ids = l.catalog.pinned(pins)
 	}
 	if err != nil {
 		tx.Rollback()
@@ -497,8 +499,7 @@ func (l *travelLog) inTx(run func(*sql.Tx) error) error {
 	return nil
 }
 
-// stationsIn reads the pins over the catalog.
-func (l *travelLog) stationsIn(tx *sql.Tx) (stationIDs, error) {
+func pinsIn(tx *sql.Tx) (stationIDs, error) {
 	rows, err := tx.Query("SELECT name, point FROM stations")
 	if err != nil {
 		return nil, err
@@ -512,7 +513,7 @@ func (l *travelLog) stationsIn(tx *sql.Tx) (stationIDs, error) {
 		}
 		pins[name] = point
 	}
-	return l.catalog.pinned(pins), rows.Err()
+	return pins, rows.Err()
 }
 
 func measuredIn(table string) string {
@@ -541,37 +542,50 @@ WHERE ` + measuredIn("excluded") + ` > ` + measuredIn("scanned") + `
 }
 
 // reconcile stores every row under the route id the pins and catalog give it now, merging rows that
-// become one trip (moveRoute), and pins each point it keys a row on. It derives everything from what
-// is stored, so it converges however often it runs; it runs in every write transaction.
-func (l *travelLog) reconcile(tx *sql.Tx) (stationIDs, error) {
-	ids, err := l.stationsIn(tx)
+// become one trip (moveRoute), and pins every name the catalog gives a point that a stored row or r,
+// the route being written (zero for none), is keyed on: also a name the catalog gained after the
+// point's first pin, though no row moves. It derives everything from what is stored, so it converges
+// however often it runs; it runs in every write transaction and returns the route id r is stored under.
+func (l *travelLog) reconcile(tx *sql.Tx, r route) (string, error) {
+	pins, err := pinsIn(tx)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	var stored []string
+	ids := l.catalog.pinned(pins)
+	id := ids.routeID(r)
+	stored := []string{id}
 	for _, table := range []string{"trips", "scanned"} {
 		routes, err := routesIn(tx, table)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		stored = append(stored, routes...)
 	}
 	slices.Sort(stored)
+	used := map[string]bool{}
 	for _, from := range slices.Compact(stored) {
 		to := ids.canon(from)
+		for _, part := range strings.Split(to, "\x1f") {
+			used[part] = strings.HasPrefix(part, pointTag)
+		}
 		if to == from {
 			continue
 		}
-		if err := pin(tx, ids, to); err != nil {
-			return nil, err
-		}
 		for _, stmt := range moveRoute {
 			if _, err := tx.Exec(stmt, to, from); err != nil {
-				return nil, err
+				return "", err
 			}
 		}
 	}
-	return ids, nil
+	for name, point := range ids {
+		if _, pinned := pins[name]; pinned || !used[point] {
+			continue
+		}
+		if _, err := tx.Exec("INSERT INTO stations (name, point) VALUES (?, ?)", name, point); err != nil {
+			return "", err
+		}
+	}
+	return id, nil
 }
 
 // routesIn lists the route ids of a table, one index seek per route id.
@@ -594,35 +608,6 @@ SELECT route FROM r WHERE route IS NOT NULL`)
 	return out, rows.Err()
 }
 
-// pin records each point of route id as the point of every name ids gives it. A name pinned before
-// keeps its point.
-func pin(tx *sql.Tx, ids stationIDs, id string) error {
-	for _, part := range strings.Split(id, "\x1f")[:2] {
-		if !strings.HasPrefix(part, pointTag) {
-			continue
-		}
-		for name, point := range ids {
-			if point != part {
-				continue
-			}
-			if _, err := tx.Exec("INSERT OR IGNORE INTO stations (name, point) VALUES (?, ?)", name, point); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// pinRoute reconciles the log and returns the route id r is stored under, its stations pinned.
-func (l *travelLog) pinRoute(tx *sql.Tx, r route) (string, error) {
-	ids, err := l.reconcile(tx)
-	if err != nil {
-		return "", err
-	}
-	id := ids.routeID(r)
-	return id, pin(tx, ids, id)
-}
-
 func nullable(s string) any {
 	if s == "" {
 		return nil
@@ -635,7 +620,7 @@ func nullable(s string) any {
 func (l *travelLog) setTrip(date string, r route, status logStatus, train, reason, at string) (logStatus, error) {
 	previous := logUnlogged
 	err := l.inTx(func(tx *sql.Tx) error {
-		id, err := l.pinRoute(tx, r)
+		id, err := l.reconcile(tx, r)
 		if err != nil {
 			return err
 		}
@@ -666,7 +651,7 @@ func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
 		return nil
 	}
 	return l.inTx(func(tx *sql.Tx) error {
-		id, err := l.pinRoute(tx, r)
+		id, err := l.reconcile(tx, r)
 		if err != nil {
 			return err
 		}
@@ -981,7 +966,7 @@ func reconcileLog(store string) error {
 	}
 	defer l.close()
 	return l.inTx(func(tx *sql.Tx) error {
-		_, err := l.reconcile(tx)
+		_, err := l.reconcile(tx, route{})
 		return err
 	})
 }
