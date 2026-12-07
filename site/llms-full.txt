@@ -171,7 +171,7 @@ sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM
                  [--store DIR]
 ```
 
-For a `season` ticket: `scan` every departure the traveller takes in both directions, `log confirm` or `log skip` each date with the traveller, then run `tally`. Trips between the two stations count in either direction and at any departure. Report `bestWindow.count` and `needed`; ask about each `unloggedDelayed` trip and follow each `unknown` trip's `nextStep`, since either can still change the answer while `reached` is `null`. Show each `excluded` pair (an outward and a return trip less than 2 hours apart, `gapMinutes`) with its `rule`, and let the traveller decide which one is out. Once 10 count, give `filingWindow`: file between `opens` and `closes`. Another ticket exits 1 with `track_not_applicable`; run `deadlines` instead. Nothing is filed and there are no amounts.
+For a `season` ticket: `scan` every departure the traveller takes in both directions, `log confirm` or `log skip` each date with the traveller, then run `tally`. Trips between the two stations count in either direction and at any departure. Report `bestWindow.count` and `needed`; ask about each `unloggedDelayed` trip and follow each `unknown` trip's `nextStep`, since either can still change the answer while `reached` is `null`; excluded or pending pairs alone can also keep it `null`, and only `true` means 10 count for sure. Show each `excluded` pair (an outward and a return trip less than 2 hours apart, same day or across midnight, `gapMinutes`) with its `rule`, and let the traveller decide which one is out of their claim; tally leaves both out on every run. A trip with `pendingPair: true` pairs with an unlogged or unknown trip: settle that trip first. tally pairs only trips that could each count (30+ minutes; confirmed, unlogged or unknown), while the official text says "vertraging" with no threshold, so tell the traveller NMBS may still apply the rule when the other trip was late by less than 30 minutes. Once 10 count, give each `filingWindows` entry, soonest closing first: file between `opens` and `closes`. Another ticket exits 1 with `track_not_applicable`; run `deadlines` instead. Nothing is filed and there are no amounts.
 
 ## Output schemas
 
@@ -258,7 +258,7 @@ Claim windows from the travel log, from `deadlines`. `items[]` come soonest firs
 
 ### sncb-delay/tally@1
 
-The frequent-delays tally for one corridor, from `tally`. `route` is the station pair, both directions. `bestWindow` has `first`, `last`, `count` and `reached` (`null` while unlogged or unknown trips could still make 10). Then `filingWindow` (`opens`, `closes`, `status`, `daysRemaining`, `basis`) once 10 count, or `needed` before. `qualifying[]` are the counted trips; `excluded[]` the outward/return pairs the 2-hour rule may exclude, each with `gapMinutes`, `whichExcluded: "unspecified"` and the official `rule` text; `unloggedDelayed[]` scanned delays not in the travel log, never counted; `unknown[]` trips without a definite result. There are no amounts. The [README](https://github.com/BramVR/sncb-delay#tally) lists every field.
+The frequent-delays tally for one corridor, from `tally`. `route` is the station pair, both directions. `bestWindow` has `first`, `last`, `count` and `reached` (`true` only when 10 count without a pending pair; `null` while unlogged or unknown trips, or excluded or pending pairs, could still change it). `needed` while fewer than 10 count. `filingWindows[]` has one entry per disjoint bundle, as in `deadlines`, soonest closing first (`first`, `last`, `count`, `opens`, `closes`, `status`, `daysRemaining`, `basis`, `pendingPairs`). `qualifying[]` are the counted trips, `pendingPair: true` on one paired with an unlogged or unknown trip; `excluded[]` the outward/return pairs the 2-hour rule may exclude, each with `gapMinutes`, `whichExcluded: "unspecified"` and the official `rule` text; `unloggedDelayed[]` scanned delays not in the travel log, never counted; `unknown[]` trips without a definite result. There are no amounts. The [README](https://github.com/BramVR/sncb-delay#tally) lists every field.
 
 ### sncb-delay/ingest@1
 
@@ -1065,8 +1065,9 @@ The [deadlines section of the README](https://github.com/BramVR/sncb-delay#deadl
 `sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD]` counts a season ticket's frequent delays on one corridor and prints `sncb-delay/tally@1`. It reads only the local log and makes no network request.
 
 - Trips between the two stations count in either direction and at any departure, when you confirmed them with `log confirm` and their scan is definite with 30 minutes or more. Scanned delays you have not confirmed are listed in `unloggedDelayed` and never counted.
-- When both an outward and a return trip on one day were delayed and less than 2 hours passed between the outward arrival and the return departure, the pair is listed in `excluded` with the gap. The official page does not say which of the two is excluded, so neither counts until you decide.
-- It shows how many delays count and how many are still `needed`. Once 10 count within 6 months, `filingWindow` says when to file: 6 to 9 months after the first one.
+- When both an outward and a return trip were delayed 30 minutes or more and less than 2 hours passed between the outward arrival and the return departure (same day or across midnight, shortest turnaround first), the pair is listed in `excluded` with the gap. The official page does not say which of the two is excluded, so you decide for your claim; tally leaves both out. When the other trip is not yet confirmed or has no definite result, the counted one is marked `pendingPair` and the answer stays open.
+- The official text says "vertraging" on both journeys with no threshold. A pair where the other trip was late by less than 30 minutes is not flagged, but NMBS may still apply the rule there.
+- It shows how many delays count and how many are still `needed`. Once 10 count within 6 months, each `filingWindows` entry says when to file: 6 to 9 months after its first delay, the soonest closing first.
 - A profile whose ticket is not a season ticket is refused with `track_not_applicable`. Nothing is filed, and there are no amounts.
 
 The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) documents every field.
@@ -1550,9 +1551,9 @@ Run against recorded iRail responses and a slice of Infrabel's official October 
 2. Record each trip you took with `log confirm`, and each one you did not with `log skip`.
 3. Run `tally`. It counts confirmed trips whose scan is definite with 30 minutes or more, and says how many more are `needed`.
 
-- An outward and a return trip on one day with less than 2 hours between the outward arrival and the return departure are listed in `excluded`, with the gap and the official wording. The page does not say which of the two is excluded, so neither counts until you decide.
+- An outward and a return trip (same day or across midnight) with less than 2 hours between the outward arrival and the return departure are listed in `excluded`, with the gap and the official wording. The page does not say which of the two is excluded, so you decide for your claim; tally leaves both out. A return late by less than 30 minutes is not flagged, but NMBS may still apply the rule to it.
 - Scanned delays you have not confirmed, and trips without a definite result, are listed apart. They never count, but they can still change the answer.
-- Once 10 count within 6 months, `filingWindow` gives the dates to file between and the days left.
+- Once 10 count within 6 months, `filingWindows` gives the dates to file between and the days left, the soonest closing first.
 
 It never files: you enter the claim in My NMBS yourself. The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) documents every field.
 
