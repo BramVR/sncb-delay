@@ -551,3 +551,51 @@ func TestWindowKeepsAListedMinuteItsReplyOmits(t *testing.T) {
 		t.Fatalf("window dropped 17:36: %v", doc)
 	}
 }
+
+// failingAt serves pages by time like pagesByTime, and HTTP 500 for each time in failing.
+func failingAt(t *testing.T, pages map[string]string, failing ...string) Fetch {
+	served := pagesByTime(t, pages)
+	return func(u string, h map[string]string) (*Response, error) {
+		for _, hhmm := range failing {
+			if strings.Contains(u, "time="+hhmm+"&") {
+				return &Response{500, io.NopCloser(strings.NewReader("down"))}, nil
+			}
+		}
+		return served(u, h)
+	}
+}
+
+// A failed page on a date the store lacks keeps what earlier pages and the travel log name: each is
+// checked on its own request, and the list counts as incomplete.
+func TestWindowFailedPageKeepsKnownDepartures(t *testing.T) {
+	d := testDeps(t, nil)
+	d.StoreDir = filepath.Join(t.TempDir(), "store")
+	d.Fetch = failingAt(t, map[string]string{"1736": trainsPage(plain1736)}, "1700")
+	window := checkArgs("2026-10-26", "--dep-from", "17:00", "--dep-to", "17:59")
+	if doc := mustRun(t, window, d, 1); errorCode(doc) != "irail_error" {
+		t.Fatalf("nothing to check: %v", doc)
+	}
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-26", "--dep", "17:36"}, octTrip...), d, 0)
+	if doc := mustRun(t, window, d, 0); doc["query"].(map[string]any)["dep"] != "17:36" {
+		t.Fatalf("confirmed 17:36 behind a failed page: %v", doc)
+	}
+
+	d.Fetch = failingAt(t, map[string]string{"1700": trainsPage(plain1706), "1706": trainsPage(plain1706)}, "1707")
+	d.StoreDir = filepath.Join(t.TempDir(), "fresh")
+	doc := mustRun(t, window, d, 2)
+	e := doc["error"].(map[string]any)
+	if got := departuresOf(candidatesOf(t, e["candidates"])); e["code"] != "ambiguous_window" || !slices.Equal(got, []any{"17:06"}) {
+		t.Fatalf("earlier page's departure after a failed page: %v", doc)
+	}
+}
+
+// A lone departure the traveller logged as skipped does not settle the window.
+func TestWindowSkippedSingletonStaysOpen(t *testing.T) {
+	d := testDeps(t, nil)
+	d.StoreDir = filepath.Join(t.TempDir(), "store")
+	d.Fetch = pagesByTime(t, map[string]string{"1700": trainsPage(plain1706), "1707": trainsPage(plain1806), "1706": trainsPage(plain1706)})
+	mustRun(t, append([]string{"log", "skip", "--date", "2026-10-26", "--dep", "17:06"}, octTrip...), d, 0)
+	if doc := mustRun(t, checkArgs("2026-10-26", "--dep-from", "17:00", "--dep-to", "17:59"), d, 2); errorCode(doc) != "ambiguous_window" {
+		t.Fatalf("skipped singleton settled the window: %v", doc)
+	}
+}

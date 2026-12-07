@@ -123,7 +123,8 @@ type windowChecks struct {
 // latest or most delayed.
 func resolveWindow(w windowChecks) *candidateCheck {
 	cands := w.cands
-	if len(cands) == 1 && w.incomplete == "" {
+	// A lone departure the traveller logged as skipped is not the trip taken.
+	if len(cands) == 1 && w.incomplete == "" && cands[0].log != logSkipped {
 		return &cands[0]
 	}
 	var confirmed *candidateCheck
@@ -169,10 +170,11 @@ func windowEnd(date, hhmm string) int64 {
 // connections, so it asks again from the minute after a page's last departure until one passes the
 // window. nearest is what to show when the window holds no departure; irailFailure is set when
 // iRail failed and the minutes come from the store alone, gap when paging could not reach every minute.
-func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure, gap string, err error) {
+// pageErr is the iRail failure on a date the store lacks: what to return when nothing is left to check.
+func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure, gap string, pageErr, err error) {
 	day, err := ctx.day(q.date)
 	if err != nil {
-		return nil, nil, "", "", err
+		return nil, nil, "", "", nil, err
 	}
 	found := newSet()
 	inWindow := func(ms int64) bool {
@@ -183,12 +185,17 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 	for at := start; at <= end; {
 		c, err := ctx.irail.connections(q.from, q.to, at, false)
 		if err != nil {
-			// Without the day, a direct check fails the same way; with it, Infrabel still lists the trains.
 			ce, isIrail := asCliError(err, "irail_error")
-			if !isIrail || day == nil {
-				return nil, nil, "", "", err
+			if !isIrail {
+				return nil, nil, "", "", nil, err
 			}
-			irailFailure = ce.Message
+			// With the day, Infrabel still lists the trains. Without it, the departures of earlier pages
+			// (and any the travel log confirms) are still checked, each on its own request.
+			if day != nil {
+				irailFailure = ce.Message
+			} else {
+				gap, pageErr = fmt.Sprintf("iRail failed (%s) while listing the window, so a departure in it may be missing", ce.Message), err
+			}
 			break
 		}
 		if nearest == nil {
@@ -232,18 +239,18 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		}
 		// A station Infrabel cannot name fails a direct check only when iRail lists no departure either.
 		if err != nil && found.size() == 0 {
-			return nil, nil, "", "", err
+			return nil, nil, "", "", nil, err
 		}
 	}
 	minutes = found.values()
 	slices.Sort(minutes)
-	return minutes, nearest, irailFailure, gap, nil
+	return minutes, nearest, irailFailure, gap, pageErr, nil
 }
 
 // checkEach runs a direct check of every departure in the window, in departure order. A minute whose
 // check finds no departure is dropped; any other error stays as that candidate's result.
 func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []string) (windowChecks, error) {
-	minutes, nearest, irailFailure, gap, err := windowMinutes(q, w, ctx)
+	minutes, nearest, irailFailure, gap, pageErr, err := windowMinutes(q, w, ctx)
 	if err != nil {
 		return windowChecks{}, err
 	}
@@ -255,6 +262,9 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []s
 		}
 	}
 	slices.Sort(minutes)
+	if len(minutes) == 0 && pageErr != nil {
+		return windowChecks{}, pageErr
+	}
 	cands := []candidateCheck{}
 	for _, m := range minutes {
 		one := q

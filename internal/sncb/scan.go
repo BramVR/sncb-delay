@@ -231,6 +231,8 @@ func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *str
 	case confirmed == 1:
 		// Only a repeated-hour confirmation leaves a day open: it names the wall minute, not the instant.
 		listed = fmt.Sprintf("%d departure(s) in the window (%s) and the travel log confirms only a wall minute in the hour repeated by the autumn clock change", len(cands), strings.Join(deps, ", "))
+	case len(cands) == 1 && cands[0].log == logSkipped:
+		listed = fmt.Sprintf("1 departure in the window (%s) and the travel log marks it skipped", deps[0])
 	case len(cands) == 1:
 		listed = fmt.Sprintf("1 departure in the window (%s) and the travel log does not confirm it", deps[0])
 	case confirmed > 1:
@@ -335,6 +337,10 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			d.cands[i].log = statusOn(statuses[route{q.From, q.To, d.cands[i].dep}.key()], d.date)
 		}
 		resolved := resolveWindow(d.windowChecks)
+		if q.Window == nil && len(d.cands) == 1 {
+			// An exact --dep names its departure; the log (skipped included) only labels the day.
+			resolved = &d.cands[0]
+		}
 		switch {
 		case d.none != nil:
 			day = errorDay(d.date, d.none, ctx.now())
