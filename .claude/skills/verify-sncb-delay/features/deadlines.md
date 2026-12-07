@@ -7,7 +7,7 @@
 - `deadlines-occasional`: one item per scanned 60+ minute trip that is confirmed; `closesOn` equals the scan's `claims[].form.claimDeadline` for that date.
 - `deadlines-frequent`: per route and departure, 10+ confirmed definite 30+ minute delays within 6 months give a `frequent-delays` item (one per disjoint bundle, earliest first) with `opensOn`/`closesOn` equal to scan's `frequentDelays.filingWindow`. Not with a `--profile` whose ticket is not `season`.
 - `deadlines-unlogged`: unlogged scanned trips only with `--include unlogged`, `confirmed: false`. Skipped trips never.
-- `deadlines-ics`: CRLF lines of at most 75 octets, one VEVENT per item, `DTSTART` the closing day (`opensOn` for `frequent-delays`), stable `UID`; no items exits 1 `no_deadlines`.
+- `deadlines-ics`: CRLF lines of at most 75 octets, one VEVENT per item, `DTSTART` the closing day (`opensOn` for `frequent-delays`), stable `UID` (keyed on the stations, so the same under either name of one); no items exits 1 `no_deadlines`.
 
 ## How to get to it (user POV)
 
@@ -24,4 +24,4 @@ Preconditions: doctor passes, `$S seed-points`, the `cached/ingest-october` step
 ## Gotchas
 
 - `today` is the binary's real clock in Europe/Brussels, so `daysRemaining` and `status` move with the run date.
-- A route never logged keeps only its key in `scanned`, so an unlogged item's `route` names come back lowercase (the Dutch commercial name when `points.json` lists the station).
+- A route never logged keeps only its key in `scanned`, so an unlogged item's `route` names come back lowercase.
