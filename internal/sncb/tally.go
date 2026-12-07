@@ -9,14 +9,15 @@ import (
 
 // tally coaches a season-ticket holder through the frequent-delays track on one corridor: confirmed
 // 30+ minute delays in both directions and at any departure, outward/return pairs the 2-hour rule may
-// exclude, and the filing window. It reads only the travel log and never files.
+// exclude, and the filing window. It counts only delays no candidate pair touches, so no answer about
+// another trip can take a counted delay away. It reads only the travel log and never files.
 
 const (
 	tallySchema   = "sncb-delay/tally@1"
 	tallyNote     = "A tally is a reminder, not a claim: confirm each trip, then file the frequent-delays claim yourself in My NMBS."
 	pairGapLimit  = 120 // minutes; NL "minder dan 2 uur"
 	pairBasis     = "outward actual arrival to return planned departure; the official text names neither actual nor planned times"
-	whichExcluded = "The official page does not say which of the two delays is excluded, so the traveller decides for their own claim; tally counts neither."
+	whichExcluded = "The official page does not say which of the two delays is excluded, so the traveller decides for their own claim; tally counts neither trip of any listed pair."
 )
 
 // corridor is an unordered station pair, compared by normalizeStation. Outbound trips run from → to.
@@ -45,7 +46,6 @@ type tallyTrip struct {
 	DelayMinutes  *int         `json:"delayMinutes"`
 	DelaySeconds  *int64       `json:"delaySeconds"`
 	Certainty     definiteOnly `json:"certainty"`
-	PendingPair   bool         `json:"pendingPair,omitempty"`
 	key           string
 	outbound      bool
 	scanned       bool
@@ -78,6 +78,7 @@ type tallyPair struct {
 	Note            string      `json:"note"`
 	Rule            twoHourRule `json:"rule"`
 	Source          string      `json:"source"`
+	Settled         bool        `json:"settled"`
 	NextStep        string      `json:"nextStep,omitempty"`
 }
 
@@ -126,82 +127,77 @@ func askTraveller(t tallyTrip, storeFlag *string) string {
 	return fmt.Sprintf("ask the traveller, then run `%s` or `%s`", logCommand("confirm", t.Date, t.route(), storeFlag), logCommand("skip", t.Date, t.route(), storeFlag))
 }
 
-// tripPair is an outward trip and its return, by index into the trips pairTrips was given. gap is in
-// milliseconds, nil when it cannot be measured.
+// followUp says what settles an unlogged hit or an unknown trip.
+func followUp(t tallyTrip, class tallyClass, storeFlag *string) string {
+	if class == unloggedHit {
+		return askTraveller(t, storeFlag)
+	}
+	next := "rerun `" + scanCommand(t.Date, t.route(), storeFlag) + "` and follow its nextStep"
+	if t.Log == logUnlogged {
+		next = askTraveller(t, storeFlag) + "; if confirmed, " + next
+	}
+	return next
+}
+
+// tripPair is an outward trip and its return, by index into the trips candidatePairs was given. gap is
+// in milliseconds, nil when it cannot be measured.
 type tripPair struct {
 	outward, back int
 	gap           *int64
 }
 
-// pairTrips finds the outward/return pairs the 2-hour rule may apply to. The official text names no
-// matching, so this is a heuristic: a candidate is two trips in opposite directions, the return
+// candidatePairs lists every outward/return pair the 2-hour rule may apply to. The official text names
+// no matching, so tally assigns none: a candidate is two trips in opposite directions, the return
 // departing after the outward's planned departure on the same date or on the next one (a turnaround
-// across midnight). Its gap is the return's planned departure minus the outward's actual arrival,
-// measurable only from a definite scan that stored the arrival. Candidates of 2 hours or more are
-// dropped; the rest are assigned shortest gap first, those with no gap after every measured one
-// (shortest planned turnaround first), each trip in at most one pair. trips are in date and
-// departure order.
-func pairTrips(trips []tallyTrip) []tripPair {
-	type candidate struct {
-		tripPair
-		span int64 // return planned departure minus outward planned departure
-	}
-	var cands []candidate
+// across midnight), with a gap under 2 hours or one that cannot be measured. The gap is the return's
+// planned departure minus the outward's actual arrival, measurable only from a definite scan that
+// stored the arrival. A trip may sit in several candidates. trips are in date and departure order.
+func candidatePairs(trips []tallyTrip) []tripPair {
+	var pairs []tripPair
 	for i, o := range trips {
 		next := addDays(o.Date, 1)
-		start := brusselsToEpoch(o.Date, o.Dep)
 		for j := i + 1; j < len(trips) && trips[j].Date <= next; j++ {
 			r := trips[j]
 			if r.outbound == o.outbound || (r.Date == o.Date && r.Dep <= o.Dep) {
 				continue
 			}
-			// The log keeps the planned departure as HH:MM, resolved like check does: on the autumn
-			// change a departure in the repeated hour takes the first of its two instants.
-			departure := brusselsToEpoch(r.Date, r.Dep)
-			c := candidate{tripPair{i, j, nil}, departure - start}
+			p := tripPair{i, j, nil}
 			if o.Certainty.Definite && o.actualArrival != nil {
-				gap := departure - fromIso(*o.actualArrival)
+				// The log keeps the planned departure as HH:MM, resolved like check does: on the autumn
+				// change a departure in the repeated hour takes the first of its two instants.
+				gap := brusselsToEpoch(r.Date, r.Dep) - fromIso(*o.actualArrival)
 				if gap >= pairGapLimit*minuteMs {
 					continue
 				}
-				c.gap = &gap
+				p.gap = &gap
 			}
-			cands = append(cands, c)
+			pairs = append(pairs, p)
 		}
 	}
-	slices.SortStableFunc(cands, func(a, b candidate) int {
-		if (a.gap == nil) != (b.gap == nil) {
-			return boolRank(a.gap == nil) - boolRank(b.gap == nil)
-		}
-		if a.gap != nil {
-			return cmp.Compare(*a.gap, *b.gap)
-		}
-		return cmp.Compare(a.span, b.span)
-	})
-	var pairs []tripPair
-	used := make([]bool, len(trips))
-	for _, c := range cands {
-		if !used[c.outward] && !used[c.back] {
-			used[c.outward], used[c.back] = true, true
-			pairs = append(pairs, c.tripPair)
-		}
-	}
-	slices.SortFunc(pairs, func(a, b tripPair) int { return cmp.Compare(a.outward, b.outward) })
 	return pairs
 }
 
-// excludedPair reports two counted trips the 2-hour rule may exclude.
-func excludedPair(o, r tallyTrip, gap *int64, storeFlag *string) tallyPair {
+// excludedPair reports a candidate pair holding a confirmed 30+ minute delay. It is settled when both
+// trips are confirmed 30+ minute delays and the gap was measured; otherwise nextStep says what settles it.
+func excludedPair(o, r tallyTrip, oc, rc tallyClass, gap *int64, storeFlag *string) tallyPair {
 	p := tallyPair{
 		Date: o.Date, Outward: o, Return: r, OutwardArrival: o.actualArrival, ReturnDeparture: toIso(brusselsToEpoch(r.Date, r.Dep)),
 		Basis: pairBasis, WhichExcluded: "unspecified", Note: whichExcluded,
 		Rule: twoHourRule{twoHourRuleNL, twoHourRuleEN}, Source: compensationURLNL,
 	}
+	var steps []string
+	if oc != qualifyingTrip {
+		steps = append(steps, "for the outward trip, "+followUp(o, oc, storeFlag))
+	}
 	if gap != nil {
 		p.GapMinutes = ptr(floorDiv(*gap, minuteMs))
-	} else {
-		p.NextStep = "the outward actual arrival was scanned before sncb-delay stored it; rerun `" + scanCommand(o.Date, o.route(), storeFlag) + "`"
+	} else if oc != unknownTrip {
+		steps = append(steps, "the outward actual arrival was scanned before sncb-delay stored it; rerun `"+scanCommand(o.Date, o.route(), storeFlag)+"`")
 	}
+	if rc != qualifyingTrip {
+		steps = append(steps, "for the return trip, "+followUp(r, rc, storeFlag))
+	}
+	p.Settled, p.NextStep = len(steps) == 0, strings.Join(steps, ". ")
 	return p
 }
 
@@ -214,11 +210,11 @@ type tallyWindow struct {
 	Status        deadlineStatus `json:"status"`
 	DaysRemaining int            `json:"daysRemaining"`
 	Basis         string         `json:"basis"`
-	PendingPairs  int            `json:"pendingPairs,omitempty"`
 }
 
 // filingWindows splits the counted trips into deadlines' disjoint bundles, so a denser later bundle
-// never hides an earlier one that closes sooner. A bundle holds every trip dated first to last.
+// never hides an earlier one that closes sooner. A bundle holds every counted trip dated first to
+// last; no candidate pair touches them, so a later answer about another trip leaves it intact.
 // Open windows come first, soonest closing first; passed ones last.
 func filingWindows(qualifying []tallyTrip, today string) []tallyWindow {
 	out := []tallyWindow{}
@@ -227,11 +223,6 @@ func filingWindows(qualifying []tallyTrip, today string) []tallyWindow {
 		fw := filingWindow(w.First, bundleBasis)
 		w.Opens, w.Closes = fw.Opens, fw.Closes
 		w.Status, w.DaysRemaining = windowStatus(&fw.Opens, fw.Closes, today)
-		for _, t := range qualifying {
-			if t.PendingPair && t.Date >= w.First && t.Date <= w.Last {
-				w.PendingPairs++
-			}
-		}
 		out = append(out, w)
 	}
 	slices.SortStableFunc(out, func(a, b tallyWindow) int {
@@ -374,13 +365,12 @@ func runTally(args []string, d Deps) (any, error) {
 	if l != nil {
 		defer l.close()
 	}
-	trips, err := corridorTrips(l, c, legs, since, until)
+	// A day either side of the range, so a pair across a range boundary is seen.
+	trips, err := corridorTrips(l, c, legs, addDays(since, -1), addDays(until, 1))
 	if err != nil {
 		return nil, err
 	}
 
-	// Pair every trip that could count: a pair of two counted trips is excluded, and a pair with an
-	// unlogged or unknown side leaves its counted trip pending until the traveller or a rescan settles it.
 	var pool []tallyTrip
 	var classes []tallyClass
 	var reasons []string
@@ -389,47 +379,31 @@ func runTally(args []string, d Deps) (any, error) {
 			pool, classes, reasons = append(pool, t), append(classes, class), append(reasons, reason)
 		}
 	}
-	excluded, out := []tallyPair{}, make([]bool, len(pool))
-	// Upper bound on what may still count: each excluded pair keeps one delay, whichever the
-	// traveller decides, or both when its gap was never measured and may be 2 hours or more.
-	var possible []string
-	for _, p := range pairTrips(pool) {
+	inRange := func(i int) bool { return pool[i].Date >= since && pool[i].Date <= until }
+	excluded, paired := []tallyPair{}, make([]bool, len(pool))
+	for _, p := range candidatePairs(pool) {
 		o, r := p.outward, p.back
-		switch {
-		case classes[o] == qualifyingTrip && classes[r] == qualifyingTrip:
-			excluded = append(excluded, excludedPair(pool[o], pool[r], p.gap, storeFlag))
-			out[o], out[r] = true, true
-			possible = append(possible, pool[o].Date)
-			if p.gap == nil {
-				possible = append(possible, pool[r].Date)
-			}
-		case classes[o] == qualifyingTrip:
-			pool[o].PendingPair = true
-		case classes[r] == qualifyingTrip:
-			pool[r].PendingPair = true
+		paired[o], paired[r] = true, true
+		if (classes[o] == qualifyingTrip || classes[r] == qualifyingTrip) && (inRange(o) || inRange(r)) {
+			excluded = append(excluded, excludedPair(pool[o], pool[r], classes[o], classes[r], p.gap, storeFlag))
 		}
 	}
 	qualifying, unlogged, unknown := []tallyTrip{}, []tallyFollowUp{}, []tallyFollowUp{}
-	var settled []string // counted dates no pending pair can take away
+	var possible []string // every trip in range that may still count, paired or not: the upper bound
 	for i, t := range pool {
-		switch {
-		case out[i]:
-		case classes[i] == qualifyingTrip:
-			qualifying = append(qualifying, t)
-			if !t.PendingPair {
-				settled = append(settled, t.Date)
-			}
-		case classes[i] == unloggedHit:
-			unlogged = append(unlogged, tallyFollowUp{t, "", askTraveller(t, storeFlag)})
-		default:
-			next := "rerun `" + scanCommand(t.Date, t.route(), storeFlag) + "` and follow its nextStep"
-			if t.Log == logUnlogged {
-				next = askTraveller(t, storeFlag) + "; if confirmed, " + next
-			}
-			unknown = append(unknown, tallyFollowUp{t, reasons[i], next})
+		if !inRange(i) {
+			continue
 		}
-		if !out[i] {
-			possible = append(possible, t.Date)
+		possible = append(possible, t.Date)
+		switch classes[i] {
+		case qualifyingTrip:
+			if !paired[i] {
+				qualifying = append(qualifying, t)
+			}
+		case unloggedHit:
+			unlogged = append(unlogged, tallyFollowUp{t, "", followUp(t, unloggedHit, storeFlag)})
+		default:
+			unknown = append(unknown, tallyFollowUp{t, reasons[i], followUp(t, unknownTrip, storeFlag)})
 		}
 	}
 
@@ -437,7 +411,7 @@ func runTally(args []string, d Deps) (any, error) {
 	known := bestWindow(dates)
 	var reached *bool
 	switch {
-	case bestWindow(settled).Count >= frequentCount:
+	case known.Count >= frequentCount:
 		reached = ptr(true)
 	case bestWindow(possible).Count < frequentCount:
 		reached = ptr(false)
