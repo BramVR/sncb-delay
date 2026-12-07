@@ -256,8 +256,7 @@ func tripDates(trips []tallyTrip) []string {
 
 // tallyCorridor reads the corridor from --from/--to or from the profile's legs, with each leg's id by
 // routeID. A profile whose ticket has no frequent-delays track (see ticketTracks) is refused.
-func tallyCorridor(f flags, store string) (corridor, *profile, map[string]string, error) {
-	ids := loadStationIDs(store)
+func tallyCorridor(f flags, store string, ids stationIDs) (corridor, *profile, map[string]string, error) {
 	if f.str("profile") == nil {
 		from, err := required(f.str("from"), "--from", nil)
 		if err != nil {
@@ -296,7 +295,7 @@ func tallyCorridor(f flags, store string) (corridor, *profile, map[string]string
 	legs := map[string]string{}
 	var pairs []string
 	for _, leg := range p.Legs {
-		key := ids.routeID(route{leg.From, leg.To, leg.Dep}.key())
+		key := ids.routeID(route{leg.From, leg.To, leg.Dep})
 		if _, on := c.direction(key); !on {
 			pairs = append(pairs, leg.From+" – "+leg.To)
 		}
@@ -359,16 +358,16 @@ func runTally(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	store, storeFlag := d.store(f.str("store")), f.str("store")
-	c, p, legs, err := tallyCorridor(f, store)
-	if err != nil {
-		return nil, err
-	}
 	l, err := openLog(store, false)
 	if err != nil {
 		return nil, err
 	}
 	if l != nil {
 		defer l.close()
+	}
+	c, p, legs, err := tallyCorridor(f, store, logStations(l, store))
+	if err != nil {
+		return nil, err
 	}
 	// A day either side of the range, so a pair across a range boundary is seen.
 	after := addDays(until, 1)

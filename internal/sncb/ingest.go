@@ -312,6 +312,9 @@ func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool
 	if err != nil {
 		return nil, err
 	}
+	if err := reconcileLog(dir); err != nil {
+		return nil, err
+	}
 	stream, err := openInput(source, url, deps)
 	if err != nil {
 		return nil, err

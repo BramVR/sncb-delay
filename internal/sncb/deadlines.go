@@ -247,6 +247,13 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	store := d.store(f.str("store"))
+	l, err := openLog(store, false)
+	if err != nil {
+		return nil, err
+	}
+	if l != nil {
+		defer l.close()
+	}
 	var p *profile
 	var legs map[string]string
 	if f.str("profile") != nil {
@@ -259,18 +266,13 @@ func runDeadlines(args []string, d Deps) (any, error) {
 			return nil, err
 		}
 		p, legs = &loaded, map[string]string{}
-		ids := loadStationIDs(store)
+		ids := logStations(l, store)
 		for _, leg := range loaded.Legs {
-			legs[ids.routeID(route{leg.From, leg.To, leg.Dep}.key())] = leg.ID
+			legs[ids.routeID(route{leg.From, leg.To, leg.Dep})] = leg.ID
 		}
 	}
 	trips := []scannedTrip{}
-	l, err := openLog(store, false)
-	if err != nil {
-		return nil, err
-	}
 	if l != nil {
-		defer l.close()
 		if trips, err = l.scannedTrips(since, until); err != nil {
 			return nil, err
 		}

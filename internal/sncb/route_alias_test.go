@@ -949,3 +949,39 @@ func TestNameOfNoStationKeysAsTyped(t *testing.T) {
 		t.Errorf("rows: %v", got)
 	}
 }
+
+// A dated read searches the primary key's date index of each table, on every schema it reads.
+func TestDatedReadsUseTheDateIndex(t *testing.T) {
+	for _, write := range []func(Deps){
+		func(d Deps) { writeLogV2(t, d.StoreDir, berchemV2...) },
+		func(d Deps) {
+			writeLogV2(t, d.StoreDir, berchemV2...)
+			mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+		},
+	} {
+		d := profileDeps(t, nil)
+		write(d)
+		l, err := openLog(d.StoreDir, false)
+		if err != nil || l == nil {
+			t.Fatalf("open: %v %v", l, err)
+		}
+		for _, bounds := range [][2]string{{"2026-10-06", "2026-10-06"}, {"2026-10-06", ""}, {"", "2026-10-06"}} {
+			trips, tripArgs := tripsQuery(bounds[0], bounds[1])
+			scans, scanArgs := scansQuery(l.snap.version, bounds[0], bounds[1])
+			for _, q := range []struct {
+				query string
+				args  []any
+			}{{trips, tripArgs}, {scans, scanArgs}} {
+				var id, parent, unused int
+				var plan string
+				if err := l.snap.tx.QueryRow("EXPLAIN QUERY PLAN "+q.query, q.args...).Scan(&id, &parent, &unused, &plan); err != nil {
+					t.Fatal(err)
+				}
+				if !strings.HasPrefix(plan, "SEARCH ") || !strings.Contains(plan, "USING INDEX sqlite_autoindex_") || !strings.Contains(plan, "(date") {
+					t.Errorf("schema %d, %v: %s", l.snap.version, bounds, plan)
+				}
+			}
+		}
+		l.close()
+	}
+}
