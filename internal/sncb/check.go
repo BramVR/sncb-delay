@@ -273,8 +273,6 @@ type measured struct {
 	unknownActuals              []string
 	stranded                    *StationRef
 	ingestAdvice                string
-	offline                     bool
-	nowMs                       int64
 	delayMinutes                *int
 	fastestAlternative          *Alternative
 	fasterIfOnTime              *Alternative
@@ -300,19 +298,8 @@ func certaintyOf(m measured) Certainty {
 		reasons = append(reasons, fmt.Sprintf("the journey has not finished yet (forecast arrival %s)", localTime(fromIso(*m.forecastArrival))))
 		steps.add("Rerun after arrival.")
 	default:
+		// The steps are the notes' own; why a source lacked the time is in actuals.tried, not guessed here.
 		reasons = append(reasons, unknownArrival(m))
-		rerun := "Rerun"
-		if m.offline {
-			rerun += " without --offline"
-		}
-		// Before the planned arrival no certificate or official record exists yet.
-		if m.nowMs < fromIso(m.plannedArrival) {
-			steps.add(rerun + " after arrival.")
-			break
-		}
-		if m.offline {
-			steps.add(rerun + ".")
-		}
 		if m.ingestAdvice != "" {
 			steps.add(m.ingestAdvice)
 		}
@@ -386,15 +373,10 @@ func unknownArrival(m measured) string {
 	case m.stranded != nil:
 		gap = "no catchable alternative found from " + m.stranded.Name
 	}
-	switch {
-	case m.basis != "irail":
+	if m.basis != "irail" {
 		return fmt.Sprintf("the actual arrival is unknown: %s in the Infrabel data for %s", gap, m.date)
-	case m.offline:
-		return fmt.Sprintf("the actual arrival is unknown: %s on %s; no official actuals are stored for that date, and realtime was not asked for (--offline)", gap, m.date)
-	case m.nowMs < fromIso(m.plannedArrival):
-		return fmt.Sprintf("the journey has not reached its planned arrival (%s) yet: %s", localTime(fromIso(m.plannedArrival)), gap)
 	}
-	return fmt.Sprintf("the actual arrival is unknown: %s on %s; no official actuals are stored for that date, and iRail returned no realtime for it (iRail keeps realtime for about 2 days)", gap, m.date)
+	return fmt.Sprintf("the actual arrival is unknown: %s on %s, and no official actuals are stored for that date", gap, m.date)
 }
 
 // legsTaken: the planned legs up to the reroute, then the alternative's legs.
@@ -776,7 +758,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
 		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
 	}
-	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, q.offline, ctx.now(), delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
+	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

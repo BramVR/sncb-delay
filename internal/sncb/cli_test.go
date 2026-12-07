@@ -182,21 +182,15 @@ func TestObservedRepeatedHourGivesOnlyTheRepeatedHourReason(t *testing.T) {
 // steps that settle it (#51).
 func TestCheckWithoutActualArrivalIsNotDefinite(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		now    string
-		args   []string
-		steps  []string
-		absent []string
+		name  string
+		now   string
+		args  []string
+		steps []string
 	}{
 		{"no actuals", goldenNow, append(slices.Clone(acceptance), "--ticket", "flex"),
-			[]string{"sncb-delay ingest --month 2026-12", delayCertificateURL, "--actuals FILE", `--delay "TRAIN=MIN"`, "--observed-arrival HH:MM"}, nil},
+			[]string{"sncb-delay ingest --month 2026-12", delayCertificateURL, "--actuals FILE", `--delay "TRAIN=MIN"`, "--observed-arrival HH:MM"}},
 		{"not finished", "2026-12-06T10:00:00+01:00", []string{"check", "--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06", "--delay", "IC 4230=70"},
-			[]string{"Rerun after arrival."}, nil},
-		// Before the planned arrival no certificate exists yet.
-		{"before planned arrival", "2026-12-06T10:00:00+01:00", []string{"check", "--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06"},
-			[]string{"Rerun after arrival."}, []string{delayCertificateURL}},
-		{"offline", goldenNow, []string{"check", "--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06", "--offline"},
-			[]string{"Rerun without --offline after arrival."}, []string{delayCertificateURL}},
+			[]string{"Rerun after arrival."}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := testDeps(t, nil)
@@ -213,11 +207,6 @@ func TestCheckWithoutActualArrivalIsNotDefinite(t *testing.T) {
 			for _, want := range tc.steps {
 				if !strings.Contains(steps, want) {
 					t.Errorf("nextSteps lack %q: %v", want, certainty["nextSteps"])
-				}
-			}
-			for _, unwanted := range tc.absent {
-				if strings.Contains(steps, unwanted) {
-					t.Errorf("nextSteps hold %q: %v", unwanted, certainty["nextSteps"])
 				}
 			}
 		})

@@ -77,7 +77,7 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
 - `--offline` ignores iRail realtime and uses the timetable only (useful with manual actuals).
 - `rulesVersion` (integer, currently `3`) names the rules that computed the document; the schema stays `check@1`. Version 2: actual times in the repeated autumn hour read as missing (see `ingest`), so `claim` trusts the `certainty` of version 2 and later. Version 3: a `flex` ticket gets the `frequent-delays` track. Older documents have no `rulesVersion`.
 - `planned.basis` says where the planned itinerary came from: `irail` (live path), `irail-timetable` or `infrabel-planned` (cached dates).
-- `certainty` says whether the measured delay may be taken as proof: `{ "definite", "reasons", "nextSteps" }`. It is `definite: false`, with one reason each, when `actualArrival` is `null` (a train on the plan has no actual time, or a missed leg has no catchable alternative: the steps are the `ingest` command that covers the date, if any, and the delay certificate with manual actuals, plus a rerun without `--offline` when realtime was skipped; before the planned arrival, or while the journey has not finished, the step is to rerun after arrival), when the itinerary was derived from Infrabel data (`infrabel-planned`), when the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`) or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30-59, 60+), when the cached alternative search skipped a stop missing its official time, when iRail failed during the search for a faster alternative on a date with no cached Infrabel data (a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept; rerun when iRail answers), or when a manual observed arrival that sets the arrival falls in the repeated autumn hour, or when one sets it in a minute before the trains taken arrive and puts the delay in another band. `check` decides it once; `scan` reports such a date `unknown` with those reasons and `claim` refuses it.
+- `certainty` says whether the measured delay may be taken as proof: `{ "definite", "reasons", "nextSteps" }`. It is `definite: false`, with one reason each, when `actualArrival` is `null` (a train on the plan has no actual time, or a missed leg has no catchable alternative: the steps are the `ingest` command that covers the date, if any, and the delay certificate with manual actuals, as in `notes`; or the journey has not finished yet: rerun after arrival), when the itinerary was derived from Infrabel data (`infrabel-planned`), when the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`) or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30-59, 60+), when the cached alternative search skipped a stop missing its official time, when iRail failed during the search for a faster alternative on a date with no cached Infrabel data (a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept; rerun when iRail answers), or when a manual observed arrival that sets the arrival falls in the repeated autumn hour, or when one sets it in a minute before the trains taken arrive and puts the delay in another band. `check` decides it once; `scan` reports such a date `unknown` with those reasons and `claim` refuses it.
 - On the autumn clock change a `--dep` in the repeated hour (02:00-02:59) names two instants. When departures at both match, `check` exits 2 with `ambiguous_departure`, listing each (`departure`, `utcOffset`, `trains`) in `error.departures`, and never picks one by response order; `scan` reports that date `unknown`. Only matches at different UTC offsets are ambiguous: several trains in the same minute at one offset (11:41:00 and 11:41:24) are not, and the earliest planned arrival among them is the plan.
 - When actuals are unavailable for a past date that is not cached, `notes` say which `ingest` command covers it, or when Infrabel will publish that month.
 - Exit codes and error shape: see [Output and exit codes](#output-and-exit-codes).
@@ -178,7 +178,7 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
   "certainty": {
     "definite": false,
     "reasons": [
-      "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail returned no realtime for it (iRail keeps realtime for about 2 days)"
+      "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date"
     ],
     "nextSteps": [
       "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
@@ -444,13 +444,13 @@ The check above without actuals is refused (golden `claim-unknown-arrival.out`, 
 {
   "error": {
     "code": "claim_not_eligible",
-    "message": "not claiming: actual arrival is unknown; the result is not definite: the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail returned no realtime for it (iRail keeps realtime for about 2 days); pass --force to print the values anyway",
+    "message": "not claiming: actual arrival is unknown; the result is not definite: the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date; pass --force to print the values anyway",
     "actualArrival": null,
     "delayMinutes": null,
     "certainty": {
       "definite": false,
       "reasons": [
-        "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04; no official actuals are stored for that date, and iRail returned no realtime for it (iRail keeps realtime for about 2 days)"
+        "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date"
       ],
       "nextSteps": [
         "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",

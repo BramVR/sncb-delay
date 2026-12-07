@@ -58,7 +58,7 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
-      "the actual arrival is unknown: no actual time for S1 1990 on 2026-10-25; no official actuals are stored for that date, and iRail returned no realtime for it (iRail keeps realtime for about 2 days)"
+      "the actual arrival is unknown: no actual time for S1 1990 on 2026-10-25, and no official actuals are stored for that date"
     ],
     "nextSteps": [
       "Run `sncb-delay ingest --month 2026-10` to load official Infrabel actuals for this date, then rerun.",
