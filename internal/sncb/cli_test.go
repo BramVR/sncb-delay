@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -174,5 +175,40 @@ func TestObservedRepeatedHourGivesOnlyTheRepeatedHourReason(t *testing.T) {
 	reasons := fmt.Sprint(certainty["reasons"])
 	if certainty["definite"] != false || !strings.Contains(reasons, "repeated by the autumn clock change") || strings.Contains(reasons, "matches no train") {
 		t.Fatalf("certainty: %v", certainty)
+	}
+}
+
+// A check with no actual arrival proves no delay, so it is never definite: certainty names why and the
+// steps that settle it (#51).
+func TestCheckWithoutActualArrivalIsNotDefinite(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		now   string
+		args  []string
+		steps []string
+	}{
+		{"no actuals", goldenNow, append(slices.Clone(acceptance), "--ticket", "flex"),
+			[]string{"sncb-delay ingest --month 2026-12", delayCertificateURL, "--actuals FILE", `--delay "TRAIN=MIN"`, "--observed-arrival HH:MM"}},
+		{"not finished", "2026-12-06T10:00:00+01:00", []string{"check", "--date", "2026-12-06", "--from", "Puurs", "--to", "Turnhout", "--dep", "09:06", "--delay", "IC 4230=70"},
+			[]string{"Rerun after arrival."}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := testDeps(t, nil)
+			d.Now = func() int64 { return epochMs(t, tc.now) }
+			out := mustRun(t, tc.args, d, 0)
+			if out["actualArrival"] != nil {
+				t.Fatalf("actualArrival %v, want null", out["actualArrival"])
+			}
+			certainty := out["certainty"].(map[string]any)
+			reasons, steps := fmt.Sprint(certainty["reasons"]), fmt.Sprint(certainty["nextSteps"])
+			if certainty["definite"] != false || !strings.Contains(reasons, "arrival") {
+				t.Fatalf("certainty: %v", certainty)
+			}
+			for _, want := range tc.steps {
+				if !strings.Contains(steps, want) {
+					t.Errorf("nextSteps lack %q: %v", want, certainty["nextSteps"])
+				}
+			}
+		})
 	}
 }
