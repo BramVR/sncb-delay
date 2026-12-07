@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // On 2026-10-15 trains leave Puurs for Turnhout at 17:06 and 18:06 (iRail timetable) and 17:36
@@ -298,5 +299,62 @@ func TestIrailClientKeepsRecentRepliesOnly(t *testing.T) {
 	c.get("u0")
 	if len(calls) != keptReplies+2 {
 		t.Fatalf("requests: %d", len(calls))
+	}
+}
+
+// A kept reply reads as it did when fetched: a forecast arrival must not become an actual because the
+// clock passed it while the run went on.
+func TestIrailClientKeptReplyKeepsItsForecast(t *testing.T) {
+	const arrival = 1_800_000_000
+	body := fmt.Sprintf(`{"connection":[{"departure":{"station":"A","stationinfo":{"id":"a"},"time":"%d","delay":"0","canceled":"0","vehicle":"BE.NMBS.IC1","vehicleinfo":{"shortname":"IC 1"}},"arrival":{"station":"B","stationinfo":{"id":"b"},"time":"%d","delay":"600","canceled":"0"}}]}`, arrival-3600, arrival)
+	now := int64(arrival*1000 + 599_000)
+	c := newIrailClient(func(string, map[string]string) (*Response, error) {
+		return &Response{200, io.NopCloser(strings.NewReader(body))}, nil
+	}, 0, func() int64 { return now })
+	first, err := c.connections("a", "b", 0, true)
+	if err != nil || !first.Journeys[0].last().To.Forecast {
+		t.Fatalf("fresh reply: %v %+v", err, first)
+	}
+	now += 2000
+	again, err := c.connections("a", "b", 0, true)
+	if err != nil || !again.Journeys[0].last().To.Forecast {
+		t.Errorf("kept reply read at a later clock turned its forecast into an actual: %+v", again)
+	}
+}
+
+// In the repeated autumn hour the iRail URL's HH:MM names the first pass only, so a page asked for the
+// second pass can repeat the first. Such a list may miss a departure: one listed departure must not
+// resolve the window.
+func TestWindowPagingStuckInTheAutumnHourStaysOpen(t *testing.T) {
+	dep := time.Date(2026, 10, 25, 0, 50, 0, 0, time.UTC).Unix() // 02:50+02:00, first pass
+	page := fmt.Sprintf(`{"connection":[{"departure":{"station":"Puurs","stationinfo":{"id":"BE.NMBS.008821980"},"time":"%d","delay":"0","canceled":"0","vehicle":"BE.NMBS.S321","vehicleinfo":{"shortname":"S32 1"}},"arrival":{"station":"Turnhout","stationinfo":{"id":"BE.NMBS.008821659"},"time":"%d","delay":"0","canceled":"0"}}]}`, dep, dep+5400)
+	d := testDeps(t, nil)
+	d.Fetch = func(string, map[string]string) (*Response, error) {
+		return &Response{200, io.NopCloser(strings.NewReader(page))}, nil
+	}
+	doc := mustRun(t, checkArgs("2026-10-25", "--dep-from", "02:30", "--dep-to", "02:59"), d, 2)
+	e := doc["error"].(map[string]any)
+	if e["code"] != "ambiguous_window" || !strings.Contains(e["message"].(string), "second pass") {
+		t.Fatalf("a stuck page resolved the window: %v", doc)
+	}
+	if got := departuresOf(candidatesOf(t, e["candidates"])); !slices.Equal(got, []any{"02:50"}) {
+		t.Errorf("candidates %v", got)
+	}
+}
+
+// The confirm command a window prints must write to the store the window read.
+func TestWindowConfirmHintsCarryTheStore(t *testing.T) {
+	d := octDeps(t, nil)
+	store := d.StoreDir
+	d.StoreDir = filepath.Join(t.TempDir(), "elsewhere")
+	doc := mustRun(t, checkArgs("2026-10-15", "--dep", "17:06", "--window", "60", "--store", store), d, 2)
+	steps := fmt.Sprint(doc["error"].(map[string]any)["nextSteps"])
+	if !strings.Contains(steps, "--dep HH:MM --store "+shellQuote(store)) {
+		t.Errorf("check hint: %s", steps)
+	}
+	scanDoc := mustRun(t, append([]string{"scan", "--since", "2026-10-15", "--until", "2026-10-15", "--dep", "17:06", "--window", "60", "--store", store}, octTrip...), d, 0)
+	day := scanDoc["days"].([]any)[0].(map[string]any)
+	if day["status"] != "needs-choice" || !strings.Contains(day["nextStep"].(string), "--store "+shellQuote(store)) {
+		t.Errorf("scan hint: %v", day)
 	}
 }

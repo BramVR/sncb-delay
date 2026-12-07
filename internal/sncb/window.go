@@ -109,11 +109,11 @@ func projectAll(date string, cands []candidateCheck, nowMs int64) []windowCandid
 	return out
 }
 
-// windowChecks is every departure listed in a window. irailFailure is set when the iRail timetable
-// could not be read: the list then holds only trains Infrabel saw run, and may miss a canceled one.
+// windowChecks is every departure listed in a window. incomplete, when set, says why the list may miss
+// one (iRail failed and only Infrabel's trains that ran are listed, or paging hit the autumn hour).
 type windowChecks struct {
-	cands        []candidateCheck
-	irailFailure string
+	cands      []candidateCheck
+	incomplete string
 }
 
 // resolveWindow returns the departure the traveller took only when the window leaves no choice: the
@@ -121,7 +121,7 @@ type windowChecks struct {
 // latest or most delayed.
 func resolveWindow(w windowChecks) *candidateCheck {
 	cands := w.cands
-	if len(cands) == 1 && w.irailFailure == "" {
+	if len(cands) == 1 && w.incomplete == "" {
 		return &cands[0]
 	}
 	var confirmed *candidateCheck
@@ -162,11 +162,11 @@ func windowEnd(date, hhmm string) int64 {
 // times leave q.from on an itinerary to q.to (a direct check finds those too). An iRail page holds six
 // connections, so it asks again from the minute after a page's last departure until one passes the
 // window. nearest is what to show when the window holds no departure; irailFailure is set when
-// iRail failed and the minutes come from the store alone.
-func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure string, err error) {
+// iRail failed and the minutes come from the store alone, gap when paging could not reach every minute.
+func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure, gap string, err error) {
 	day, err := ctx.day(q.date)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", "", err
 	}
 	found := newSet()
 	inWindow := func(ms int64) bool {
@@ -180,7 +180,7 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 			// Without the day, a direct check fails the same way; with it, Infrabel still lists the trains.
 			ce, isIrail := asCliError(err, "irail_error")
 			if !isIrail || day == nil {
-				return nil, nil, "", err
+				return nil, nil, "", "", err
 			}
 			irailFailure = ce.Message
 			break
@@ -197,6 +197,12 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 			last = max(last, ms)
 		}
 		if last < at {
+			// A page that does not move past the asked minute is the end of the day, unless it repeats an
+			// earlier page: in the autumn hour the URL's HH:MM cannot name the second pass, so departures
+			// in it may be missing, and the list is incomplete like one iRail failed to give.
+			if len(c.Journeys) > 0 {
+				gap = autumnGap
+			}
 			break
 		}
 		at = (floorDiv(last, minuteMs) + 1) * minuteMs
@@ -217,18 +223,18 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		}
 		// A station Infrabel cannot name fails a direct check only when iRail lists no departure either.
 		if err != nil && found.size() == 0 {
-			return nil, nil, "", err
+			return nil, nil, "", "", err
 		}
 	}
 	minutes = found.values()
 	slices.Sort(minutes)
-	return minutes, nearest, irailFailure, nil
+	return minutes, nearest, irailFailure, gap, nil
 }
 
 // checkEach runs a direct check of every departure in the window, in departure order. A minute whose
 // check finds no departure is dropped; any other error stays as that candidate's result.
 func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks, error) {
-	minutes, nearest, irailFailure, err := windowMinutes(q, w, ctx)
+	minutes, nearest, irailFailure, gap, err := windowMinutes(q, w, ctx)
 	if err != nil {
 		return windowChecks{}, err
 	}
@@ -251,9 +257,17 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks
 	}
 	switch {
 	case len(cands) > 0:
-		return windowChecks{cands, irailFailure}, nil
+		if irailFailure != "" {
+			gap = storeOnly(irailFailure)
+		}
+		return windowChecks{cands, gap}, nil
 	case irailFailure != "":
 		return windowChecks{}, windowUnknown(q, w, irailFailure, nearest)
+	case gap != "":
+		return windowChecks{}, cliError("itinerary_unknown",
+			fmt.Sprintf("%s; no departure from %s to %s between %s and %s on %s was found before it", gap, q.from, q.to, w.From, w.To, q.date),
+			KV{"window", w},
+			KV{"nextSteps", []string{fmt.Sprintf("Get the delay certificate for the train you took (%s, about 7 days back) and rerun check with its --dep.", delayCertificateURL)}})
 	}
 	e := cliError("no_matching_departure", fmt.Sprintf("no connection from %s to %s departs between %s and %s on %s", q.from, q.to, w.From, w.To, q.date),
 		KV{"window", w}, KV{"nearest", nearestList(nearest)})
@@ -304,15 +318,24 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 		}
 		return c.check, nil
 	}
-	return nil, ambiguousWindow(q, w, found.irailFailure, projectAll(q.date, found.cands, ctx.now()))
+	return nil, ambiguousWindow(q, w, found.incomplete, projectAll(q.date, found.cands, ctx.now()), ctx.storeFlag)
 }
 
-// incomplete says why a list of departures read from the store alone may miss one.
-func incomplete(irailFailure string) string {
+// autumnGap: the iRail URL names a wall-clock minute, so paging cannot reach the second pass of the
+// repeated autumn hour; a page that repeats an earlier one says so.
+const autumnGap = "the iRail timetable cannot page into the second pass of the hour repeated by the autumn clock change, so a departure in it may be missing"
+
+// storeOnly says why a list of departures read from the store alone may miss one.
+func storeOnly(irailFailure string) string {
 	return fmt.Sprintf("iRail failed (%s), so these are the trains Infrabel saw run: a train canceled that day is missing", irailFailure)
 }
 
-func ambiguousWindow(q checkQuery, w departureWindow, irailFailure string, cands []windowCandidate) *CliError {
+// confirmHint is the log confirm command for one of a window's departures, the store included.
+func confirmHint(date, from, to string, storeFlag *string) string {
+	return logCommand("confirm", date, route{from, to, "HH:MM"}, storeFlag)
+}
+
+func ambiguousWindow(q checkQuery, w departureWindow, incomplete string, cands []windowCandidate, storeFlag *string) *CliError {
 	list := make([]string, len(cands))
 	for i, c := range cands {
 		list[i] = c.Departure
@@ -324,10 +347,10 @@ func ambiguousWindow(q checkQuery, w departureWindow, irailFailure string, cands
 	if len(cands) == 1 {
 		listed = fmt.Sprintf("1 departure from %s to %s leaves", q.from, q.to)
 	}
-	if irailFailure != "" {
-		listed = incomplete(irailFailure) + "; " + listed
+	if incomplete != "" {
+		listed = incomplete + "; " + listed
 	}
-	confirm := fmt.Sprintf("sncb-delay log confirm --date %s --from %s --to %s --dep HH:MM", q.date, shellQuote(q.from), shellQuote(q.to))
+	confirm := confirmHint(q.date, q.from, q.to, storeFlag)
 	e := cliError("ambiguous_window",
 		fmt.Sprintf("%s between %s and %s on %s: %s; sncb-delay does not guess which one the traveller took", listed, w.From, w.To, q.date, strings.Join(list, ", ")),
 		KV{"window", w},

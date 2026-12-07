@@ -98,6 +98,7 @@ type checkContext struct {
 	irail     *irailClient
 	now       func() int64
 	store     string
+	storeFlag *string // --store as given, for commands the output tells the traveller to run
 	places    *Stations
 	placesErr error
 }

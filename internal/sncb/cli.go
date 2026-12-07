@@ -256,7 +256,7 @@ func (d Deps) store(flag *string) string {
 }
 
 func (d Deps) context(store *string) *checkContext {
-	return &checkContext{irail: newIrailClient(d.Fetch, d.MinInterval, d.Now), now: d.Now, store: d.store(store)}
+	return &checkContext{irail: newIrailClient(d.Fetch, d.MinInterval, d.Now), now: d.Now, store: d.store(store), storeFlag: store}
 }
 
 func readOrFail(d Deps, pathOrDash, flag string) (string, error) {

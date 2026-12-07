@@ -213,7 +213,7 @@ func errorDay(date string, ce *CliError, nowMs int64) ScanDay {
 
 // needsChoiceDay is a window day where the travel log names no single departure: no delay is
 // reported for it, and it counts toward no claim.
-func needsChoiceDay(q scanQuery, date string, found windowChecks) ScanDay {
+func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *string) ScanDay {
 	cands := found.cands
 	deps, confirmed := make([]string, len(cands)), 0
 	log := cands[0].log
@@ -235,10 +235,10 @@ func needsChoiceDay(q scanQuery, date string, found windowChecks) ScanDay {
 	default:
 		listed += "none of them"
 	}
-	if found.irailFailure != "" {
-		listed = incomplete(found.irailFailure) + "; " + listed
+	if found.incomplete != "" {
+		listed = found.incomplete + "; " + listed
 	}
-	confirm := fmt.Sprintf("sncb-delay log confirm --date %s --from %s --to %s --dep HH:MM", date, shellQuote(q.From), shellQuote(q.To))
+	confirm := confirmHint(date, q.From, q.To, storeFlag)
 	return ScanDay{
 		Date: date, Weekday: weekdayOf(date), Status: "needs-choice", Log: log,
 		Reason:   listed + "; sncb-delay does not guess which one the traveller took",
@@ -324,7 +324,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			day = errorDay(d.date, d.none, ctx.now())
 			day.Log = statusOn(statuses[anchor.key()], d.date)
 		case resolved == nil:
-			day = needsChoiceDay(q, d.date, d.windowChecks)
+			day = needsChoiceDay(q, d.date, d.windowChecks, ctx.storeFlag)
 		case resolved.err != nil:
 			day = errorDay(d.date, resolved.err, ctx.now())
 			day.Log = resolved.log

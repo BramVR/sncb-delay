@@ -206,7 +206,8 @@ type irailClient struct {
 	last        time.Time
 	// A window lists departures with the same request a check of its first departure makes, so recent
 	// good replies are kept by URL; a failure is retried by the next caller. Bounded: a year-long scan
-	// must not hold every reply.
+	// must not hold every reply. A kept reply is read at its fetch time, so a forecast in it never
+	// turns into an actual because the clock moved on.
 	replies map[string]irailReply
 	order   []string
 }
@@ -214,8 +215,9 @@ type irailClient struct {
 const keptReplies = 32
 
 type irailReply struct {
-	text string
-	body any
+	text      string
+	body      any
+	fetchedMs int64
 }
 
 func newIrailClient(fetch Fetch, minInterval time.Duration, now func() int64) *irailClient {
@@ -231,9 +233,9 @@ func readAllString(r io.ReadCloser) (string, error) {
 	return string(b), err
 }
 
-func (c *irailClient) get(rawURL string) (string, any, error) {
+func (c *irailClient) get(rawURL string) (irailReply, error) {
 	if r, ok := c.replies[rawURL]; ok {
-		return r.text, r.body, nil
+		return r, nil
 	}
 	for attempt := 0; ; attempt++ {
 		if wait := time.Until(c.last.Add(c.minInterval)); wait > 0 {
@@ -246,7 +248,7 @@ func (c *irailClient) get(rawURL string) (string, any, error) {
 			text, err = readAllString(res.Body)
 		}
 		if err != nil {
-			return "", nil, cliError("irail_error", "iRail request failed: "+err.Error(), KV{"url", rawURL})
+			return irailReply{}, cliError("irail_error", "iRail request failed: "+err.Error(), KV{"url", rawURL})
 		}
 		retryable := res.Status == 429 || res.Status >= 500
 		body, perr := parseJSON(text)
@@ -255,12 +257,13 @@ func (c *irailClient) get(rawURL string) (string, any, error) {
 				delete(c.replies, c.order[0])
 				c.order = c.order[1:]
 			}
-			c.replies[rawURL] = irailReply{text, body}
+			r := irailReply{text, body, c.now()}
+			c.replies[rawURL] = r
 			c.order = append(c.order, rawURL)
-			return text, body, nil
+			return r, nil
 		}
 		if attempt >= 1 {
-			return "", nil, cliError("irail_error", "iRail request failed (HTTP "+strconv.Itoa(res.Status)+"): "+truncateUTF16(text, 200), KV{"url", rawURL})
+			return irailReply{}, cliError("irail_error", "iRail request failed (HTTP "+strconv.Itoa(res.Status)+"): "+truncateUTF16(text, 200), KV{"url", rawURL})
 		}
 		c.sleep(time.Second)
 	}
@@ -269,9 +272,9 @@ func (c *irailClient) get(rawURL string) (string, any, error) {
 // connections asks iRail for connections; realtime false asks for the timetable only.
 func (c *irailClient) connections(from, to string, atMs int64, realtime bool) (Connections, error) {
 	u := connectionsURL(from, to, atMs)
-	text, body, err := c.get(u)
+	r, err := c.get(u)
 	if err != nil {
 		return Connections{}, err
 	}
-	return parseConnections(u, text, body, realtime, c.now())
+	return parseConnections(u, r.text, r.body, realtime, r.fetchedMs)
 }
