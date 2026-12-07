@@ -75,13 +75,13 @@
     <section id="rule" aria-labelledby="rule-h">
       <h2 id="rule-h">The frequent-delays rule</h2>
       <ul>
-        <li>Season tickets only: pass <code>--ticket season</code>. A Flex ticket or a Half-Time season ticket (<code>--ticket flex</code>) gets only the <span data-fact="long-threshold">60</span>-minute track.</li>
+        <li>Season tickets only: pass <code>--ticket season</code>, or <code>--ticket flex</code> for a Flex / Half-Time season ticket. Other tickets (<code>single</code>, <code>return</code>, <code>student-flex</code>) get only the <span data-fact="long-threshold">60</span>-minute track.</li>
         <li>At least <span data-fact="freq-count">10</span> delays of minimum <span data-fact="freq-threshold">30</span> minutes on the same route within <span data-fact="freq-window-months">6</span> months.</li>
         <li><span data-fact="freq-rate">50%</span> of the journey price per qualifying delay.</li>
         <li>File between <span data-fact="filing-opens-months">6</span> and <span data-fact="filing-closes-months">9</span> months after the first qualifying delay.</li>
         <li>No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. <code>scan</code> counts one departure time and does not check this; <code>tally</code> does, across both directions.</li>
       </ul>
-      <p>Source: the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a>, read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. The page does not say outright whether a Half-Time season ticket counts toward frequent delays. It asks you to note your "MoBIB or Flex season ticket number"; the tool has no ticket type for a Flex season ticket.</p>
+      <p>Source: the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a>, read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. A Flex / Half-Time season ticket counts here too, an owner decision of 2026-12-07 backed by the page. Under "Herhaaldelijke vertragingen" the NL page asks you to note your "MoBIB of Flex abonnementnummer" (EN "MoBIB or Flex season ticket number"), excludes only "Als je NIET reisde met een abonnement" (EN "if you did NOT travel with a season ticket"), and gives the rate as "Je hebt een abonnement. Vanaf 10 vertragingen van minimaal 30 minuten: compensatie van 50% per vertraging op basis van de prijs van je traject".</p>
       <h3>Dutch and English wording differ</h3>
       <p>The NL page says "minstens 10 vertragingen van minimum 30 minuten" (at least 10 delays of minimum 30 minutes), which the tool follows. The EN page says "once you have accumulated 10 delays within a 6-month period" and "Delays of more than 30 minutes are reimbursed at 50%".</p>
     </section>
@@ -122,7 +122,7 @@
           "basis": "if this trip is the first qualifying delay"
         },
         "conditions": [
-          "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
           "50% of the journey price per qualifying delay.",
           "File between 6 and 9 months after the first qualifying delay.",
           "A single check only tells whether this trip counts as one qualifying delay."
@@ -167,7 +167,7 @@
     },
     "reached": false,
     "conditions": [
-      "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
       "50% of the journey price per qualifying delay.",
       "File between 6 and 9 months after the first qualifying delay.",
       "A single check only tells whether this trip counts as one qualifying delay."

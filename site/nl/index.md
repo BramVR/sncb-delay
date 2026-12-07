@@ -26,7 +26,7 @@ Bron: de [officiële compensatiepagina van de NMBS](https://www.belgiantrain.be/
 
 ## Treinabonnement: frequente vertragingen
 
-- Alleen voor treinabonnementen (`--ticket season`): minstens 10 vertragingen van minimum 30 minuten op hetzelfde traject binnen 6 maanden. Een Flex-ticket of een Halftijds Abonnement (`--ticket flex`) krijgt alleen de regel van 60 minuten.
+- Alleen voor treinabonnementen (`--ticket season`, of `--ticket flex` voor een Flex- of Halftijds Abonnement): minstens 10 vertragingen van minimum 30 minuten op hetzelfde traject binnen 6 maanden. Andere vervoerbewijzen (`single`, `return`, `student-flex`) krijgen alleen de regel van 60 minuten. Dat een Flex- of Halftijds Abonnement meetelt, is een beslissing van de eigenaar van 2026-12-07, gesteund door de pagina: onder "Herhaaldelijke vertragingen" vraagt ze je "MoBIB of Flex abonnementnummer" en sluit ze alleen uit "Als je NIET reisde met een abonnement".
 - Per vertraging krijg je 50% van de prijs van de reis terug.
 - Je dient die aanvraag in tussen 6 en 9 maanden na de eerste vertraging.
 - Geen compensatie als zowel je heen- als je terugreis vertraging had en er minder dan 2 uur zat tussen je aankomst op de heenreis en je vertrek op de terugreis. `sncb-delay` controleert dat niet.

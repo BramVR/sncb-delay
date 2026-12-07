@@ -35,9 +35,11 @@ func oracleBand(minutes int64) int {
 	return 0
 }
 
-// Oracle: track thresholds per ticket (README, Compensation rules).
+// Oracle: track thresholds per ticket (README, Compensation rules: "`frequent-delays`, season tickets
+// only: `season` and `flex`").
 func oracleThresholds(ticket string) []int64 {
-	if ticket == "season" {
+	switch ticket {
+	case "season", "flex":
 		return []int64{60, 30}
 	}
 	return []int64{60}

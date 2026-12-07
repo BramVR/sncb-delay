@@ -6,7 +6,7 @@
 
 - `scan-status`: `days[].status` is `delayed`, `ok`, `no-departure` or `unknown`, with `reason` and `nextStep`.
 - `scan-claims`: `claims[]` per 60+ minute definite date, with `deadlinePassed`.
-- `scan-frequent`: `frequentDelays` for season tickets (30+ minute dates; `reached: null` while unknown days could still make 10 in 6 months).
+- `scan-frequent`: `frequentDelays` for season tickets (`appliesToTicket` true for `season` and `flex`; 30+ minute dates; `reached: null` while unknown days could still make 10 in 6 months).
 - `scan-log`: `days[].log`, `claims[].log` and `summary.log` from the travel log (`confirmed`, `skipped`, `unlogged`). See [log](log.md).
 - `scan-caveat`: `caveat` says a late train is not proof the traveller rode it.
 - `scan-usage`: over 366 days, `--since` after `--until`, bad `--weekdays`: exit 1.

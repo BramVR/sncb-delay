@@ -199,7 +199,7 @@ sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM
                  [--store DIR]
 ```
 
-For a `season` ticket: `scan` every departure the traveller takes in both directions, `log confirm` or `log skip` each date with the traveller, then run `tally`. Trips between the two stations count in either direction and at any departure. Report `bestWindow.count` and `needed`; ask about each `unloggedDelayed` trip and follow each `unknown` trip's `nextStep`, since either can still change the answer while `reached` is `null`; excluded pairs alone can also keep it `null`, and only `true` means 10 count for sure. Show each `excluded` pair (an outward and a return trip less than 2 hours apart, same day or across midnight, `gapMinutes`) with its `rule`, and let the traveller decide which one is out of their claim; tally leaves both out on every run, and a trip can be in several pairs. A pair with `settled: false` has an unlogged or unknown trip or an unmeasured gap: run its `nextStep`. tally pairs only trips that could each count (30+ minutes; confirmed, unlogged or unknown), while the official text says "vertraging" with no threshold, so tell the traveller NMBS may still apply the rule when the other trip was late by less than 30 minutes. Once 10 count, give each `filingWindows` entry, not passed ones first by closing date, passed last: file between `opens` and `closes`. Each window's delays are settled and in no pair, so later answers about other trips never invalidate it. Another ticket exits 1 with `track_not_applicable`; run `deadlines` instead. Nothing is filed and there are no amounts.
+For a `season` or `flex` (Flex / Half-Time season) ticket: `scan` every departure the traveller takes in both directions, `log confirm` or `log skip` each date with the traveller, then run `tally`. Trips between the two stations count in either direction and at any departure. Report `bestWindow.count` and `needed`; ask about each `unloggedDelayed` trip and follow each `unknown` trip's `nextStep`, since either can still change the answer while `reached` is `null`; excluded pairs alone can also keep it `null`, and only `true` means 10 count for sure. Show each `excluded` pair (an outward and a return trip less than 2 hours apart, same day or across midnight, `gapMinutes`) with its `rule`, and let the traveller decide which one is out of their claim; tally leaves both out on every run, and a trip can be in several pairs. A pair with `settled: false` has an unlogged or unknown trip or an unmeasured gap: run its `nextStep`. tally pairs only trips that could each count (30+ minutes; confirmed, unlogged or unknown), while the official text says "vertraging" with no threshold, so tell the traveller NMBS may still apply the rule when the other trip was late by less than 30 minutes. Once 10 count, give each `filingWindows` entry, not passed ones first by closing date, passed last: file between `opens` and `closes`. Each window's delays are settled and in no pair, so later answers about other trips never invalidate it. Another ticket (`single`, `return`, `student-flex`) exits 1 with `track_not_applicable`; run `deadlines` instead. Nothing is filed and there are no amounts.
 
 ## Output schemas
 
@@ -210,7 +210,7 @@ Every top-level field of each schema. The build checks these lists against the r
 | Field | Meaning |
 | --- | --- |
 | `schema` | `"sncb-delay/check@1"` |
-| `rulesVersion` | Integer, currently 2: the rules that computed the document, so `claim` can trust its `certainty`. Older documents have none and are judged by the legacy rules. |
+| `rulesVersion` | Integer, currently 3: the rules that computed the document. `claim` trusts the `certainty` of version 2 and later. Older documents have none and are judged by the legacy rules. |
 | `query` | The trip as asked: date, stations, departure, ticket, minimum transfer, offline flag. |
 | `planned` | The planned itinerary and its legs; `basis` is `irail`, `irail-timetable` or `infrabel-planned`. |
 | `actuals` | Whether actual times are available, their sources, what was tried, and the official evidence per train. |
@@ -430,7 +430,7 @@ Excerpt: a few top-level fields of the output
 ```json
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 2,
+  "rulesVersion": 3,
   "query": {
     "date": "2026-10-07",
     "from": "Puurs",
@@ -641,6 +641,24 @@ Excerpt: a few top-level fields of the output
           "Ticket must be valid at the time of the delay.",
           "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
           "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      },
+      {
+        "track": "frequent-delays",
+        "reached": true,
+        "thresholdMinutes": 30,
+        "rate": 0.5,
+        "filingWindow": {
+          "opens": "2027-04-07",
+          "closes": "2027-07-07",
+          "basis": "if this trip is the first qualifying delay"
+        },
+        "conditions": [
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "50% of the journey price per qualifying delay.",
+          "File between 6 and 9 months after the first qualifying delay.",
+          "A single check only tells whether this trip counts as one qualifying delay."
         ],
         "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
       }
@@ -1021,7 +1039,7 @@ Excerpt: the summary and days fields
     }
   ],
   "frequentDelays": {
-    "appliesToTicket": false,
+    "appliesToTicket": true,
     "thresholdMinutes": 30,
     "requiredDelays": 10,
     "windowMonths": 6,
@@ -1036,7 +1054,7 @@ Excerpt: the summary and days fields
     },
     "reached": false,
     "conditions": [
-      "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
       "50% of the journey price per qualifying delay.",
       "File between 6 and 9 months after the first qualifying delay.",
       "A single check only tells whether this trip counts as one qualifying delay."
@@ -1163,9 +1181,9 @@ The rules below were checked against the [official NMBS compensation page](https
 Ticket types: single, return, flex, student-flex, season. Pick the one you travelled on:
 
 - `single` or `return`: an ordinary ticket.
-- `flex`: a Flex ticket or a Half-Time season ticket. Both count as multi-tickets and get only the 60-minute track.
+- `flex`: a Flex / Half-Time season ticket. Both tracks: the 60-minute track and frequent delays.
 - `student-flex`: Student Flex Trips. Only the 60-minute track.
-- `season`: a standard season ticket. This is the only type with the frequent-delays track.
+- `season`: a standard season ticket. Both tracks.
 
 ### Occasional long delay (every ticket type)
 
@@ -1175,9 +1193,9 @@ Ticket types: single, return, flex, student-flex, season. Pick the one you trave
 
 ### Frequent delays (season tickets only)
 
-- Season tickets (`--ticket season`): at least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay.
+- Season tickets (`--ticket season`, or `--ticket flex` for a Flex / Half-Time season ticket): at least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay.
 - File between 6 and 9 months after the first delay. One check can only say whether a trip counts as one qualifying delay. The [season ticket page](https://bramvr.github.io/sncb-delay/season-ticket/) covers this track.
-- The two tracks never mix: a 30-minute delay counts only toward this track, and only on a season ticket.
+- The two tracks never mix: a 30-minute delay counts only toward this track, and only on a season ticket (`season` or `flex`).
 - Wording note: the NL page says "minstens 10 vertragingen van minimum 30 minuten", which the tool follows. The EN page says "once you have accumulated 10 delays within a 6-month period" and "Delays of more than 30 minutes are reimbursed at 50%".
 
 ### When no compensation applies
@@ -1191,7 +1209,7 @@ The NMBS page lists these cases. The tool checks none of them, except the altern
 - Frequent delays only: you did not travel on a season ticket.
 - Frequent delays only: both the outward and the return journey were delayed, and fewer than 2 hours passed between the outward arrival and the return departure.
 
-The page does not say outright whether a Half-Time season ticket counts toward frequent delays. Under frequent delays it asks you to note your "MoBIB or Flex season ticket number". The tool has no ticket type for a Flex season ticket.
+A Flex / Half-Time season ticket counts toward frequent delays like any other season ticket: an owner decision of 2026-12-07, backed by the page. Under "Herhaaldelijke vertragingen" the NL page asks you to note your "MoBIB of Flex abonnementnummer" (EN "MoBIB or Flex season ticket number"), excludes only "Als je NIET reisde met een abonnement" (EN "if you did NOT travel with a season ticket"), and gives the rate as "Je hebt een abonnement. Vanaf 10 vertragingen van minimaal 30 minuten: compensatie van 50% per vertraging op basis van de prijs van je traject". For the 60-minute claim the page still groups the Half-Time season ticket with ordinary tickets: a photo of the ticket, within 3 months after each trip.
 
 ### Delay certificate
 
@@ -1293,7 +1311,7 @@ No. It is an independent open source project, not affiliated with or endorsed by
 
 ### Which tickets does it support?
 
-Ticket types: single, return, flex, student-flex, season. Every type can claim the 60-minute occasional long delay. Season tickets also count toward the frequent-delays track.
+Ticket types: single, return, flex, student-flex, season. Every type can claim the 60-minute occasional long delay. Season tickets (`season`, and `flex` for a Flex / Half-Time season ticket) also count toward the frequent-delays track.
 
 ### Why does it say the actual arrival is unknown?
 
@@ -1507,13 +1525,13 @@ Season ticket holders have two compensation tracks: the 60-minute occasional lon
 
 ## The frequent-delays rule
 
-- Season tickets only: pass `--ticket season`. A Flex ticket or a Half-Time season ticket (`--ticket flex`) gets only the 60-minute track.
+- Season tickets only: pass `--ticket season`, or `--ticket flex` for a Flex / Half-Time season ticket. Other tickets (`single`, `return`, `student-flex`) get only the 60-minute track.
 - At least 10 delays of minimum 30 minutes on the same route within 6 months.
 - 50% of the journey price per qualifying delay.
 - File between 6 and 9 months after the first qualifying delay.
 - No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. `scan` counts one departure time and does not check this; `tally` does, across both directions.
 
-Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. The page does not say outright whether a Half-Time season ticket counts toward frequent delays. It asks you to note your "MoBIB or Flex season ticket number"; the tool has no ticket type for a Flex season ticket.
+Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. A Flex / Half-Time season ticket counts here too, an owner decision of 2026-12-07 backed by the page. Under "Herhaaldelijke vertragingen" the NL page asks you to note your "MoBIB of Flex abonnementnummer" (EN "MoBIB or Flex season ticket number"), excludes only "Als je NIET reisde met een abonnement" (EN "if you did NOT travel with a season ticket"), and gives the rate as "Je hebt een abonnement. Vanaf 10 vertragingen van minimaal 30 minuten: compensatie van 50% per vertraging op basis van de prijs van je traject".
 
 ### Dutch and English wording differ
 
@@ -1558,7 +1576,7 @@ Excerpt: the compensation field
           "basis": "if this trip is the first qualifying delay"
         },
         "conditions": [
-          "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
           "50% of the journey price per qualifying delay.",
           "File between 6 and 9 months after the first qualifying delay.",
           "A single check only tells whether this trip counts as one qualifying delay."
@@ -1604,7 +1622,7 @@ Excerpt: the caveat and frequentDelays fields, three dates on an example route
     },
     "reached": false,
     "conditions": [
-      "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
       "50% of the journey price per qualifying delay.",
       "File between 6 and 9 months after the first qualifying delay.",
       "A single check only tells whether this trip counts as one qualifying delay."

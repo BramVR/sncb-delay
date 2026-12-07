@@ -410,7 +410,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	}
 	rule := tracks[trackFrequent]
 	fd := frequentDelays{
-		AppliesToTicket:  q.Ticket == "season",
+		AppliesToTicket:  hasFrequentTrack(q.Ticket),
 		ThresholdMinutes: rule.thresholdMinutes,
 		RequiredDelays:   frequentCount,
 		WindowMonths:     frequentWindowMonths,

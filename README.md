@@ -75,7 +75,7 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
 - If an actual arrival needed for the planned itinerary is unknown, `actualArrival` is `null`, `actuals.available` is `false`, and `notes` say how to supply the missing values. Actuals are never guessed.
 - `--price` adds `amount*` fields to the compensation tracks. Without it there is no money in the output.
 - `--offline` ignores iRail realtime and uses the timetable only (useful with manual actuals).
-- `rulesVersion` (integer, currently `2`) names the rules that computed the document, so `claim` can trust its `certainty`; the schema stays `check@1`. Version 2: actual times in the repeated autumn hour read as missing (see `ingest`). Older documents have no `rulesVersion`.
+- `rulesVersion` (integer, currently `3`) names the rules that computed the document; the schema stays `check@1`. Version 2: actual times in the repeated autumn hour read as missing (see `ingest`), so `claim` trusts the `certainty` of version 2 and later. Version 3: a `flex` ticket gets the `frequent-delays` track. Older documents have no `rulesVersion`.
 - `planned.basis` says where the planned itinerary came from: `irail` (live path), `irail-timetable` or `infrabel-planned` (cached dates).
 - `certainty` says whether the measured delay may be taken as proof: `{ "definite", "reasons", "nextSteps" }`. It is `definite: false`, with one reason each, when the itinerary was derived from Infrabel data (`infrabel-planned`), when the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`) or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30-59, 60+), when the cached alternative search skipped a stop missing its official time, or when a manual observed arrival that sets the arrival falls in the repeated autumn hour. `check` decides it once; `scan` reports such a date `unknown` with those reasons and `claim` refuses it. It does not judge an unknown arrival: then `actualArrival` is `null` and `claim` refuses on that.
 - On the autumn clock change a `--dep` in the repeated hour (02:00-02:59) names two instants. When departures at both match, `check` exits 2 with `ambiguous_departure`, listing each (`departure`, `utcOffset`, `trains`) in `error.departures`, and never picks one by response order; `scan` reports that date `unknown`. Only matches at different UTC offsets are ambiguous: several trains in the same minute at one offset (11:41:00 and 11:41:24) are not, and the earliest planned arrival among them is the plan.
@@ -98,7 +98,7 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
 ```json
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 2,
+  "rulesVersion": 3,
   "query": {
     "date": "2026-12-04",
     "from": "Puurs",
@@ -200,6 +200,24 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
           "Claim within 3 months of the travel date."
         ],
         "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      },
+      {
+        "track": "frequent-delays",
+        "reached": null,
+        "thresholdMinutes": 30,
+        "rate": 0.5,
+        "filingWindow": {
+          "opens": "2027-06-04",
+          "closes": "2027-09-04",
+          "basis": "if this trip is the first qualifying delay"
+        },
+        "conditions": [
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "50% of the journey price per qualifying delay.",
+          "File between 6 and 9 months after the first qualifying delay.",
+          "A single check only tells whether this trip counts as one qualifying delay."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
       }
     ]
   },
@@ -276,7 +294,7 @@ Runs `check` for the same departure on every matching date (at most 366 days) an
 
 - `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`. So is every date whose check is not definite (see `certainty` under [`check`](#check)): `reason` joins `certainty.reasons`, `nextStep` its `nextSteps` (the delay certificate, `--delay` for trains assumed on time, or a rerun when iRail answers). `check` on that date still computes the arrival. So is an `ambiguous_departure` date.
 - `claims`: the claim form values for every 60+ minute date, with `deadlinePassed`, the exact `actualArrival` and `delaySeconds`, the official evidence and the check's notes. Each measured day carries `delaySeconds` too.
-- `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source. It counts one departure time only. NMBS does not count a delay on both the outward and the return journey when fewer than 2 hours passed between the outward arrival and the return departure (see [Compensation rules](#compensation-rules)). `scan` does not apply that exclusion; [`tally`](#tally) combines both directions and every departure from the travel log and flags those pairs.
+- `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months; `appliesToTicket` is `true` for `season` and `flex`), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source. It counts one departure time only. NMBS does not count a delay on both the outward and the return journey when fewer than 2 hours passed between the outward arrival and the return departure (see [Compensation rules](#compensation-rules)). `scan` does not apply that exclusion; [`tally`](#tally) combines both directions and every departure from the travel log and flags those pairs.
 - `log` on each day and each claim: what the [travel log](#travel-log) records for that date, `confirmed`, `skipped` or `unlogged`. Unlogged is not travelled.
 - `summary` counts (with `summary.log`, the travel-log counts), `caveat` (the warning above) and attribution for both data sources.
 - With a [departure window](#departure-window) (`query.window`; `query.dep` only for the `--dep` form), each day lists every departure in it as `candidates[]` (fields as in `ambiguous_window`). A day with one departure, or one confirmed in the travel log, is that departure's day as above. A day with several and none confirmed is `needs-choice`: no delay fields, not in `claims` or `frequentDelays.dates`, counted in `summary.needsChoice`, and its `log` is the candidates' common status, else `unlogged`. A `needs-choice` day with a `delayed` or `unknown` candidate keeps `frequentDelays.reached` from being `false`. Each departure is saved in the travel log as its own trip (route plus that departure), so `log confirm --dep HH:MM` settles the day on the next scan (outside the repeated autumn hour, where a confirmation names only the wall minute and the day stays `needs-choice` with exact-`--dep` and certificate steps), and `tally` and `deadlines` see it. `deadlines --profile` matches each leg's exact `--dep`, so a departure confirmed at another minute shows in `deadlines` without `--profile`. A day whose departures cannot be listed (iRail down, nothing cached) is `unknown` and saved nowhere.
@@ -337,7 +355,7 @@ sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] 
 ```
 
 - It reads only the travel log (scan results plus `log confirm`/`skip`) and, with `--profile`, the profile. No network, and it never creates the store or the log: without one it lists nothing.
-- `occasional-long-delay`: one item per scanned 60+ minute trip, closing 3 months after the travel date (the same `claimDeadline` as `check`). `frequent-delays`: per route and departure, each set of at least 10 definite 30+ minute delays within 6 months, open 6 to 9 months after its first one (the same `filingWindow` as `scan`). Bundles are taken earliest first, so a denser later bundle never hides an earlier one that closes sooner, and no delay counts twice; for a single cluster of delays this is the window `scan` reports, while `scan` itself reports only the densest window. Delays on other departures of the same route count too, but `deadlines` does not combine departures, like `scan`; [`tally`](#tally) does, in both directions. With `--profile` the profile's legs only, each item's `leg`, and `frequent-delays` only for a `season` ticket; without one the ticket is unknown, and the conditions say season tickets only.
+- `occasional-long-delay`: one item per scanned 60+ minute trip, closing 3 months after the travel date (the same `claimDeadline` as `check`). `frequent-delays`: per route and departure, each set of at least 10 definite 30+ minute delays within 6 months, open 6 to 9 months after its first one (the same `filingWindow` as `scan`). Bundles are taken earliest first, so a denser later bundle never hides an earlier one that closes sooner, and no delay counts twice; for a single cluster of delays this is the window `scan` reports, while `scan` itself reports only the densest window. Delays on other departures of the same route count too, but `deadlines` does not combine departures, like `scan`; [`tally`](#tally) does, in both directions. With `--profile` the profile's legs only, each item's `leg`, and `frequent-delays` only for a `season` or `flex` ticket; without one the ticket is unknown, and the conditions say season tickets only (standard, Flex or Half-Time).
 - By default only confirmed trips count. `--include unlogged` adds scanned trips not in the log, marked `confirmed: false` (a bundle lists them in `unconfirmedDates`): confirm them with `log confirm` before filing. Skipped trips never count. A 60+ minute result that is not definite is listed with `certaintyDefinite: false`; `claim` refuses it until a rerun settles it.
 - `--since`/`--until` bound the travel dates considered (default the 9 months up to today, Europe/Brussels).
 - JSON `sncb-delay/deadlines@1`: `today`, `since`, `until`, `include`, `summary` (`items`, `unconfirmed`, `byStatus`, `byKind`), `items[]` and a `note`. Each item has `kind`, `route` (`from`, `to`, `dep`), `dates`, `delayMinutes` (60-minute track), `opensOn` (`null` for the 60-minute track), `closesOn`, `daysRemaining` (negative once passed), `status` (`expires-soon` within 14 days, `open`, `not-yet-open`, `passed`; the closing day is still open), `confirmed`, `certaintyDefinite`, `basis`, `conditions` and `source`. Open windows come first by `closesOn`, passed ones last. No amounts.
@@ -345,13 +363,13 @@ sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] 
 
 ### Tally
 
-`tally` coaches a season-ticket holder through the frequent-delays track on one corridor: how many delays count so far, how many are still needed, which outward/return pairs the 2-hour rule may exclude, and when to file:
+`tally` coaches a season-ticket holder (`season` or `flex`) through the frequent-delays track on one corridor: how many delays count so far, how many are still needed, which outward/return pairs the 2-hour rule may exclude, and when to file:
 
 ```sh
 sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 ```
 
-- The route is the station pair in either direction, at any departure time ("op hetzelfde traject"): trips from `--from` to `--to` and back count together. With `--profile` the pair is the profile's legs; legs on more than one pair exit 1 with `usage`, so pass `--from`/`--to` for one corridor. A profile whose ticket is not `season` exits 1 with `track_not_applicable` and a `nextStep` to `deadlines --profile NAME`: that ticket has only the 60-minute track.
+- The route is the station pair in either direction, at any departure time ("op hetzelfde traject"): trips from `--from` to `--to` and back count together. With `--profile` the pair is the profile's legs; legs on more than one pair exit 1 with `usage`, so pass `--from`/`--to` for one corridor. A profile whose ticket is not `season` or `flex` exits 1 with `track_not_applicable` and a `nextStep` to `deadlines --profile NAME`: that ticket has only the 60-minute track.
 - It reads only the travel log, like `deadlines`: no network, and it never creates the store or the log. Run `scan` for every departure the traveller takes in both directions, and `log confirm` each trip taken, first. `--since`/`--until` bound the travel dates (default the 9 months up to today, Europe/Brussels).
 - Trips dated one day either side of `--since`/`--until` are read too, so a pair across a range boundary is seen; only trips inside the range are listed and counted, and a pair is listed when either of its trips is inside.
 - A trip counts when it is confirmed in the log and its scan is definite with `delayMinutes` of 30 or more (NL "minimum 30 minuten"). Skipped trips never appear. A scanned 30+ minute trip not in the log is listed in `unloggedDelayed` and never counted. A confirmed trip never scanned, or whose scan is not definite or has no actual arrival, and an unlogged trip that is not definite, are listed in `unknown` with a `reason` and a `nextStep`.
@@ -389,7 +407,7 @@ Sources: NMBS [domestic ticket conditions](https://www.belgiantrain.be/nl/suppor
 sncb-delay check ... | sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
 ```
 
-Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. That is all it does: it never logs in to My NMBS and never submits a claim. You copy the values into the form yourself. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached or `delayMinutes` is missing or below 60 (an edited document can disagree with `reached`), the check is not definite (`certainty.definite: false`; the message lists `certainty.reasons`), or a scan covered that trip and the [travel log](#travel-log) does not confirm it (the error adds `log`: `skipped` or `unlogged`); `--force` prints anyway with a `warning` naming every reason. A document with `rulesVersion` 2 or later is judged by its `certainty` exactly as `check` computed it. An older one (no `rulesVersion`) is judged by the legacy rules: without `certainty` it is definite only when its itinerary came from the timetable (`planned.basis` missing, as in main's first release, or `irail` / `irail-timetable`), so `infrabel-planned` is not definite; and whatever its `certainty` says, a trip whose window (from the start of its departure's day, or its earliest time if earlier, to its latest time: planned departure, arrival and legs, actual arrival, missed connections, `fastestAlternative` and `fasterIfOnTime`, and the official times in `actuals.evidence`; free text such as a provenance label is not read) touches the repeated autumn hour (02:00-02:59 on the change date, either instance) is not definite, "computed before the clock-change fix; rerun check". Such a check may rest on a train the old store ruled out by misplacing its times, which no field of the document shows, or on a boarding it put an hour before the planned departure. Likewise an older document whose `actualArrival` is more than 12 hours from `planned.arrival` is not definite, "observed arrival more than 12 h from the plan; rerun check": main read an observed arrival as the first instant after `--dep`, so `17:00` for a 17:10 departure was saved as the next day, 1,410 minutes late, where a fresh check exits 1 with `invalid_actuals`. The rerun gives a version-2 document that `claim` judges as is.
+Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. That is all it does: it never logs in to My NMBS and never submits a claim. You copy the values into the form yourself. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached or `delayMinutes` is missing or below 60 (an edited document can disagree with `reached`), the check is not definite (`certainty.definite: false`; the message lists `certainty.reasons`), or a scan covered that trip and the [travel log](#travel-log) does not confirm it (the error adds `log`: `skipped` or `unlogged`); `--force` prints anyway with a `warning` naming every reason. A document with `rulesVersion` 2 or later is judged by its `certainty` exactly as `check` computed it. An older one (no `rulesVersion`) is judged by the legacy rules: without `certainty` it is definite only when its itinerary came from the timetable (`planned.basis` missing, as in main's first release, or `irail` / `irail-timetable`), so `infrabel-planned` is not definite; and whatever its `certainty` says, a trip whose window (from the start of its departure's day, or its earliest time if earlier, to its latest time: planned departure, arrival and legs, actual arrival, missed connections, `fastestAlternative` and `fasterIfOnTime`, and the official times in `actuals.evidence`; free text such as a provenance label is not read) touches the repeated autumn hour (02:00-02:59 on the change date, either instance) is not definite, "computed before the clock-change fix; rerun check". Such a check may rest on a train the old store ruled out by misplacing its times, which no field of the document shows, or on a boarding it put an hour before the planned departure. Likewise an older document whose `actualArrival` is more than 12 hours from `planned.arrival` is not definite, "observed arrival more than 12 h from the plan; rerun check": main read an observed arrival as the first instant after `--dep`, so `17:00` for a 17:10 departure was saved as the next day, 1,410 minutes late, where a fresh check exits 1 with `invalid_actuals`. The rerun gives a current document (version 2 or later) that `claim` judges as is.
 
 Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --delay "S32 2567=25" --delay "IC 4239=0" | sncb-delay claim --format text` (golden `claim-text.out`):
 
@@ -465,18 +483,18 @@ Source: the NMBS compensation page, [NL](https://www.belgiantrain.be/nl/support/
 A check reports two separate tracks:
 
 - `occasional-long-delay`, every ticket type. A delay of at least 60 minutes at the destination, compared with the planned itinerary, gives 100% of the value of the journey. Claim within 3 months of the travel date. The ticket must be valid at the time of the delay. The track does not apply if another train could have brought you to your destination less than 60 minutes late. That is why `check` uses the fastest catchable alternative.
-- `frequent-delays`, season tickets only. At least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay. File between 6 and 9 months after the first delay. One check can only say whether this trip counts as one qualifying delay. `scan` counts the dates of one departure; `tally` counts a corridor in both directions.
+- `frequent-delays`, season tickets only: `season` and `flex`. At least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay. File between 6 and 9 months after the first delay. One check can only say whether this trip counts as one qualifying delay. `scan` counts the dates of one departure; `tally` counts a corridor in both directions.
 
-The two tracks never mix: a 30-minute delay counts only toward `frequent-delays`, and only on a season ticket.
+The two tracks never mix: a 30-minute delay counts only toward `frequent-delays`, and only on a season ticket (`season` or `flex`).
 
 Pick `--ticket` from the ticket you travelled on:
 
 - `single` or `return`: an ordinary ticket.
-- `flex`: a Flex ticket or a Half-Time season ticket. Both count as multi-tickets and get only `occasional-long-delay`.
+- `flex`: a Flex / Half-Time season ticket. Both tracks: `occasional-long-delay` and `frequent-delays`.
 - `student-flex`: Student Flex Trips. Only `occasional-long-delay`.
-- `season`: a standard season ticket. This is the only type with the `frequent-delays` track.
+- `season`: a standard season ticket. Both tracks.
 
-For the 60-minute claim the page groups an ordinary ticket, Train+, Student Flex Trips and the Half-Time season ticket: you claim within 3 months after each delayed trip, with the ticket number or a photo of the ticket. A season ticket other than Half-Time claims with its season ticket or MoBIB number. The page does not say outright whether a Half-Time season ticket counts toward frequent delays. Under frequent delays it asks you to note your "MoBIB or Flex season ticket number" (NL "MoBIB of Flex abonnementnummer"). `sncb-delay` has no ticket type for a Flex season ticket.
+For the 60-minute claim the page groups an ordinary ticket, Train+, Student Flex Trips and the Half-Time season ticket: you claim within 3 months after each delayed trip, with the ticket number or a photo of the ticket. A season ticket other than Half-Time ("abonnement (behalve Halftijds)") claims with its season ticket or MoBIB number. For frequent delays a Flex / Half-Time season ticket counts like any other season ticket, an owner decision of 2026-12-07 backed by the page: under "Herhaaldelijke vertragingen" it asks you to note your "MoBIB of Flex abonnementnummer" (EN "MoBIB or Flex season ticket number"), excludes only "Als je NIET reisde met een abonnement" (EN "if you did NOT travel with a season ticket"), and gives the rate as "Je hebt een abonnement. Vanaf 10 vertragingen van minimaal 30 minuten: compensatie van 50% per vertraging op basis van de prijs van je traject".
 
 The page lists cases where no compensation applies. `sncb-delay` checks none of them, except the alternative-train rule above:
 
@@ -484,7 +502,7 @@ The page lists cases where no compensation applies. `sncb-delay` checks none of 
 - You travelled on a free-travel pass.
 - You were told about the delay before you bought the ticket.
 - `occasional-long-delay` only: another train could have brought you to your destination less than 60 minutes late.
-- `frequent-delays` only: you did not travel on a season ticket.
+- `frequent-delays` only: you did not travel on a season ticket (`single`, `return` and `student-flex` have no such track).
 - `frequent-delays` only: both the outward and the return journey were delayed, and fewer than 2 hours passed between the outward arrival and the return departure. `tally` flags such pairs and leaves them out of its count; the page does not say which of the two is excluded.
 
 A delay certificate is not required for a claim. Its times still work as manual actuals for `check`. You claim online in My NMBS with the ticket number, or with a paper form from a ticket office. `claim` prints the values for the online form.

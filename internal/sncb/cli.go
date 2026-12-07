@@ -504,7 +504,7 @@ func touchesRepeatedHour(fromMs, toMs int64) bool {
 // trip and starts no later than the departure's day. main (349f23c) read an observed HH:MM as the first
 // instant after --dep, so a fresh check rejects anything over 12 h from the plan.
 func (s savedCheck) certaintyOf() (any, bool, []string) {
-	if s.rulesVersion != nil && *s.rulesVersion >= rulesVersion {
+	if s.rulesVersion != nil && *s.rulesVersion >= certaintyRulesVersion {
 		return s.certainty, s.definite, s.reasons
 	}
 	certainty, definite, reasons := s.certainty, s.definite, s.reasons
