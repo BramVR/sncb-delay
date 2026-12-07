@@ -1014,12 +1014,14 @@ func TestDatedReadsUseTheDateIndex(t *testing.T) {
 }
 
 // The recorded 2026-10-25 01:40 Puurs → Antwerpen-Berchem ran 72 minutes late, definite, and iRail
-// answers with the Dutch name whichever name was asked. Its reply is trusted to match the stations
-// queried, as before #41: a scan under the French name is saved for the route queried, which is the
-// trip confirmed under the Dutch name, and claim reads the log entry of the route its check queried.
-func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
-	const date = "2026-10-25"
-	nl, fr := route{"Puurs", "Antwerpen-Berchem", "01:40"}, route{"Puurs", "Anvers-Berchem", "01:40"}
+// answers with the Dutch name whichever name was asked.
+const autumnDate = "2026-10-25"
+
+var autumnNL, autumnFR = route{"Puurs", "Antwerpen-Berchem", "01:40"}, route{"Puurs", "Anvers-Berchem", "01:40"}
+
+// autumnDeps is a store with the catalog, and iRail serving that trip under both names.
+func autumnDeps(t *testing.T) Deps {
+	t.Helper()
 	recorded := goldenStepNamed(t, "autumn-realtime").Served
 	served := maps.Clone(recorded)
 	for u, reply := range recorded {
@@ -1028,6 +1030,16 @@ func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
 	d := profileDeps(t, nil)
 	d.Fetch = fixtureFetch(t, served, false, nil)
 	withCatalog(t, d, fixturePoints(t))
+	return d
+}
+
+// iRail's reply is trusted to match the stations queried, as before #41: a scan under the French name
+// is saved for the route queried, which is the trip confirmed under the Dutch name, and claim reads
+// the log entry of the route its check queried.
+func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
+	const date = autumnDate
+	nl, fr := autumnNL, autumnFR
+	d := autumnDeps(t)
 	mustRun(t, onRoute(nl, "log", "confirm", "--date", date), d, 0)
 
 	doc := mustRun(t, onRoute(fr, "scan", "--since", date, "--until", date, "--ticket", "flex"), d, 0)
@@ -1049,6 +1061,34 @@ func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
 	d.ReadInput = func(string) (string, error) { return check, nil }
 	if code, out := runAny([]string{"claim", "--format", "text"}, d); code != 0 {
 		t.Errorf("claim on the confirmed trip: exit %d\n%s", code, out)
+	}
+}
+
+// A profile may name one route twice, as a station's Dutch and French names at one minute. scan
+// --profile then scans its trip once, under the first of the two legs, the leg log show, deadlines
+// and tally give it: one day and one claim, not two (review round 7).
+func TestScanProfileListsATripOfTwoLegsOnce(t *testing.T) {
+	d := autumnDeps(t)
+	mustRun(t, onRoute(autumnNL, "log", "confirm", "--date", autumnDate), d, 0)
+	for _, order := range [][2]string{{"nl", "fr"}, {"fr", "nl"}} {
+		name := order[0] + "-first"
+		args := []string{"profile", "add", "--name", name, "--ticket", "flex"}
+		for _, leg := range order {
+			args = onRoute(map[string]route{"nl": autumnNL, "fr": autumnFR}[leg], append(args, "--leg", leg)...)
+		}
+		mustRun(t, args, d, 0)
+		doc := mustRun(t, []string{"scan", "--profile", name, "--since", autumnDate, "--until", autumnDate}, d, 0)
+		var listed []string
+		for _, l := range doc["legs"].([]any) {
+			leg := l.(map[string]any)
+			for _, c := range leg["scan"].(map[string]any)["claims"].([]any) {
+				claim := c.(map[string]any)
+				listed = append(listed, fmt.Sprint(leg["leg"], " ", claim["date"], " ", claim["log"]))
+			}
+		}
+		if want := []string{order[0] + " " + autumnDate + " confirmed"}; len(doc["legs"].([]any)) != 1 || !reflect.DeepEqual(listed, want) {
+			t.Errorf("scan --profile %s: want one leg with the claim %v, got %d legs with %v", name, want, len(doc["legs"].([]any)), listed)
+		}
 	}
 }
 
