@@ -1067,7 +1067,8 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <ul>
         <li>the itinerary was derived from Infrabel data because the iRail timetable was unavailable (<code>planned.basis: "infrabel-planned"</code>): a canceled train is invisible there;</li>
         <li>the arrival rests on a reroute train assumed on time (<code>fastestAlternative.assumedOnTime</code>), or a faster unverified route would put the delay in another band (<code>fasterIfOnTime</code>; bands under 30, 30 to 59, 60+);</li>
-        <li>the alternative search skipped a stop that has a planned time but no official one.</li>
+        <li>the alternative search skipped a stop that has a planned time but no official one;</li>
+        <li>iRail failed during the search for a faster alternative, on a date with no cached Infrabel data: a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept, and the next step is to rerun when iRail answers.</li>
       </ul>
       <p><code>claim</code> refuses (exit 3) for three reasons: the actual arrival is unknown, the delay is below <span data-fact="long-threshold">60</span> minutes, or the check is not definite. <code>--force</code> prints the values anyway with a warning listing every reason. <code>scan</code> reports a date that is not definite as <code>unknown</code>.</p>
       <h3>Whole minutes, counted down</h3>
