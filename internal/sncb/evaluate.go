@@ -65,8 +65,8 @@ type Evaluation struct {
 	TrainsTaken        []string
 	UnknownActuals     []string
 	NoAlternativeFrom  *StationRef
-	// FasterSearchErr: the search for a faster alternative failed, so the arrival stands unimproved and
-	// unproven. The caller decides whether that failure is fatal.
+	// FasterSearchErr: a lookup in the search for a faster alternative failed. The arrival is the best the
+	// search found before that, so a faster one is not ruled out. The caller decides whether it is fatal.
 	FasterSearchErr error
 }
 
@@ -365,12 +365,19 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		observedCutoff = ptr(*observed + minuteMs - 1)
 	}
 	if baseline, _ := combine(t.arrival, observedCutoff); baseline != nil && *baseline > plannedArrival {
-		// The walk above already gave an arrival (or the observation did): a failed search costs only the
-		// proof that nothing faster ran, never the result.
-		if faster, maybe, err := fasterFromBoardings(planned, t, *baseline, w); err != nil {
+		// The walk above already gave an arrival (or the observation did), so a failed lookup costs only the
+		// proof that nothing faster ran. A faster train found before it still sets the arrival, and a source
+		// that just failed is not asked again.
+		tolerant := walk{func(stationID string, readyAt int64) ([]Journey, error) {
+			if fasterSearchErr != nil {
+				return nil, nil
+			}
+			found, err := find(stationID, readyAt)
 			fasterSearchErr = err
-		} else {
-			t, unverified = faster, maybe
+			return found, nil
+		}, minTransfer}
+		if t, unverified, err = fasterFromBoardings(planned, t, *baseline, tolerant); err != nil {
+			return Evaluation{}, err
 		}
 	}
 	actual, basis := combine(t.arrival, observed)
