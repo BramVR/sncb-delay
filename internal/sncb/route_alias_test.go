@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -212,7 +213,8 @@ func userVersion(t *testing.T, d Deps) string {
 	return sqlRows(t, d, "PRAGMA user_version")[0]
 }
 
-// claimOn is the golden eligible check with its query moved to r, so claim consults the log for r.
+// claimOn is the golden eligible check moved to r, its query and the first and last station of its
+// journey, as check writes them for r; so claim consults the log for r.
 func claimOn(t *testing.T, r route) string {
 	t.Helper()
 	var doc map[string]any
@@ -221,6 +223,9 @@ func claimOn(t *testing.T, r route) string {
 	}
 	q := doc["query"].(map[string]any)
 	q["from"], q["to"], q["dep"] = r.from, r.to, r.dep
+	legs := doc["planned"].(map[string]any)["legs"].([]any)
+	legs[0].(map[string]any)["from"].(map[string]any)["station"].(map[string]any)["name"] = r.from
+	legs[len(legs)-1].(map[string]any)["to"].(map[string]any)["station"].(map[string]any)["name"] = r.to
 	text, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -983,5 +988,193 @@ func TestDatedReadsUseTheDateIndex(t *testing.T) {
 			}
 		}
 		l.close()
+	}
+}
+
+// puursOnceBerchem is a SYNTHETIC earlier catalog: ptcar 977 (Puurs) is not in it yet and ptcar 139
+// (Antwerpen-Berchem) carries Puurs as its French name. A write under it pins "puurs" to 139; the
+// fixture catalog then gives the name to 977, as Infrabel reassigning a name would.
+func puursOnceBerchem(t *testing.T) []Point {
+	t.Helper()
+	var old []Point
+	for _, p := range fixturePoints(t) {
+		if p.Ptcar == 977 {
+			continue
+		}
+		if p.Ptcar == 139 {
+			p.CommercialFr = "Puurs"
+		}
+		old = append(old, p)
+	}
+	return old
+}
+
+// The recorded 2026-10-07 17:06 from Puurs ran 60 minutes late, definite. With "puurs" pinned to
+// ptcar 139, where the Antwerpen-Berchem trip of that day is confirmed, scan must not save that delay
+// as the confirmed trip's: check measured the journey from today's Puurs, ptcar 977 (review round 3).
+func TestScanNeverCountsAnotherStationsDelay(t *testing.T) {
+	const date = "2026-10-07"
+	for name, scanArgs := range map[string][]string{
+		"exact":  onRoute(fixtureRoute, "scan", "--since", date, "--until", date),
+		"window": {"scan", "--since", date, "--until", date, "--from", fixtureRoute.from, "--to", fixtureRoute.to, "--dep", "17:06", "--window", "30"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := octoberDeps(t)
+			withCatalog(t, d, puursOnceBerchem(t))
+			mustRun(t, onRoute(claimNL, "log", "confirm", "--date", date), d, 0)
+			if got := sqlRows(t, d, "SELECT point FROM stations WHERE name = 'puurs'"); !reflect.DeepEqual(got, []string{"PTCAR:139"}) {
+				t.Fatalf("puurs pinned to %v", got)
+			}
+			withCatalog(t, d, fixturePoints(t))
+			if check := mustRun(t, onRoute(fixtureRoute, "check", "--date", date), d, 0); check["delayMinutes"] != 60.0 {
+				t.Fatalf("the Puurs journey measures %v min", check["delayMinutes"])
+			}
+
+			doc := mustRun(t, scanArgs, d, 0)
+			day := daysByDate(t, doc)[date]
+			reason, _ := day["reason"].(string)
+			if day["status"] != "unknown" || day["delayMinutes"] != nil || len(claimDates(doc)) != 0 ||
+				!strings.Contains(reason, "Infrabel point 139") || !strings.Contains(reason, "point 977") {
+				t.Errorf("scan reports the Puurs journey for the route pinned to 139: %v, claims %v", day, doc["claims"])
+			}
+			if got := sqlRows(t, d, "SELECT route, delay_minutes FROM scanned WHERE delay_minutes IS NOT NULL"); len(got) != 0 {
+				t.Errorf("a delay measured from ptcar 977 is saved: %v", got)
+			}
+			if got := sqlRows(t, d, "SELECT route, definite FROM scanned WHERE date = '"+date+"' AND route = 'PTCAR:139|PTCAR:1161|17:06'"); !reflect.DeepEqual(got, []string{"PTCAR:139|PTCAR:1161|17:06 0"}) {
+				t.Errorf("the day is saved without a result, so tally sees the trip: %v", got)
+			}
+			counted := mustRun(t, []string{"tally", "--from", claimNL.from, "--to", claimNL.to, "--since", date, "--until", date}, d, 0)
+			if got := listOf(t, counted, "qualifying"); len(got) != 0 {
+				t.Errorf("tally counts the Puurs delay for the confirmed Antwerpen-Berchem trip: %v", got)
+			}
+		})
+	}
+}
+
+// claim reads the log entry of the route its check's query names only when the checked journey runs
+// between that route's stations. With "puurs" pinned to ptcar 139, a check of today's Puurs (ptcar
+// 977) is neither vouched for by the confirmed Antwerpen-Berchem trip nor stopped as that trip's skip.
+func TestClaimNeverReadsAnotherStationsLogEntry(t *testing.T) {
+	const date = "2026-10-07"
+	d := octoberDeps(t)
+	withCatalog(t, d, puursOnceBerchem(t))
+	mustRun(t, onRoute(claimNL, "log", "confirm", "--date", date), d, 0)
+	withCatalog(t, d, fixturePoints(t))
+	code, check := runAny(onRoute(fixtureRoute, "check", "--date", date), d)
+	if code != 0 {
+		t.Fatalf("check: exit %d\n%s", code, check)
+	}
+	d.ReadInput = func(string) (string, error) { return check, nil }
+	for _, logged := range []string{"confirm", "skip"} {
+		mustRun(t, onRoute(claimNL, "log", logged, "--date", date), d, 0)
+		doc := mustRun(t, []string{"claim"}, d, 3)
+		e := doc["error"].(map[string]any)
+		if msg := errorMessage(doc); e["log"] != nil || !strings.Contains(msg, "Infrabel point 139") || !strings.Contains(msg, "point 977") {
+			t.Errorf("after log %s of the Antwerpen-Berchem trip: %v", logged, doc)
+		}
+	}
+	forced := mustRun(t, []string{"claim", "--force"}, d, 0)
+	if w, _ := forced["warning"].(string); !strings.Contains(w, "point 977") {
+		t.Errorf("forced: %v", forced)
+	}
+}
+
+// A name the catalog gives a pinned point later is pinned by the next write, though no row moves: a
+// skip holds under the new name with the catalog gone too (review round 3).
+func TestWritePinsANameTheCatalogGainsLater(t *testing.T) {
+	alias := route{"Berchem Nouveau Alias", claimNL.to, claimNL.dep}
+	gained := fixturePoints(t)
+	for i, p := range gained {
+		if p.Ptcar == 139 {
+			gained[i].CommercialFr = alias.from
+		}
+	}
+	for name, write := range map[string][]string{
+		"ingest":      {"ingest", "--month", "2026-10", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202610.csv")},
+		"log confirm": logArgs("confirm", "2026-10-09"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := octoberDeps(t)
+			mustRun(t, onRoute(claimNL, "log", "skip", "--date", claimDate), d, 0)
+			withCatalog(t, d, gained)
+			mustRun(t, write, d, 0)
+			if got := sqlRows(t, d, "SELECT point FROM stations WHERE name = 'berchem nouveau alias'"); !reflect.DeepEqual(got, []string{"PTCAR:139"}) {
+				t.Errorf("the new name is pinned to %v", got)
+			}
+			with := claimExit(t, d, alias)
+			dropCatalog(t, d)
+			if without := claimExit(t, d, alias); with != 3 || without != 3 {
+				t.Errorf("claim under the new name of a skipped trip: exit %d with the catalog, %d without", with, without)
+			}
+		})
+	}
+}
+
+// ingest stores Infrabel data whatever the travel log is: a file that is not SQLite or one from a
+// newer sncb-delay stays as it is and the month is stored, with a note (review round 3).
+func TestIngestNeverDependsOnTheLog(t *testing.T) {
+	september := []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}
+	for name, spoil := range map[string]func(*testing.T, Deps){
+		"not SQLite": func(t *testing.T, d Deps) {
+			if err := os.WriteFile(logPath(d.StoreDir), []byte("not sqlite"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"newer": func(t *testing.T, d Deps) {
+			mustRun(t, onRoute(claimNL, "log", "skip", "--date", claimDate), d, 0)
+			sqlRows(t, d, "PRAGMA user_version = 4")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := octoberDeps(t)
+			spoil(t, d)
+			before := readLogFile(t, d)
+			doc := mustRun(t, september, d, 0)
+			notes, _ := doc["notes"].([]any)
+			if len(listOf(t, doc, "days")) == 0 || len(notes) != 1 || !strings.Contains(notes[0].(string), "travel log") {
+				t.Errorf("days %v, notes %v", doc["days"], notes)
+			}
+			if after := readLogFile(t, d); after != before {
+				t.Errorf("ingest changed the log: %s", after.diff(before))
+			}
+		})
+	}
+}
+
+// An ingest that stores nothing leaves the travel log as it is: an older log is upgraded only after
+// the import (review round 3).
+func TestFailedIngestLeavesTheLogAlone(t *testing.T) {
+	d := octoberDeps(t)
+	writeLogV2(t, d.StoreDir, v2Trip(claimDate, claimNL, logSkipped, earlyAt))
+	before := readLogFile(t, d)
+	doc := mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(t.TempDir(), "missing.csv")}, d, 1)
+	if after := readLogFile(t, d); errorCode(doc) != "input_error" || after != before || userVersion(t, d) != "2" {
+		t.Errorf("%v: schema %s, log %s", doc, userVersion(t, d), after.diff(before))
+	}
+	mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, d, 0)
+	if got := userVersion(t, d); got != "3" {
+		t.Errorf("after an ingest that stored the month: schema %s", got)
+	}
+}
+
+// A departure confirmed under one name of a station is the window's confirmed minute under the other:
+// check and scan check it though the window's pages omit it, and settle on it (#39's confirmedInWindow).
+func TestWindowFindsAMinuteConfirmedUnderTheOtherName(t *testing.T) {
+	const date = "2026-10-26"
+	d := profileDeps(t, nil)
+	withCatalog(t, d, fixturePoints(t))
+	page := func(deps ...int64) string {
+		return strings.ReplaceAll(trainsPage(deps...), `"station":"Puurs"`, `"station":"Antwerpen-Berchem"`)
+	}
+	d.Fetch = pagesByTime(t, map[string]string{"1700": page(plain1706), "1707": page(plain1806), "1706": page(plain1706), "1736": page(plain1736)})
+	mustRun(t, []string{"log", "confirm", "--date", date, "--from", "Antwerpen-Berchem", "--to", "Turnhout", "--dep", "17:36"}, d, 0)
+	window := []string{"--from", "Anvers-Berchem", "--to", "Turnhout", "--dep-from", "17:00", "--dep-to", "17:59"}
+	doc := mustRun(t, append([]string{"check", "--date", date}, window...), d, 0)
+	if q := doc["query"].(map[string]any); q["dep"] != "17:36" {
+		t.Errorf("check under the French name ignored the 17:36 confirmed under the Dutch one: %v", q)
+	}
+	day := daysByDate(t, mustRun(t, append([]string{"scan", "--since", date, "--until", date}, window...), d, 0))[date]
+	if got := departuresOf(candidatesOf(t, day["candidates"])); day["log"] != "confirmed" || !slices.Equal(got, []any{"17:06", "17:36"}) {
+		t.Errorf("scan under the French name: log %v, candidates %v", day["log"], got)
 	}
 }
