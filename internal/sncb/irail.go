@@ -204,10 +204,18 @@ type irailClient struct {
 	sleep       func(time.Duration)
 	now         func() int64
 	last        time.Time
+	// One run asks for a URL once: a window lists departures with the same request a check of its first
+	// departure makes. Only good replies are kept, so a failure is retried by the next caller.
+	replies map[string]irailReply
+}
+
+type irailReply struct {
+	text string
+	body any
 }
 
 func newIrailClient(fetch Fetch, minInterval time.Duration, now func() int64) *irailClient {
-	return &irailClient{fetch: fetch, minInterval: minInterval, sleep: time.Sleep, now: now}
+	return &irailClient{fetch: fetch, minInterval: minInterval, sleep: time.Sleep, now: now, replies: map[string]irailReply{}}
 }
 
 func readAllString(r io.ReadCloser) (string, error) {
@@ -220,6 +228,9 @@ func readAllString(r io.ReadCloser) (string, error) {
 }
 
 func (c *irailClient) get(rawURL string) (string, any, error) {
+	if r, ok := c.replies[rawURL]; ok {
+		return r.text, r.body, nil
+	}
 	for attempt := 0; ; attempt++ {
 		if wait := time.Until(c.last.Add(c.minInterval)); wait > 0 {
 			c.sleep(wait)
@@ -236,6 +247,7 @@ func (c *irailClient) get(rawURL string) (string, any, error) {
 		retryable := res.Status == 429 || res.Status >= 500
 		body, perr := parseJSON(text)
 		if perr == nil && !retryable {
+			c.replies[rawURL] = irailReply{text, body}
 			return text, body, nil
 		}
 		if attempt >= 1 {
