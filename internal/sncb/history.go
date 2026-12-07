@@ -261,11 +261,15 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 	}
 	rideOn := func(before []ride, r, board int, out *labelMap) {
 		stops := d.data.Trains[r].Stops
+		// Latest official time on this ride before stop j: a missing arrival can be as early as this,
+		// so it counts as skipped when this is inside the horizon, even if its planned time is past it.
+		last := departs(stops[board], m)
 		for j := board + 1; j < len(stops); j++ {
 			t := arrives(stops[j], m)
-			if planned := stops[j].PlannedArr; skipped != nil && t == noTime && planned != noTime && planned <= horizon {
+			if planned := stops[j].PlannedArr; skipped != nil && t == noTime && planned != noTime && (planned <= horizon || last <= horizon) {
 				skipped.add(d.unusable(r, j, true))
 			}
+			last = max(last, t, departs(stops[j], m))
 			if t == noTime || t > horizon || t >= bound() {
 				continue
 			}

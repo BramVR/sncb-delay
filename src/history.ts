@@ -124,10 +124,14 @@ export function day(data: DayData, places: Stations) {
     const bound = () => best.get(dest)?.time ?? Infinity;
     const ride = (before: Ride[], r: number, board: number, out: Map<number, Label>) => {
       const stops = runs[r]!.stops;
+      // Latest official time on this ride before stop j: a missing arrival can be as early as this,
+      // so it counts as skipped when this is inside the horizon, even if its planned time is past it.
+      let last = departs(stops[board]!, mode) ?? -Infinity;
       for (let j = board + 1; j < stops.length; j++) {
         const time = arrives(stops[j]!, mode);
         const planned = stops[j]!.plannedArr;
-        if (time === null && planned !== null && planned <= horizon) skipped?.add(unusable(r, j, "arrival"));
+        if (time === null && planned !== null && (planned <= horizon || last <= horizon)) skipped?.add(unusable(r, j, "arrival"));
+        last = Math.max(last, time ?? -Infinity, departs(stops[j]!, mode) ?? -Infinity);
         if (time === null || time > horizon || time >= bound()) continue;
         const p = stops[j]!.ptcar;
         if ((best.get(p)?.time ?? Infinity) <= time) continue;
