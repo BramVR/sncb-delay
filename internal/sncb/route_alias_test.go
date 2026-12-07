@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -334,6 +335,31 @@ func TestTallyAndDeadlinesCountTwoNamesAsOneRoute(t *testing.T) {
 	shown := entriesOf(t, mustRun(t, []string{"log", "show", "--profile", "p"}, d, 0))
 	if len(shown) != 11 || shown[0]["leg"] != "out" || shown[0]["from"] != "Anvers-Berchem" {
 		t.Errorf("log show --profile: want all 11 entries on the leg, each as typed: %v", shown)
+	}
+}
+
+// A profile may name one route twice, as a station's Dutch and French names at one minute. log show,
+// deadlines and tally then give its trip one leg, the first of the two (review round 6).
+// SYNTHETIC delay, as above.
+func TestTwoLegsOfOneRouteLabelItsTripAlike(t *testing.T) {
+	d := octoberDeps(t)
+	seedLog(t, d, berchemFR, logConfirmed, 61, true, "2026-11-03")
+	for _, order := range [][2]string{{"nl", "fr"}, {"fr", "nl"}} {
+		name := order[0] + "-first"
+		args := []string{"profile", "add", "--name", name, "--ticket", "season"}
+		for _, leg := range order {
+			args = onRoute(map[string]route{"nl": berchemNL, "fr": berchemFR}[leg], append(args, "--leg", leg)...)
+		}
+		mustRun(t, args, d, 0)
+		for command, trips := range map[string][]map[string]any{
+			"log show":  entriesOf(t, mustRun(t, []string{"log", "show", "--profile", name}, d, 0)),
+			"deadlines": deadlineItemsOf(t, mustRun(t, []string{"deadlines", "--profile", name}, d, 0)),
+			"tally":     listOf(t, mustRun(t, []string{"tally", "--profile", name}, d, 0), "qualifying"),
+		} {
+			if len(trips) != 1 || trips[0]["leg"] != order[0] {
+				t.Errorf("%s --profile %s: want the one trip on leg %s: %v", command, name, order[0], trips)
+			}
+		}
 	}
 }
 
@@ -1079,6 +1105,65 @@ func TestClaimNeverReadsAnotherStationsLogEntry(t *testing.T) {
 	forced := mustRun(t, []string{"claim", "--force"}, d, 0)
 	if w, _ := forced["warning"].(string); !strings.Contains(w, "point 977") {
 		t.Errorf("forced: %v", forced)
+	}
+}
+
+// The recorded 2026-10-25 01:40 Puurs → Antwerpen-Berchem ran 72 minutes late, definite, and iRail
+// answers with the Dutch name whichever name was asked. Under a SYNTHETIC catalog in which that name
+// finds no single point (ptcar 139 keeps only its French names, or a second station carries the Dutch
+// one), the journey's station is unknown, not another station: the trip confirmed under the French
+// name keeps its scan result and its claim, as before #41 (review round 6).
+func TestJourneyStationOfNoSinglePointIsNotAnotherStation(t *testing.T) {
+	const date = "2026-10-25"
+	r := route{"Puurs", "Anvers-Berchem", "01:40"}
+	recorded := goldenStepNamed(t, "autumn-realtime").Served
+	served := maps.Clone(recorded)
+	for u, reply := range recorded {
+		served[strings.Replace(u, "&to=Antwerpen-Berchem&", "&to=Anvers-Berchem&", 1)] = reply
+	}
+	for name, catalog := range map[string]func(Point) []Point{
+		"unnamed": func(berchem Point) []Point {
+			berchem.NameNl, berchem.CommercialNl, berchem.NameFr = "", "", "ANVERS-BERCHEM"
+			return []Point{berchem}
+		},
+		"ambiguous": func(berchem Point) []Point {
+			return []Point{berchem, {Ptcar: 99139, CommercialNl: "Antwerpen-Berchem", Classification: berchem.Classification}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := profileDeps(t, nil)
+			d.Fetch = fixtureFetch(t, served, false, nil)
+			var points []Point
+			for _, p := range fixturePoints(t) {
+				if p.Ptcar == 139 {
+					points = append(points, catalog(p)...)
+				} else {
+					points = append(points, p)
+				}
+			}
+			withCatalog(t, d, points)
+			mustRun(t, onRoute(r, "log", "confirm", "--date", date), d, 0)
+			if got := sqlRows(t, d, "SELECT name FROM stations WHERE point = 'PTCAR:139'"); !reflect.DeepEqual(got, []string{"anvers-berchem"}) {
+				t.Fatalf("names pinned to ptcar 139: %v", got)
+			}
+			code, check := runAny(onRoute(r, "check", "--date", date, "--ticket", "flex"), d)
+			if code != 0 || !strings.Contains(check, `"name": "Antwerpen-Berchem"`) || !strings.Contains(check, `"delayMinutes": 72,`) {
+				t.Fatalf("check: exit %d\n%s", code, check)
+			}
+
+			doc := mustRun(t, onRoute(r, "scan", "--since", date, "--until", date, "--ticket", "flex"), d, 0)
+			day := daysByDate(t, doc)[date]
+			if day["status"] != "delayed" || day["delayMinutes"] != 72.0 || day["log"] != "confirmed" || !reflect.DeepEqual(claimDates(doc), []any{date}) {
+				t.Errorf("scan: %v, claims %v", day, claimDates(doc))
+			}
+			if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || delayOf(entries[0]) != 72.0 {
+				t.Errorf("log show: want the confirmed trip with its 72-minute scan: %v", entries)
+			}
+			d.ReadInput = func(string) (string, error) { return check, nil }
+			if code, out := runAny([]string{"claim", "--format", "text"}, d); code != 0 {
+				t.Errorf("claim on the confirmed trip: exit %d\n%s", code, out)
+			}
+		})
 	}
 }
 
