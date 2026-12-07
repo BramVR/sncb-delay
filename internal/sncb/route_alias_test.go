@@ -2,20 +2,36 @@ package sncb
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Antwerpen-Berchem and Anvers-Berchem are the Dutch and French commercial names of one Infrabel
-// point (ptcar 139 in test/fixtures/infrabel/points.json): one station, so one route (#41).
+// point (ptcar 139 in test/fixtures/infrabel/points.json): one station, so one route (#41). Turnhout
+// is ptcar 1161.
 var (
 	berchemNL = route{"Antwerpen-Berchem", "Turnhout", "17:52"}
 	berchemFR = route{"Anvers-Berchem", "Turnhout", "17:52"}
+	// claimNL and claimFR are the eligible check's departure, so claim consults the log for them.
+	claimNL = route{"Antwerpen-Berchem", "Turnhout", "17:06"}
+	claimFR = route{"Anvers-Berchem", "Turnhout", "17:06"}
+)
+
+const (
+	berchemID  = "PTCAR:139|PTCAR:1161|17:52"
+	earlyAt    = "2026-12-05T08:00:00.000Z"
+	lateAt     = "2026-12-06T08:00:00.000Z"
+	claimDate  = "2026-12-04" // the eligible check's date
+	octoberDay = "2026-10-15"
 )
 
 func onRoute(r route, command ...string) []string {
@@ -30,6 +46,8 @@ func ingestCatalog(t *testing.T, d Deps) {
 	mustRun(t, []string{"ingest", "--month", "2026-10", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202610.csv")}, d, 0)
 }
 
+// withCatalog writes the store's points.json directly, as no sncb-delay command does: the travel
+// log has not seen it yet.
 func withCatalog(t *testing.T, d Deps, points []Point) {
 	t.Helper()
 	if err := writePoints(d.StoreDir, points, pointsURL, "2026-12-06T08:00:00.000Z"); err != nil {
@@ -37,8 +55,31 @@ func withCatalog(t *testing.T, d Deps, points []Point) {
 	}
 }
 
-// seedRows writes rows as a store without a catalog, or a version before #41, saved them: each one
-// keyed on the names it is given.
+func fixturePoints(t *testing.T) []Point {
+	t.Helper()
+	text, err := os.ReadFile(filepath.Join(fixturesDir(t), "infrabel/points.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := parseJSON(string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := parsePoints(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return points
+}
+
+func dropCatalog(t *testing.T, d Deps) {
+	t.Helper()
+	if err := os.Remove(pointsPath(d.StoreDir)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// seedRows writes rows through the travel log while the store has no catalog.
 func seedRows(t *testing.T, d Deps, rows ...func(*travelLog) error) {
 	t.Helper()
 	if _, err := os.Stat(pointsPath(d.StoreDir)); err == nil {
@@ -67,28 +108,108 @@ func scannedRow(r route, at string, rec scanRecord) func(*travelLog) error {
 	return func(l *travelLog) error { return l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, at) }
 }
 
-// storedRows lists a table's rows as stored, "date from|to|dep", which is what an older binary looks up.
-func storedRows(t *testing.T, d Deps, table string) []string {
-	t.Helper()
-	l, err := openLog(d.StoreDir, false)
-	if err != nil || l == nil {
-		t.Fatalf("open log: %v %v", l, err)
+// logSchemaV2 is the travel log as schema 2 wrote it (sncb-delay up to #41): every row keyed on the
+// station names as typed, normalized.
+const logSchemaV2 = `
+CREATE TABLE trips (
+  date TEXT NOT NULL, route TEXT NOT NULL,
+  from_station TEXT NOT NULL, to_station TEXT NOT NULL, dep TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('confirmed','skipped')),
+  train TEXT, reason TEXT, logged_at TEXT NOT NULL,
+  PRIMARY KEY (date, route));
+CREATE TABLE scanned (
+  date TEXT NOT NULL, route TEXT NOT NULL,
+  delay_minutes INTEGER, definite INTEGER NOT NULL, reached INTEGER NOT NULL, scanned_at TEXT NOT NULL,
+  actual_arrival TEXT, delay_seconds INTEGER,
+  PRIMARY KEY (date, route));
+PRAGMA user_version = 2;`
+
+type v2Row func(*sql.DB) error
+
+func v2Trip(date string, r route, status logStatus, at string) v2Row {
+	return func(db *sql.DB) error {
+		_, err := db.Exec("INSERT INTO trips VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)", date, r.key(), r.from, r.to, r.dep, string(status), at)
+		return err
 	}
-	defer l.close()
-	rows, err := l.db.Query("SELECT date || ' ' || replace(route, char(31), '|') FROM " + table + " ORDER BY 1")
+}
+
+func v2Scan(date string, r route, delay *int, definite bool, at string) v2Row {
+	return func(db *sql.DB) error {
+		_, err := db.Exec("INSERT INTO scanned VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)", date, r.key(), delay, definite, delay != nil && *delay >= 60, at)
+		return err
+	}
+}
+
+// writeLogV2 leaves a schema-2 travel log in the store holding rows, as sncb-delay before #41 saved
+// them.
+func writeLogV2(t *testing.T, store string, rows ...v2Row) {
+	t.Helper()
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", logPath(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(logSchemaV2); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if err := row(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// sqlRows runs a query on the log file and returns each row's columns joined by " ", char(31) shown as |.
+func sqlRows(t *testing.T, d Deps, query string) []string {
+	t.Helper()
+	db, err := sql.Open("sqlite", logPath(d.StoreDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.Query(query)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
+	cols, _ := rows.Columns()
 	out := []string{}
 	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
+		vals := make([]sql.NullString, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, s)
+		parts := make([]string, len(vals))
+		for i, v := range vals {
+			parts[i] = strings.ReplaceAll(v.String, "\x1f", "|")
+			if !v.Valid {
+				parts[i] = "NULL"
+			}
+		}
+		out = append(out, strings.Join(parts, " "))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return out
+}
+
+// storedRows lists a table's rows as stored: "date route".
+func storedRows(t *testing.T, d Deps, table string) []string {
+	t.Helper()
+	return sqlRows(t, d, "SELECT date, route FROM "+table+" ORDER BY 1, 2")
+}
+
+func userVersion(t *testing.T, d Deps) string {
+	t.Helper()
+	return sqlRows(t, d, "PRAGMA user_version")[0]
 }
 
 // claimOn is the golden eligible check with its query moved to r, so claim consults the log for r.
@@ -115,16 +236,26 @@ func claimExit(t *testing.T, d Deps, r route) int {
 	return code
 }
 
+func claimExits(t *testing.T, d Deps) [2]int {
+	t.Helper()
+	return [2]int{claimExit(t, d, claimNL), claimExit(t, d, claimFR)}
+}
+
+func delayOf(e map[string]any) any {
+	check, _ := e["check"].(map[string]any)
+	return check["delayMinutes"]
+}
+
 // The recorded 2026-10-15 17:52 has no iRail timetable in the fixtures, so its scan is saved as not definite.
 func TestLogAndScanUnderTwoNamesOfOneStation(t *testing.T) {
 	d := octoberDeps(t)
-	scanDay := func(r route) []string { return onRoute(r, "scan", "--since", "2026-10-15", "--until", "2026-10-15") }
+	scanDay := func(r route) []string { return onRoute(r, "scan", "--since", octoberDay, "--until", octoberDay) }
 	logOf := func() string {
 		t.Helper()
 		return mustRun(t, scanDay(berchemFR), d, 0)["days"].([]any)[0].(map[string]any)["log"].(string)
 	}
 
-	mustRun(t, onRoute(berchemNL, "log", "confirm", "--date", "2026-10-15"), d, 0)
+	mustRun(t, onRoute(berchemNL, "log", "confirm", "--date", octoberDay), d, 0)
 	if got := logOf(); got != "confirmed" {
 		t.Errorf("scan under the French name of a trip confirmed under the Dutch one: log %q", got)
 	}
@@ -140,19 +271,19 @@ func TestLogAndScanUnderTwoNamesOfOneStation(t *testing.T) {
 		}
 	}
 
-	// The skip updates the row saved under the Dutch name, which keeps the names that give its key.
-	skipped := mustRun(t, onRoute(berchemFR, "log", "skip", "--date", "2026-10-15"), d, 0)
+	// The skip replaces the entry, names as typed last.
+	skipped := mustRun(t, onRoute(berchemFR, "log", "skip", "--date", octoberDay), d, 0)
 	entries = entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
-	if skipped["previous"] != "confirmed" || len(entries) != 1 || entries[0]["status"] != "skipped" || entries[0]["from"] != "Antwerpen-Berchem" {
+	if skipped["previous"] != "confirmed" || len(entries) != 1 || entries[0]["status"] != "skipped" || entries[0]["from"] != "Anvers-Berchem" {
 		t.Errorf("skip under the French name replaces the entry: previous %v, entries %v", skipped["previous"], entries)
 	}
 	if got := logOf(); got != "skipped" {
 		t.Errorf("scan after the skip: log %q", got)
 	}
 	mustRun(t, scanDay(berchemNL), d, 0)
-	if trips, scans := storedRows(t, d, "trips"), storedRows(t, d, "scanned"); !reflect.DeepEqual(trips, []string{"2026-10-15 antwerpen-berchem|turnhout|17:52"}) ||
-		!reflect.DeepEqual(scans, []string{"2026-10-15 anvers-berchem|turnhout|17:52"}) {
-		t.Errorf("writes under the other name update the saved row, never add one: trips %v, scanned %v", trips, scans)
+	want := []string{octoberDay + " " + berchemID}
+	if trips, scans := storedRows(t, d, "trips"), storedRows(t, d, "scanned"); !reflect.DeepEqual(trips, want) || !reflect.DeepEqual(scans, want) {
+		t.Errorf("one row per trip, keyed on the stations' points: trips %v, scanned %v", trips, scans)
 	}
 }
 
@@ -201,32 +332,428 @@ func TestTallyAndDeadlinesCountTwoNamesAsOneRoute(t *testing.T) {
 	}
 }
 
-// Rows saved before the store had a station catalog are keyed on the name as typed, as every row
-// was before #41. Once the catalog is there they read as one trip, and reading writes nothing.
-// Where both names hold a row for one date, the later log entry is read; of two scans, a measured
-// definite delay, else the later scan.
-func TestRowsSavedUnderTwoNamesReadAsOneOnceTheCatalogIsThere(t *testing.T) {
+// berchemV2 is a schema-2 log holding one trip per date under both names, each pair as an older
+// sncb-delay saved them. Trips: the later entry wins, a skip on a tie (inserted in either order).
+// Scans: a measured delay (definite, with minutes) beats any other, the later of two measured ones
+// wins (a 0 replaces a 60), otherwise the later wins.
+var berchemV2 = []v2Row{
+	v2Trip("2026-10-05", berchemNL, logConfirmed, earlyAt), v2Trip("2026-10-05", berchemFR, logSkipped, lateAt),
+	v2Trip("2026-10-06", berchemNL, logConfirmed, earlyAt), v2Trip("2026-10-06", berchemFR, logSkipped, earlyAt),
+	v2Trip("2026-10-07", berchemFR, logSkipped, earlyAt), v2Trip("2026-10-07", berchemNL, logConfirmed, earlyAt),
+	v2Trip("2026-10-08", berchemNL, logSkipped, earlyAt), v2Trip("2026-10-08", berchemFR, logConfirmed, lateAt),
+	v2Scan("2026-10-05", berchemFR, ptr(60), true, earlyAt), v2Scan("2026-10-05", berchemNL, nil, true, lateAt),
+	v2Scan("2026-10-06", berchemFR, ptr(60), true, earlyAt), v2Scan("2026-10-06", berchemNL, ptr(0), true, lateAt),
+	v2Scan("2026-10-07", berchemFR, ptr(60), true, earlyAt), v2Scan("2026-10-07", berchemNL, ptr(0), false, lateAt),
+	v2Scan("2026-10-08", berchemNL, ptr(25), false, earlyAt), v2Scan("2026-10-08", berchemFR, nil, false, lateAt),
+}
+
+// berchemMerged is log show's view of berchemV2 once both names are one station: date, status, the
+// winning entry's from, and the winning scan's delay.
+var berchemMerged = []string{
+	"2026-10-05 skipped Anvers-Berchem 60",
+	"2026-10-06 skipped Anvers-Berchem 0",
+	"2026-10-07 skipped Anvers-Berchem 60",
+	"2026-10-08 confirmed Anvers-Berchem <nil>",
+}
+
+func shownTrips(t *testing.T, d Deps, args ...string) []string {
+	t.Helper()
+	out := []string{}
+	for _, e := range entriesOf(t, mustRun(t, append([]string{"log", "show"}, args...), d, 0)) {
+		out = append(out, fmt.Sprintf("%v %v %v %v", e["date"], e["status"], e["from"], delayOf(e)))
+	}
+	return out
+}
+
+// A schema-2 log upgrades to schema 3 on the first command that writes it, in one transaction: every
+// row is keyed on its stations' points and the rows two names of a station saved for one date merge
+// into one, by the rules above. Older sncb-delay versions refuse schema 3 (newer), so none of them
+// reads a merged row by its old name.
+func TestUpgradeMergesRowsSavedUnderTwoNames(t *testing.T) {
 	d := profileDeps(t, nil)
-	early, late := "2026-12-05T08:00:00.000Z", "2026-12-06T08:00:00.000Z"
+	writeLogV2(t, d.StoreDir, berchemV2...)
+	withCatalog(t, d, fixturePoints(t))
+
+	before := readLogFile(t, d)
+	if got := shownTrips(t, d); !reflect.DeepEqual(got, berchemMerged) {
+		t.Errorf("a reader of the schema-2 log, catalog present: %v", got)
+	}
+	if after := readLogFile(t, d); after != before {
+		t.Errorf("reading the schema-2 log changed it: %v", after.diff(before))
+	}
+
+	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+	if got := userVersion(t, d); got != "3" {
+		t.Errorf("user_version %s after a write", got)
+	}
+	trips := []string{"2026-10-05 " + berchemID, "2026-10-06 " + berchemID, "2026-10-07 " + berchemID, "2026-10-08 " + berchemID,
+		"2026-10-09 PTCAR:977|PTCAR:1161|17:06"}
+	if got := storedRows(t, d, "trips"); !reflect.DeepEqual(got, trips) {
+		t.Errorf("trips after the upgrade: %v", got)
+	}
+	if got := storedRows(t, d, "scanned"); !reflect.DeepEqual(got, trips[:4]) {
+		t.Errorf("scanned after the upgrade: %v", got)
+	}
+	if got := shownTrips(t, d, "--until", "2026-10-08"); !reflect.DeepEqual(got, berchemMerged) {
+		t.Errorf("after the upgrade: %v", got)
+	}
+	dump := sqlRows(t, d, "SELECT * FROM trips ORDER BY 1, 2")
+	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+	ingestCatalog(t, d)
+	if again := sqlRows(t, d, "SELECT * FROM trips ORDER BY 1, 2"); !reflect.DeepEqual(again, dump) {
+		t.Errorf("a second write changed the merged rows: %v, then %v", dump, again)
+	}
+
+	dropCatalog(t, d)
+	if got := shownTrips(t, d, "--until", "2026-10-08"); !reflect.DeepEqual(got, berchemMerged) {
+		t.Errorf("without the catalog after the upgrade: %v", got)
+	}
+}
+
+// The upgrade is one transaction: a failure part way leaves the schema-2 file as it was, and the
+// next write starts again from what is there.
+func TestUpgradeIsAllOrNothing(t *testing.T) {
+	d := profileDeps(t, nil)
+	writeLogV2(t, d.StoreDir, append(berchemV2, func(db *sql.DB) error {
+		_, err := db.Exec("CREATE TRIGGER crash BEFORE DELETE ON trips BEGIN SELECT RAISE(ABORT, 'crash'); END")
+		return err
+	})...)
+	withCatalog(t, d, fixturePoints(t))
+	dump := func() []string {
+		return append(sqlRows(t, d, "SELECT * FROM trips ORDER BY 1, 2"), sqlRows(t, d, "SELECT * FROM scanned ORDER BY 1, 2")...)
+	}
+	before := dump()
+
+	if doc := mustRun(t, logArgs("confirm", "2026-10-09"), d, 1); errorCode(doc) != "store_error" {
+		t.Errorf("a failed upgrade: %v", doc)
+	}
+	if v, rows := userVersion(t, d), dump(); v != "2" || !reflect.DeepEqual(rows, before) {
+		t.Errorf("after a failed upgrade: user_version %s, rows %v", v, rows)
+	}
+
+	db, err := sql.Open("sqlite", logPath(d.StoreDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DROP TRIGGER crash"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+	if got := shownTrips(t, d, "--until", "2026-10-08"); userVersion(t, d) != "3" || !reflect.DeepEqual(got, berchemMerged) {
+		t.Errorf("the next write: %v", got)
+	}
+}
+
+// Without a catalog the upgrade keeps each name its own station, as before #41. The first ingest
+// brings the catalog and pins them to their point, merging the rows; from then on the trip is one
+// with the catalog gone too, under either name.
+func TestIngestPinsRowsSavedBeforeTheCatalog(t *testing.T) {
+	d := profileDeps(t, nil)
+	writeLogV2(t, d.StoreDir, v2Trip(claimDate, claimNL, logConfirmed, earlyAt), v2Trip(claimDate, claimFR, logSkipped, lateAt))
+	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+	if got := userVersion(t, d); got != "3" {
+		t.Fatalf("user_version %s", got)
+	}
+	if got := claimExits(t, d); got != [2]int{0, 3} {
+		t.Errorf("no catalog: two stations, as before #41: claim NL, FR exit %v", got)
+	}
+
+	ingestCatalog(t, d)
+	want := []string{"2026-10-09 PTCAR:977|PTCAR:1161|17:06", claimDate + " PTCAR:139|PTCAR:1161|17:06"}
+	if got := storedRows(t, d, "trips"); !reflect.DeepEqual(got, want) {
+		t.Errorf("rows after ingest: %v", got)
+	}
+	if got := claimExits(t, d); got != [2]int{3, 3} {
+		t.Errorf("after ingest the later skip holds under either name: claim NL, FR exit %v", got)
+	}
+	dropCatalog(t, d)
+	if got := claimExits(t, d); got != [2]int{3, 3} {
+		t.Errorf("catalog gone: claim NL, FR exit %v", got)
+	}
+}
+
+// A skip logged under one name stops claim under either name, with the catalog, with it unreadable
+// and with it gone: the log keeps every name of the station it pinned.
+func TestSkipUnderTheOtherNameHoldsWithoutTheCatalog(t *testing.T) {
+	d := profileDeps(t, nil)
+	ingestCatalog(t, d)
+	mustRun(t, onRoute(claimNL, "log", "confirm", "--date", claimDate), d, 0)
+	mustRun(t, onRoute(claimFR, "log", "skip", "--date", claimDate), d, 0)
+	if got := claimExits(t, d); got != [2]int{3, 3} {
+		t.Errorf("catalog present: claim NL, FR exit %v", got)
+	}
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		if err := os.Chmod(pointsPath(d.StoreDir), 0); err != nil {
+			t.Fatal(err)
+		}
+		got := claimExits(t, d)
+		os.Chmod(pointsPath(d.StoreDir), 0o600)
+		if got != [2]int{3, 3} {
+			t.Errorf("catalog unreadable: claim NL, FR exit %v", got)
+		}
+	}
+	dropCatalog(t, d)
+	if got := claimExits(t, d); got != [2]int{3, 3} {
+		t.Errorf("catalog gone: claim NL, FR exit %v", got)
+	}
+
+	d = profileDeps(t, nil)
+	ingestCatalog(t, d)
+	mustRun(t, onRoute(claimNL, "log", "skip", "--date", claimDate), d, 0)
+	dropCatalog(t, d)
+	if got := claimExit(t, d, claimFR); got != 3 {
+		t.Errorf("skipped as %s, catalog gone, claim as %s: exit %d", claimNL.from, claimFR.from, got)
+	}
+}
+
+// SYNTHETIC delay. A schema-2 log holds a trip confirmed under both names, each scanned and not
+// definite. A measured rescan writes one row, so the trip is one reminder, with the catalog or not.
+func TestRescanWritesOneRowPerTrip(t *testing.T) {
+	d := profileDeps(t, nil)
+	writeLogV2(t, d.StoreDir,
+		v2Trip("2026-10-20", berchemNL, logConfirmed, earlyAt), v2Trip("2026-10-20", berchemFR, logConfirmed, lateAt),
+		v2Scan("2026-10-20", berchemNL, nil, false, earlyAt), v2Scan("2026-10-20", berchemFR, nil, false, lateAt))
+	withCatalog(t, d, fixturePoints(t))
+	seedLog(t, d, berchemFR, logUnlogged, 61, true, "2026-10-20")
+	if got := storedRows(t, d, "scanned"); !reflect.DeepEqual(got, []string{"2026-10-20 " + berchemID}) {
+		t.Errorf("scanned rows: %v", got)
+	}
+	reminders := func() []map[string]any {
+		t.Helper()
+		return ofKind(deadlineItemsOf(t, mustRun(t, []string{"deadlines", "--since", "2026-10-01", "--until", "2026-10-31"}, d, 0)), trackLongDelay)
+	}
+	if got := reminders(); len(got) != 1 || got[0]["confirmed"] != true {
+		t.Errorf("with the catalog: %v", got)
+	}
+	dropCatalog(t, d)
+	if got := reminders(); len(got) != 1 || got[0]["confirmed"] != true {
+		t.Errorf("without the catalog: %v", got)
+	}
+}
+
+// refreshedCatalog is the fixture catalog after a SYNTHETIC refresh: ptcar 139 gets new Dutch names
+// and a new point, 9988, takes its old commercial Dutch name.
+func refreshedCatalog(t *testing.T) []Point {
+	t.Helper()
+	points := fixturePoints(t)
+	for i, p := range points {
+		if p.Ptcar == 139 {
+			points[i].NameNl, points[i].NameFr, points[i].CommercialNl = "BERCHEM NIEUW", "BERCHEM NOUVEAU", "Berchem Nieuw"
+		}
+	}
+	return append(points, Point{Ptcar: 9988, NameNl: "ANDER STATION", NameFr: "AUTRE GARE", CommercialNl: "Antwerpen-Berchem", CommercialFr: "Autre Gare", Classification: "Station"})
+}
+
+// SYNTHETIC delay and refresh. A trip confirmed and scanned as Antwerpen-Berchem is pinned to ptcar
+// 139. After the refresh it still counts for 139 under every name 139 had, and a name keeps the
+// point it was pinned to; the point that took the name counts nothing.
+func TestCatalogRefreshNeverMovesARow(t *testing.T) {
+	d := octoberDeps(t)
+	seedLog(t, d, berchemNL, logConfirmed, 60, true, octoberDay)
+	withCatalog(t, d, refreshedCatalog(t))
+	october := []string{"--to", "Turnhout", "--since", "2026-10-01", "--until", "2026-10-31"}
+	counts := func() map[string]any {
+		t.Helper()
+		out := map[string]any{}
+		for _, from := range []string{"Autre Gare", "Berchem Nieuw", "Anvers-Berchem", "Antwerpen-Berchem"} {
+			doc := mustRun(t, append([]string{"tally", "--from", from}, october...), d, 0)
+			out[from] = fmt.Sprint(window(doc)["count"], len(listOf(t, doc, "qualifying")), len(listOf(t, doc, "unloggedDelayed")), len(listOf(t, doc, "unknown")))
+		}
+		return out
+	}
+	want := map[string]any{"Autre Gare": "0 0 0 0", "Berchem Nieuw": "1 1 0 0", "Anvers-Berchem": "1 1 0 0", "Antwerpen-Berchem": "1 1 0 0"}
+	if got := counts(); !reflect.DeepEqual(got, want) {
+		t.Errorf("after the refresh, before any write: %v", got)
+	}
+	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
+	if got := counts(); !reflect.DeepEqual(got, want) {
+		t.Errorf("after the refresh and a write: %v", got)
+	}
+	if got := storedRows(t, d, "trips"); !reflect.DeepEqual(got, []string{"2026-10-09 PTCAR:977|PTCAR:1161|17:06", octoberDay + " " + berchemID}) {
+		t.Errorf("rows: %v", got)
+	}
+}
+
+// A reader of the log reads one snapshot: a write that lands while it reads waits until it is done,
+// so tally and deadlines never see half of it.
+func TestReadsTakeOneSnapshot(t *testing.T) {
+	d := octoberDeps(t)
+	seedLog(t, d, berchemFR, logUnlogged, 61, true, "2026-11-03")
+	l, err := openLog(d.StoreDir, false)
+	if err != nil || l == nil {
+		t.Fatalf("open: %v %v", l, err)
+	}
+	statusOf := func() logStatus {
+		t.Helper()
+		trips, err := l.scannedTrips("2026-11-01", "2026-11-30")
+		if err != nil || len(trips) != 1 {
+			t.Fatalf("scanned trips: %+v %v", trips, err)
+		}
+		return trips[0].status
+	}
+	if got := statusOf(); got != logUnlogged {
+		t.Fatalf("before: %s", got)
+	}
+	done := make(chan int)
+	go func() {
+		code, _ := runCLI(t, onRoute(berchemNL, "log", "confirm", "--date", "2026-11-03"), d)
+		done <- code
+	}()
+	time.Sleep(300 * time.Millisecond)
+	entries, err := l.entries("2026-11-01", "2026-11-30")
+	if got := statusOf(); got != logUnlogged || err != nil || len(entries) != 0 {
+		t.Errorf("a write landed inside the read: %s, entries %v %v", got, entries, err)
+	}
+	l.close()
+	if code := <-done; code != 0 {
+		t.Fatalf("the write after the read: exit %d", code)
+	}
+	if items := deadlineItemsOf(t, mustRun(t, []string{"deadlines"}, d, 0)); len(items) != 1 || items[0]["confirmed"] != true {
+		t.Errorf("after the write: %v", items)
+	}
+}
+
+// logFile is the travel log as a reader may leave it: its bytes, its modification time, and whether
+// a journal is next to it.
+type logFile struct {
+	sum     string
+	mtime   time.Time
+	journal bool
+}
+
+func (f logFile) diff(g logFile) string { return fmt.Sprintf("%+v, was %+v", f, g) }
+
+func readLogFile(t *testing.T, d Deps) logFile {
+	t.Helper()
+	b, err := os.ReadFile(logPath(d.StoreDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(logPath(d.StoreDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = os.Stat(logPath(d.StoreDir) + "-journal")
+	return logFile{fmt.Sprintf("%x", sha256.Sum256(b)), info.ModTime(), err == nil}
+}
+
+// readers are every command that reads the travel log; claim reads it for the trip given.
+var readers = []struct {
+	args  []string
+	claim *route
+}{
+	{args: []string{"log", "show"}},
+	{args: []string{"log", "show", "--since", claimDate, "--until", claimDate}},
+	{args: []string{"log", "show", "--profile", "p"}},
+	{args: []string{"tally", "--from", "Antwerpen-Berchem", "--to", "Turnhout", "--since", "2026-10-01", "--until", "2026-12-06"}},
+	{args: []string{"tally", "--profile", "p", "--since", "2026-10-01", "--until", "2026-12-06"}},
+	{args: []string{"deadlines", "--include", "unlogged"}},
+	{args: []string{"deadlines", "--format", "ics", "--include", "unlogged"}},
+	{args: []string{"deadlines", "--profile", "p", "--include", "unlogged"}},
+	{args: []string{"claim"}, claim: &claimNL},
+	{args: []string{"claim"}, claim: &claimFR},
+	{args: []string{"claim"}, claim: &route{"Puurs", "Turnhout", "17:06"}},
+}
+
+// runAny runs a command whose output may be JSON or a calendar.
+func runAny(args []string, d Deps) (int, string) {
+	var out bytes.Buffer
+	code := Main(args, d, &out)
+	return code, out.String()
+}
+
+// readerStores builds each kind of store a reader may meet, all holding the same trips.
+func readerStores(t *testing.T) map[string]Deps {
+	t.Helper()
+	stores := map[string]Deps{}
+	add := func(name string, build func(d Deps)) {
+		d := profileDeps(t, nil)
+		mustRun(t, onRoute(claimNL, "profile", "add", "--name", "p", "--ticket", "season", "--leg", "out"), d, 0)
+		build(d)
+		stores[name] = d
+	}
+	v2 := []v2Row{v2Trip(claimDate, claimNL, logConfirmed, earlyAt), v2Trip(claimDate, claimFR, logSkipped, lateAt),
+		v2Trip(claimDate, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, earlyAt), v2Scan("2026-11-03", berchemFR, ptr(61), true, earlyAt)}
+	add("schema 2, no catalog", func(d Deps) { writeLogV2(t, d.StoreDir, v2...) })
+	add("schema 2, catalog", func(d Deps) { writeLogV2(t, d.StoreDir, v2...); withCatalog(t, d, fixturePoints(t)) })
+	add("schema 1", func(d Deps) { writeLogV1(t, d.StoreDir) })
+	build3 := func(d Deps) {
+		ingestCatalog(t, d)
+		mustRun(t, onRoute(claimNL, "log", "confirm", "--date", claimDate), d, 0)
+		mustRun(t, onRoute(claimFR, "log", "skip", "--date", claimDate), d, 0)
+		mustRun(t, logArgs("confirm", claimDate), d, 0)
+		seedLog(t, d, berchemFR, logUnlogged, 61, true, "2026-11-03")
+	}
+	add("schema 3", build3)
+	add("schema 3, catalog gone", func(d Deps) { build3(d); dropCatalog(t, d) })
+	add("schema 3, catalog refreshed outside sncb-delay", func(d Deps) { build3(d); withCatalog(t, d, refreshedCatalog(t)) })
+	add("schema 3, rows saved before the catalog arrived outside sncb-delay", func(d Deps) {
+		seedRows(t, d, loggedRow(claimDate, claimNL, logConfirmed, earlyAt), loggedRow(claimDate, claimFR, logSkipped, lateAt),
+			scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-11-03", delayMinutes: ptr(61), definite: true, reached: true}))
+		withCatalog(t, d, fixturePoints(t))
+	})
+	return stores
+}
+
+// No reader writes the log: its bytes and modification time stay as they were and no journal is left,
+// whatever the schema, with the catalog present, gone or changed. In a read-only store each still reads.
+func TestReadsNeverWrite(t *testing.T) {
+	readOnly := runtime.GOOS != "windows" && os.Geteuid() != 0
+	for name, d := range readerStores(t) {
+		before := readLogFile(t, d)
+		for _, r := range readers {
+			if r.claim != nil {
+				check := claimOn(t, *r.claim)
+				d.ReadInput = func(string) (string, error) { return check, nil }
+			}
+			if code, out := runAny(r.args, d); code != 0 && code != 3 {
+				t.Errorf("%s: %v: exit %d %s", name, r.args, code, out)
+			}
+			if after := readLogFile(t, d); after != before {
+				t.Errorf("%s: %v wrote the log: %s", name, r.args, after.diff(before))
+				before = after
+			}
+		}
+		if !readOnly {
+			continue
+		}
+		if err := os.Chmod(d.StoreDir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range readers {
+			if r.claim != nil {
+				check := claimOn(t, *r.claim)
+				d.ReadInput = func(string) (string, error) { return check, nil }
+			}
+			if code, out := runAny(r.args, d); code != 0 && code != 3 {
+				t.Errorf("%s, read-only store: %v: exit %d %s", name, r.args, code, out)
+			}
+		}
+		os.Chmod(d.StoreDir, 0o700)
+	}
+}
+
+// Rows saved before the store had a station catalog are keyed on the names as typed. Once the first
+// ingest brings the catalog they are one trip, merged by the rules of TestUpgradeMergesRowsSavedUnderTwoNames,
+// and reading writes nothing.
+func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
+	d := profileDeps(t, nil)
 	seedRows(t, d,
-		scannedRow(berchemFR, early, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true}),
-		scannedRow(berchemFR, early, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true}),
-		scannedRow(berchemNL, late, scanRecord{date: "2026-10-07"}),
-		loggedRow("2026-10-06", berchemNL, logConfirmed, early),
-		loggedRow("2026-10-07", berchemNL, logConfirmed, early),
-		loggedRow("2026-10-07", berchemFR, logSkipped, late),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true}),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true}),
+		scannedRow(berchemNL, lateAt, scanRecord{date: "2026-10-07"}),
+		loggedRow("2026-10-06", berchemNL, logConfirmed, earlyAt),
+		loggedRow("2026-10-07", berchemNL, logConfirmed, earlyAt),
+		loggedRow("2026-10-07", berchemFR, logSkipped, lateAt),
 	)
 	if before := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(before) != 3 {
 		t.Fatalf("without a catalog the two names are two routes: %v", before)
 	}
 
 	ingestCatalog(t, d)
-	db := filepath.Join(d.StoreDir, logFileName)
-	bytesBefore, err := os.ReadFile(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	scan40 := map[string]any{"delayMinutes": 40.0, "certainty": map[string]any{"definite": true}, "reached": false, "scannedAt": early}
+	before := readLogFile(t, d)
+	scan40 := map[string]any{"delayMinutes": 40.0, "certainty": map[string]any{"definite": true}, "reached": false, "scannedAt": earlyAt}
 	for range 2 {
 		entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
 		if len(entries) != 2 ||
@@ -235,11 +762,11 @@ func TestRowsSavedUnderTwoNamesReadAsOneOnceTheCatalogIsThere(t *testing.T) {
 			t.Fatalf("one trip per date: %v", entries)
 		}
 	}
-	if after, err := os.ReadFile(db); err != nil || !bytes.Equal(after, bytesBefore) {
-		t.Errorf("reading the log changed the file: %v", err)
+	if after := readLogFile(t, d); after != before {
+		t.Errorf("reading the log changed the file: %s", after.diff(before))
 	}
-	if trips := storedRows(t, d, "trips"); len(trips) != 3 {
-		t.Errorf("rows stay keyed as typed, for older binaries: %v", trips)
+	if trips := storedRows(t, d, "trips"); !reflect.DeepEqual(trips, []string{"2026-10-06 " + berchemID, "2026-10-07 " + berchemID}) {
+		t.Errorf("ingest merges the rows: %v", trips)
 	}
 }
 
@@ -248,7 +775,6 @@ func TestRowsSavedUnderTwoNamesReadAsOneOnceTheCatalogIsThere(t *testing.T) {
 // can replace a 60), and otherwise the later wins: the rule saveScans applies to one key (#42).
 func TestTwoScansOfOneTripKeepTheMeasuredDelay(t *testing.T) {
 	d := profileDeps(t, nil)
-	early, late := "2026-12-05T08:00:00.000Z", "2026-12-06T08:00:00.000Z"
 	measured60 := scanRecord{delayMinutes: ptr(60), definite: true, reached: true}
 	cases := []struct {
 		date        string
@@ -263,7 +789,7 @@ func TestTwoScansOfOneTripKeepTheMeasuredDelay(t *testing.T) {
 	var rows []func(*travelLog) error
 	for _, c := range cases {
 		c.first.date, c.last.date = c.date, c.date
-		rows = append(rows, scannedRow(berchemFR, early, c.first), scannedRow(berchemNL, late, c.last), loggedRow(c.date, berchemNL, logConfirmed, early))
+		rows = append(rows, scannedRow(berchemFR, earlyAt, c.first), scannedRow(berchemNL, lateAt, c.last), loggedRow(c.date, berchemNL, logConfirmed, earlyAt))
 	}
 	seedRows(t, d, rows...)
 	ingestCatalog(t, d)
@@ -272,7 +798,7 @@ func TestTwoScansOfOneTripKeepTheMeasuredDelay(t *testing.T) {
 		t.Fatalf("one entry per date: %v", entries)
 	}
 	for i, c := range cases {
-		if got := entries[i]["check"].(map[string]any)["delayMinutes"]; got != c.want {
+		if got := delayOf(entries[i]); got != c.want {
 			t.Errorf("%s: delayMinutes %v, want %v (%v)", c.date, got, c.want, entries[i])
 		}
 	}
@@ -282,11 +808,10 @@ func TestTwoScansOfOneTripKeepTheMeasuredDelay(t *testing.T) {
 // whichever row was saved first.
 func TestSkipWinsATieBetweenTwoNamesOfOneTrip(t *testing.T) {
 	d := profileDeps(t, nil)
-	at := "2026-12-05T08:00:00.000Z"
-	nl, fr := route{"Antwerpen-Berchem", "Turnhout", "17:06"}, route{"Anvers-Berchem", "Turnhout", "17:06"}
+	nl, fr := claimNL, claimFR
 	seedRows(t, d,
-		loggedRow("2026-12-04", nl, logConfirmed, at), loggedRow("2026-12-04", fr, logSkipped, at),
-		loggedRow("2026-12-03", fr, logSkipped, at), loggedRow("2026-12-03", nl, logConfirmed, at),
+		loggedRow("2026-12-04", nl, logConfirmed, earlyAt), loggedRow("2026-12-04", fr, logSkipped, earlyAt),
+		loggedRow("2026-12-03", fr, logSkipped, earlyAt), loggedRow("2026-12-03", nl, logConfirmed, earlyAt),
 	)
 	ingestCatalog(t, d)
 	for _, e := range entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)) {
@@ -305,44 +830,11 @@ func TestSkipWinsATieBetweenTwoNamesOfOneTrip(t *testing.T) {
 	}
 }
 
-// Opening the log never writes: a read-only store still reads, a skip saved under one name stops
-// claim under either, and with the catalog gone the row saved as typed still stops it.
-func TestReadsLeaveRowsAsStored(t *testing.T) {
-	d := profileDeps(t, nil)
-	fr, nl := route{"Anvers-Berchem", "Turnhout", "17:06"}, route{"Antwerpen-Berchem", "Turnhout", "17:06"}
-	mustRun(t, onRoute(fr, "log", "skip", "--date", "2026-12-04"), d, 0)
-	ingestCatalog(t, d)
-	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
-		if err := os.Chmod(d.StoreDir, 0o500); err != nil {
-			t.Fatal(err)
-		}
-		entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
-		os.Chmod(d.StoreDir, 0o700)
-		if len(entries) != 1 || entries[0]["status"] != "skipped" {
-			t.Errorf("read-only store: %v", entries)
-		}
-	}
-	for _, r := range []route{fr, nl} {
-		if code := claimExit(t, d, r); code != 3 {
-			t.Errorf("claim under %s of a trip skipped as %s: exit %d", r.from, fr.from, code)
-		}
-	}
-	if err := os.Rename(pointsPath(d.StoreDir), pointsPath(d.StoreDir)+".off"); err != nil {
-		t.Fatal(err)
-	}
-	if code := claimExit(t, d, fr); code != 3 {
-		t.Errorf("claim without the catalog, under the name the skip was saved as: exit %d", code)
-	}
-	if got := storedRows(t, d, "trips"); !reflect.DeepEqual(got, []string{"2026-12-04 anvers-berchem|turnhout|17:06"}) {
-		t.Errorf("stored rows: %v", got)
-	}
-}
-
 // Without a catalog the names of one station stay two routes, as before #41.
 func TestNoCatalogKeepsNamesApart(t *testing.T) {
 	d := profileDeps(t, nil)
 	for _, r := range []route{berchemFR, berchemNL} {
-		if doc := mustRun(t, onRoute(r, "log", "confirm", "--date", "2026-10-15"), d, 0); doc["previous"] != nil {
+		if doc := mustRun(t, onRoute(r, "log", "confirm", "--date", octoberDay), d, 0); doc["previous"] != nil {
 			t.Errorf("%s: previous %v", r.from, doc["previous"])
 		}
 	}
@@ -358,7 +850,7 @@ func TestStationIDsKeepTwoPointsApart(t *testing.T) {
 		return Point{Ptcar: ptcar, NameNl: nl, NameFr: fr, CommercialNl: nl, CommercialFr: fr, Classification: "Station"}
 	}
 	logAs := func(d Deps, sub, from string) any {
-		return mustRun(t, onRoute(route{from, "Turnhout", "08:00"}, "log", sub, "--date", "2026-10-15"), d, 0)["previous"]
+		return mustRun(t, onRoute(route{from, "Turnhout", "08:00"}, "log", sub, "--date", octoberDay), d, 0)["previous"]
 	}
 
 	d := profileDeps(t, nil)
@@ -384,34 +876,25 @@ func TestStationIDsKeepTwoPointsApart(t *testing.T) {
 // trip confirmed as Anvers-Berchem stays at ptcar 139, so its delay never counts for the other point.
 func TestCatalogRefreshNeverMovesAConfirmedTrip(t *testing.T) {
 	d := octoberDeps(t)
-	mustRun(t, onRoute(berchemFR, "log", "confirm", "--date", "2026-10-15"), d, 0)
-	seedLog(t, d, berchemNL, logUnlogged, 60, true, "2026-10-15")
-	points, err := readPoints(d.StoreDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, p := range points {
-		if p.Ptcar == 139 {
-			points[i].NameNl, points[i].NameFr, points[i].CommercialNl = "BERCHEM NIEUW", "BERCHEM NOUVEAU", "Berchem Nieuw"
-		}
-	}
-	withCatalog(t, d, append(points, Point{Ptcar: 9988, NameNl: "ANDER STATION", NameFr: "AUTRE GARE", CommercialNl: "Antwerpen-Berchem", CommercialFr: "Autre Gare", Classification: "Station"}))
+	mustRun(t, onRoute(berchemFR, "log", "confirm", "--date", octoberDay), d, 0)
+	seedLog(t, d, berchemNL, logUnlogged, 60, true, octoberDay)
+	withCatalog(t, d, refreshedCatalog(t))
 	october := []string{"--to", "Turnhout", "--since", "2026-10-01", "--until", "2026-10-31"}
 	if doc := mustRun(t, append([]string{"tally", "--from", "Autre Gare"}, october...), d, 0); window(doc)["count"] != 0.0 || len(listOf(t, doc, "qualifying")) != 0 {
 		t.Errorf("the point that took the old Dutch name counts the confirmed trip: %v", doc)
 	}
 	doc := mustRun(t, append([]string{"tally", "--from", "Berchem Nieuw"}, october...), d, 0)
-	if unknown := listOf(t, doc, "unknown"); len(unknown) != 1 || unknown[0]["log"] != "confirmed" || unknown[0]["from"] != "Anvers-Berchem" {
+	if q := listOf(t, doc, "qualifying"); len(q) != 1 || q[0]["log"] != "confirmed" || q[0]["from"] != "Anvers-Berchem" {
 		t.Errorf("ptcar 139 under its new name keeps the confirmed trip: %v", doc)
 	}
 }
 
 // The calendar event of a trip is keyed on its stations, not their spelling: confirming again under
-// the other name keeps it, and so does a row an older binary saves under the other name.
+// the other name keeps it, with the catalog or without.
 func TestCalendarUIDIgnoresTheSpelling(t *testing.T) {
 	d := octoberDeps(t)
-	mustRun(t, onRoute(berchemFR, "log", "confirm", "--date", "2026-10-15"), d, 0)
-	seedLog(t, d, berchemNL, logUnlogged, 60, true, "2026-10-15")
+	mustRun(t, onRoute(berchemFR, "log", "confirm", "--date", octoberDay), d, 0)
+	seedLog(t, d, berchemNL, logUnlogged, 60, true, octoberDay)
 	october := []string{"deadlines", "--since", "2026-10-01", "--until", "2026-10-31"}
 	uids := func() string {
 		t.Helper()
@@ -428,7 +911,7 @@ func TestCalendarUIDIgnoresTheSpelling(t *testing.T) {
 		return strings.Join(got, " ")
 	}
 	before := uids()
-	if again := mustRun(t, onRoute(berchemNL, "log", "confirm", "--date", "2026-10-15"), d, 0); again["previous"] != "confirmed" {
+	if again := mustRun(t, onRoute(berchemNL, "log", "confirm", "--date", octoberDay), d, 0); again["previous"] != "confirmed" {
 		t.Fatalf("confirm under the Dutch name: %v", again)
 	}
 	if after := uids(); before == "" || after != before {
@@ -439,22 +922,30 @@ func TestCalendarUIDIgnoresTheSpelling(t *testing.T) {
 	if err := os.Rename(points, points+".off"); err != nil {
 		t.Fatal(err)
 	}
-	mustRun(t, onRoute(berchemNL, "log", "confirm", "--date", "2026-10-15"), d, 0)
+	if again := mustRun(t, onRoute(berchemFR, "log", "confirm", "--date", octoberDay), d, 0); again["previous"] != "confirmed" {
+		t.Errorf("confirm under the French name without the catalog: %v", again)
+	}
+	if after := uids(); after != before {
+		t.Errorf("without the catalog: UIDs %q, then %q", before, after)
+	}
 	if err := os.Rename(points+".off", points); err != nil {
 		t.Fatal(err)
 	}
 	items := deadlineItemsOf(t, mustRun(t, october, d, 0))
-	if after := uids(); len(items) != 1 || items[0]["route"].(map[string]any)["from"] != "Antwerpen-Berchem" || after != before {
-		t.Errorf("a second row under the Dutch name: UIDs %q, then %q; items %v", before, after, items)
+	if after := uids(); len(items) != 1 || items[0]["route"].(map[string]any)["from"] != "Anvers-Berchem" || after != before {
+		t.Errorf("UIDs %q, then %q; items %v", before, after, items)
 	}
 }
 
 // "Berchem" finds no single Infrabel point and "Nowhere" none, so the trip keys on the names as typed.
 func TestNameOfNoStationKeysAsTyped(t *testing.T) {
 	d := octoberDeps(t)
-	mustRun(t, []string{"log", "confirm", "--date", "2026-10-15", "--from", "Berchem", "--to", "Nowhere", "--dep", "08:00"}, d, 0)
-	again := mustRun(t, []string{"log", "skip", "--date", "2026-10-15", "--from", " berchem", "--to", "NOWHERE", "--dep", "08:00"}, d, 0)
+	mustRun(t, []string{"log", "confirm", "--date", octoberDay, "--from", "Berchem", "--to", "Nowhere", "--dep", "08:00"}, d, 0)
+	again := mustRun(t, []string{"log", "skip", "--date", octoberDay, "--from", " berchem", "--to", "NOWHERE", "--dep", "08:00"}, d, 0)
 	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); again["previous"] != "confirmed" || len(entries) != 1 {
 		t.Errorf("previous %v, entries %v", again["previous"], entries)
+	}
+	if got := storedRows(t, d, "trips"); !reflect.DeepEqual(got, []string{octoberDay + " berchem|nowhere|08:00"}) {
+		t.Errorf("rows: %v", got)
 	}
 }

@@ -2,6 +2,7 @@ package sncb
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -296,12 +297,13 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.db.Exec("PRAGMA user_version = 3"); err != nil {
+	newer := logSchemaVersion + 1
+	if _, err := l.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", newer)); err != nil {
 		t.Fatal(err)
 	}
 	l.close()
 	for _, args := range [][]string{{"log", "show"}, logArgs("skip", "2026-12-04"), {"claim"}} {
-		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), "newer sncb-delay (schema 3); upgrade sncb-delay") {
+		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), fmt.Sprintf("newer sncb-delay (schema %d); upgrade sncb-delay", newer)) {
 			t.Errorf("%v on a newer log: %v", args, doc)
 		}
 	}
@@ -431,29 +433,32 @@ func writeLogV1(t *testing.T, store string) {
 	}
 }
 
+// A reader reads a schema-1 log as it is; the first write upgrades it and keeps every row.
 func TestLogMigratesSchemaOne(t *testing.T) {
 	d := profileDeps(t, nil)
 	writeLogV1(t, d.StoreDir)
-	// A reader migrates too, and keeps every row.
-	for range 2 {
-		entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
-		want := map[string]any{"delayMinutes": 60.0, "certainty": map[string]any{"definite": true}, "reached": true, "scannedAt": "2026-12-01T08:00:00.000Z"}
-		if len(entries) != 1 || entries[0]["status"] != "confirmed" || !reflect.DeepEqual(entries[0]["check"], any(want)) {
-			t.Fatalf("after migration: %v", entries)
+	want := map[string]any{"delayMinutes": 60.0, "certainty": map[string]any{"definite": true}, "reached": true, "scannedAt": "2026-12-01T08:00:00.000Z"}
+	for _, write := range []bool{false, true} {
+		if write {
+			mustRun(t, logArgs("confirm", "2026-12-04"), d, 0)
 		}
-	}
-	l, err := openLog(d.StoreDir, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.close()
-	var version int
-	if err := l.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != logSchemaVersion {
-		t.Fatalf("user_version %d, %v", version, err)
-	}
-	trips, err := l.scannedTrips("2026-10-01", "2026-10-31")
-	if err != nil || len(trips) != 1 || trips[0].actualArrival != nil || trips[0].delaySeconds != nil || *trips[0].delayMinutes != 60 {
-		t.Fatalf("a row scanned before schema 2 has no arrival: %+v %v", trips, err)
+		entries := entriesOf(t, mustRun(t, []string{"log", "show", "--until", "2026-10-31"}, d, 0))
+		if len(entries) != 1 || entries[0]["status"] != "confirmed" || !reflect.DeepEqual(entries[0]["check"], any(want)) {
+			t.Fatalf("written %v: %v", write, entries)
+		}
+		wantVersion := map[bool]string{false: "1", true: fmt.Sprint(logSchemaVersion)}[write]
+		if got := userVersion(t, d); got != wantVersion {
+			t.Fatalf("written %v: user_version %s", write, got)
+		}
+		l, err := openLog(d.StoreDir, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		trips, err := l.scannedTrips("2026-10-01", "2026-10-31")
+		l.close()
+		if err != nil || len(trips) != 1 || trips[0].actualArrival != nil || trips[0].delaySeconds != nil || *trips[0].delayMinutes != 60 {
+			t.Fatalf("a row scanned before schema 2 has no arrival: %+v %v", trips, err)
+		}
 	}
 }
 
@@ -490,7 +495,8 @@ func TestScanSavesArrivalAndSeconds(t *testing.T) {
 	}
 }
 
-// The schema-1 upgrade writes a journal next to the log; in a read-only store the error says so.
+// The upgrade writes a journal next to the log. In a read-only store a reader still reads an older
+// log; a write says the upgrade needs a writable folder.
 func TestLogUpgradeNeedsAWritableStore(t *testing.T) {
 	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
 		t.Skip("directory permissions do not bind here")
@@ -501,8 +507,11 @@ func TestLogUpgradeNeedsAWritableStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(d.StoreDir, 0o700) })
-	doc := mustRun(t, []string{"log", "show"}, d, 1)
-	if msg := errorMessage(doc); errorCode(doc) != "store_error" || !strings.Contains(msg, "needs a one-time upgrade to schema 2") ||
+	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 {
+		t.Errorf("read-only store, schema 1: %v", entries)
+	}
+	doc := mustRun(t, logArgs("confirm", "2026-12-04"), d, 1)
+	if msg := errorMessage(doc); errorCode(doc) != "store_error" || !strings.Contains(msg, fmt.Sprintf("needs a one-time upgrade to schema %d", logSchemaVersion)) ||
 		!strings.Contains(msg, "directory must be writable") || !strings.Contains(msg, "older sncb-delay versions cannot read the upgraded log") {
 		t.Errorf("read-only store: %v", doc)
 	}
