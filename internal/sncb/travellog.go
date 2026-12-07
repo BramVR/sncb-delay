@@ -20,7 +20,7 @@ import (
 
 const (
 	logFileName      = "sncb-delay.db"
-	logSchemaVersion = 1
+	logSchemaVersion = 2
 )
 
 // logStatus is a trip's place in the travel log. Unlogged is the absence of a trips row.
@@ -42,8 +42,17 @@ CREATE TABLE IF NOT EXISTS trips (
 CREATE TABLE IF NOT EXISTS scanned (
   date TEXT NOT NULL, route TEXT NOT NULL,
   delay_minutes INTEGER, definite INTEGER NOT NULL, reached INTEGER NOT NULL, scanned_at TEXT NOT NULL,
+  actual_arrival TEXT, delay_seconds INTEGER,
   PRIMARY KEY (date, route));
 PRAGMA user_version = %d;`, logConfirmed, logSkipped, logSchemaVersion)
+
+// logMigrations[v] takes a version v file to v+1. Version 1 had no actual arrival or delay seconds
+// per scan; its rows keep NULL there until rescanned.
+var logMigrations = []string{
+	1: `ALTER TABLE scanned ADD COLUMN actual_arrival TEXT;
+ALTER TABLE scanned ADD COLUMN delay_seconds INTEGER;
+PRAGMA user_version = 2;`,
+}
 
 // route is a trip as the traveller names it. Its key ignores case and spacing in station names, so
 // "Gent-Sint-Pieters" and "gent-sint-pieters " are one trip; aliases (Anvers/Antwerpen) are not merged.
@@ -59,10 +68,12 @@ func (r route) key() string {
 
 // scanRecord is what scan saves about one day it got a check result for.
 type scanRecord struct {
-	date         string
-	delayMinutes *int
-	definite     bool
-	reached      bool // the occasional-long-delay track
+	date          string
+	delayMinutes  *int
+	definite      bool
+	reached       bool    // the occasional-long-delay track
+	actualArrival *string // ISO, as CheckOutput.ActualArrival
+	delaySeconds  *int64
 }
 
 type definiteOnly struct {
@@ -139,7 +150,7 @@ func logDSN(path string) (string, error) {
 }
 
 // openLog opens the travel log. A reader (create false) never creates the store or the file: a
-// missing or never-initialized log is empty, returned as nil.
+// missing or never-initialized log is empty, returned as nil. An older log is migrated, by readers too.
 func openLog(store string, create bool) (*travelLog, error) {
 	path := logPath(store)
 	if create {
@@ -180,15 +191,38 @@ func openLog(store string, create bool) (*travelLog, error) {
 		return nil, cliError("store_error", fmt.Sprintf("%s was written by a newer sncb-delay (schema %d); upgrade sncb-delay", path, version))
 	case version == logSchemaVersion:
 		return l, nil
-	case !create:
+	case version == 0 && !create:
 		db.Close()
 		return nil, nil
 	}
-	if err := l.inTx(func(tx *sql.Tx) error { _, err := tx.Exec(logSchema); return err }); err != nil {
+	if err := l.inTx(l.upgrade); err != nil {
 		db.Close()
-		return nil, err
+		if version == 0 {
+			return nil, err
+		}
+		return nil, cliError("store_error", fmt.Sprintf("%s; the travel log needs a one-time upgrade to schema %d, which SQLite writes next to the file, so its directory must be writable; older sncb-delay versions cannot read the upgraded log",
+			err, logSchemaVersion))
 	}
 	return l, nil
+}
+
+// upgrade creates or migrates the schema. It rereads the version under the write lock, so a second
+// process that opened the same old file finds it already done.
+func (l *travelLog) upgrade(tx *sql.Tx) error {
+	var version int
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version == 0 {
+		_, err := tx.Exec(logSchema)
+		return err
+	}
+	for ; version < logSchemaVersion; version++ {
+		if _, err := tx.Exec(logMigrations[version]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (l *travelLog) close() { l.db.Close() }
@@ -238,14 +272,28 @@ ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to
 	return previous, err
 }
 
-// saveScans records scan's check results for a route, replacing those of an earlier scan.
-func (l *travelLog) saveScans(r route, scans []scanRecord, at string) error {
+// scanAttempts is what one scan learned about a route, by date.
+type scanAttempts struct {
+	checked    []scanRecord // a check result, replacing any earlier one
+	unresolved []string     // no check result: saved as not definite so tally sees the trip, never over a result
+}
+
+// saveScans records a scan of a route in one transaction.
+func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
 	return l.inTx(func(tx *sql.Tx) error {
-		for _, s := range scans {
-			_, err := tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at) VALUES (?, ?, ?, ?, ?, ?)
+		for _, date := range a.unresolved {
+			if _, err := tx.Exec(`INSERT INTO scanned (date, route, definite, reached, scanned_at) VALUES (?, ?, 0, 0, ?)
+ON CONFLICT (date, route) DO NOTHING`, date, r.key(), at); err != nil {
+				return err
+			}
+		}
+		for _, s := range a.checked {
+			_, err := tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET delay_minutes = excluded.delay_minutes, definite = excluded.definite,
-  reached = excluded.reached, scanned_at = excluded.scanned_at`,
-				s.date, r.key(), s.delayMinutes, s.definite, s.reached, at)
+  reached = excluded.reached, scanned_at = excluded.scanned_at, actual_arrival = excluded.actual_arrival,
+  delay_seconds = excluded.delay_seconds`,
+				s.date, r.key(), s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds)
 			if err != nil {
 				return err
 			}
@@ -328,22 +376,24 @@ func (l *travelLog) statuses(r route, since, until string) (map[string]logStatus
 	return out, nil
 }
 
-// scannedTrip is one scanned day with its travel-log status, for deadlines.
+// scannedTrip is one scanned day with its travel-log status, for deadlines and tally.
 type scannedTrip struct {
-	date         string
-	route        route // display names
-	key          string
-	status       logStatus
-	delayMinutes *int
-	definite     bool
-	reached      bool
+	date          string
+	route         route // display names
+	key           string
+	status        logStatus
+	delayMinutes  *int
+	definite      bool
+	reached       bool
+	actualArrival *string // nil when unknown or scanned before schema 2
+	delaySeconds  *int64
 }
 
 // scannedTrips lists every scanned day with date in [since, until], logged or not. scanned stores only
 // the route key, so an unlogged day borrows the names of the route's latest trips row; with none, the
 // names are the key's own (normalized) parts.
 func (l *travelLog) scannedTrips(since, until string) ([]scannedTrip, error) {
-	rows, err := l.db.Query(`SELECT s.date, s.route, s.delay_minutes, s.definite, s.reached, t.status,
+	rows, err := l.db.Query(`SELECT s.date, s.route, s.delay_minutes, s.definite, s.reached, s.actual_arrival, s.delay_seconds, t.status,
   COALESCE(t.from_station, n.from_station), COALESCE(t.to_station, n.to_station), COALESCE(t.dep, n.dep)
 FROM scanned s
 LEFT JOIN trips t ON t.date = s.date AND t.route = s.route
@@ -357,13 +407,19 @@ ORDER BY s.date, s.route`, since, until)
 	out := []scannedTrip{}
 	for rows.Next() {
 		var s scannedTrip
-		var delay sql.NullInt64
-		var status, from, to, dep sql.NullString
-		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &status, &from, &to, &dep); err != nil {
+		var delay, seconds sql.NullInt64
+		var arrival, status, from, to, dep sql.NullString
+		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &arrival, &seconds, &status, &from, &to, &dep); err != nil {
 			return nil, l.failed(err)
 		}
 		if delay.Valid {
 			s.delayMinutes = ptr(int(delay.Int64))
+		}
+		if arrival.Valid {
+			s.actualArrival = &arrival.String
+		}
+		if seconds.Valid {
+			s.delaySeconds = &seconds.Int64
 		}
 		s.status = logUnlogged
 		if status.Valid {

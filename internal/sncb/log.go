@@ -203,18 +203,17 @@ func showLog(f flags, store string) (any, error) {
 	return append(out, KV{"entries", entries}), nil
 }
 
-// scanLog saves scan's check results for a route and returns each date's logged status. A scan that
-// got no check result writes nothing, so it never creates the store.
-func scanLog(store string, r route, scans []scanRecord, at, since, until string) (map[string]logStatus, error) {
-	l, err := openLog(store, len(scans) > 0)
+// scanLog saves what scan learned about a route and returns each date's logged status. A scan with
+// only no-departure days writes nothing, so it never creates the store; nor does it delete anything,
+// since a reply without the departure does not prove the train did not run.
+func scanLog(store string, r route, a scanAttempts, at, since, until string) (map[string]logStatus, error) {
+	l, err := openLog(store, len(a.checked)+len(a.unresolved) > 0)
 	if err != nil || l == nil {
 		return nil, err
 	}
 	defer l.close()
-	if len(scans) > 0 {
-		if err := l.saveScans(r, scans, at); err != nil {
-			return nil, err
-		}
+	if err := l.saveScans(r, a, at); err != nil {
+		return nil, err
 	}
 	return l.statuses(r, since, until)
 }

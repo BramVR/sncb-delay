@@ -9,7 +9,7 @@ Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form value
 
 Install with Go 1.24 or newer: `go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` (or `go run . ...`) in a clone.
 
-Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log` and `deadlines` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching or ambiguous departure, 3 claim refused.
+Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines` and `tally` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching or ambiguous departure, 3 claim refused.
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM [--ticket single|return|flex|student-flex|season] [--price EUR]
@@ -29,6 +29,7 @@ log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profi
 log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID]) [--reason TEXT] [--store DIR]
 log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged] [--format json|ics] [--store DIR]
+tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 ```
 
 Store: `--store DIR`, else `$SNCB_DELAY_STORE`, else the platform data dir (macOS `~/Library/Application Support/sncb-delay`, Windows `%LOCALAPPDATA%\sncb-delay`, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`). About 14 MB per month; the ~340 MB monthly download is streamed, not kept.
@@ -49,7 +50,7 @@ Tracks, reported separately in `compensation.tracks`:
 - `occasional-long-delay`, every type: 60+ minutes late at the destination gives 100% of the journey value. Claim within 3 months. Does not apply if another train could have arrived less than 60 minutes late; `check` already uses the fastest catchable alternative.
 - `frequent-delays`, `season` only: 10 delays of minimum 30 minutes on the same route within 6 months give 50% per delay, filed 6 to 9 months after the first. Never fold 30-minute delays into the 60-minute track.
 
-Tell the traveller about the exclusions the tool does not check: delay caused by another company (De Lijn, TEC, MIVB or STIB), a free-travel pass, being told of the delay before buying the ticket, and, for frequent delays, a delayed outward and return journey with fewer than 2 hours between outward arrival and return departure. A delay certificate is not required to claim. A traveller with a Flex season ticket (Flex abonnement, not a Flex ticket): the page names its number under frequent delays, but the tool has no type for it; point them to the NMBS page.
+Tell the traveller about the exclusions the tool does not check: delay caused by another company (De Lijn, TEC, MIVB or STIB), a free-travel pass, being told of the delay before buying the ticket, and, for frequent delays, a delayed outward and return journey with fewer than 2 hours between outward arrival and return departure (`tally` flags those pairs; see [Season tickets](#season-tickets-frequent-delays)). A delay certificate is not required to claim. A traveller with a Flex season ticket (Flex abonnement, not a Flex ticket): the page names its number under frequent delays, but the tool has no type for it; point them to the NMBS page.
 
 ## Past trips: ingest first
 
@@ -96,9 +97,28 @@ A late train in the data is not proof the traveller rode it. A claim needs that 
 After a scan, ask the traveller about each delayed date whose `log` is `unlogged`: did they take that trip? Record the answer with `log confirm --date D --from A --to B --dep HH:MM` (or `--profile NAME --leg ID`), or `log skip` with an optional `--reason`. Never confirm or skip on their behalf without asking. `log show` lists what is logged. `claim` on a scanned trip that is not `confirmed` exits 3 with `error.log` (`skipped` or `unlogged`) and the `log` command to run; ask, log the answer, then claim again. Give `claim` the same `--store` as `scan` and `log`, or it reads another log. Only use `--force` if the traveller asks.
 
 - `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true` and those whose `log` is not `confirmed`.
-- `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this, so flag such days when you scan both directions.
+- `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this; `tally` does, across both directions.
 - `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. A check that is not definite is unknown too, with `certainty.reasons` as its `reason`: "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest; "iRail timetable unavailable" means the itinerary was derived from Infrabel data, where a canceled train is invisible and the planned train may differ, so no delay on it is proof, 60+ included (scan again when iRail answers, or use the delay certificate); "skipped stops with a planned time but no official one" means a faster route through that stop cannot be ruled out (delay certificate). An `ambiguous_departure` date is unknown as well.
 
 ## Catching up
 
 Run `deadlines` first (`--profile NAME` for a saved commute). It lists every claim window from the travel log, soonest first, with `daysRemaining`; it reads only the local log, so it knows only dates a `scan` covered. Add `--include unlogged` to see scanned trips that still need a `log confirm` (or `log skip`); ask the traveller about each. Start with `status: "expires-soon"` items. Never present an item with `confirmed: false` as ready to file: confirm the trip first. One with `certaintyDefinite: false` needs the same follow-up as a scan date that is not definite. For each ready `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file, one all-day event per item (the closing day, or the whole filing window for `frequent-delays`); with no items it exits 1 with `no_deadlines`. It is a reminder, and nothing is filed.
+
+## Season tickets: frequent delays
+
+For a `season` ticket, coach the traveller through the frequent-delays track with `tally`. It never files; the traveller files in My NMBS.
+
+1. Run `scan --profile NAME` (or `scan` for each departure, both directions) over the period, ingesting months as its `nextStep`s say.
+2. Ask the traveller about every scanned date and record each answer with `log confirm` or `log skip`. Never confirm a trip for them.
+3. Run `tally --profile NAME` (or `--from A --to B` for one corridor). Trips from A to B and from B to A, at any departure, count together.
+
+Report:
+
+- `bestWindow.count` delays count so far, and `needed` more to reach 10 within 6 months. `reached: null` means `unloggedDelayed` or `unknown` trips, or excluded pairs alone, could still change the answer: ask about each `unloggedDelayed` trip, and follow each `unknown` trip's `nextStep` (usually a rescan); a trip the traveller did not take leaves the tally with `log skip`. Never count an unlogged trip. Only `reached: true` means 10 count for sure.
+- Each `excluded` pair: an outward and a return trip, the return leaving the same day or just after midnight, with less than 2 hours (`gapMinutes`) between the outward arrival and the return departure. tally pairs only trips that could each count (30+ minutes; confirmed, unlogged or unknown), lists every such pair (a trip can be in several), and counts neither trip of any listed pair. Show the `rule` and say that the NMBS page does not say which of the two is excluded (`whichExcluded: "unspecified"`), nor whether planned or actual times apply; the traveller decides for their claim. tally leaves both out on every run regardless. A pair with `settled: false` has an unlogged or unknown trip, or a gap never measured (`gapMinutes: null`): run its `nextStep` (ask the traveller, or rescan). Settling it never adds a delay to a filing window already listed.
+- The NMBS rule says "vertraging" on both journeys with no 30-minute threshold. tally never flags a pair where the other trip was late by less than 30 minutes: tell the traveller NMBS may still apply the rule there.
+- `filingWindows[]` once 10 count: one entry per disjoint bundle, not passed ones first by closing date, passed last, as in `deadlines`. File each between `opens` and `closes` (6 and 9 months after its `first`), watching `status` and `daysRemaining`. Each window's delays are all settled and in no pair, so the window stays valid whatever the traveller answers about other trips; `status: open` means the calendar allows filing now. No amounts: the claim pays 50% of the journey price per delay, and the traveller enters the claim in My NMBS themselves.
+
+tally knows only trips in the travel log: `reached: true` assumes every trip taken on the corridor was scanned or logged, so scan every departure the traveller takes before trusting it. Log trips with the profile's station spelling; aliases (Anvers-Berchem, Antwerpen-Berchem) are not merged.
+
+A profile with another ticket exits 1 with `track_not_applicable`: that ticket has only the 60-minute track, so run `deadlines --profile NAME` instead.
