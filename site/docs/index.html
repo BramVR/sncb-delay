@@ -966,7 +966,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <ul>
         <li>The tool never guesses which train you boarded. One departure in the window gives exactly the <code>check</code> of that departure; so does one you confirmed with <code>log confirm --dep HH:MM</code>.</li>
         <li>Several departures: <code>check</code> exits 2 with <code>ambiguous_window</code> and lists each one in <code>error.candidates</code>, with its trains, planned arrival and a delay only where that departure's own check is definite. Rerun with the <code>--dep</code> you took.</li>
-        <li><code>scan</code> lists the departures of each date in <code>candidates</code>. A date with several and none confirmed is <code>needs-choice</code>: no delay, no claim, not counted for the season-ticket track until you confirm the one you took.</li>
+        <li><code>scan</code> lists the departures of each date in <code>candidates</code>. A date with several and none confirmed is <code>needs-choice</code>: no delay, no claim, not counted for the season-ticket track until you confirm the one you took. A departure confirmed at another minute than a profile leg's <code>--dep</code> shows in <code>deadlines</code> without <code>--profile</code>.</li>
       </ul>
       <p>The <a href="https://github.com/BramVR/sncb-delay#departure-window">departure window section of the README</a> documents every field.</p>
 

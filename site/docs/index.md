@@ -765,7 +765,7 @@ Missed the usual train, or not sure of the time? Add `--window MIN` to `check` o
 
 - The tool never guesses which train you boarded. One departure in the window gives exactly the `check` of that departure; so does one you confirmed with `log confirm --dep HH:MM`.
 - Several departures: `check` exits 2 with `ambiguous_window` and lists each one in `error.candidates`, with its trains, planned arrival and a delay only where that departure's own check is definite. Rerun with the `--dep` you took.
-- `scan` lists the departures of each date in `candidates`. A date with several and none confirmed is `needs-choice`: no delay, no claim, not counted for the season-ticket track until you confirm the one you took.
+- `scan` lists the departures of each date in `candidates`. A date with several and none confirmed is `needs-choice`: no delay, no claim, not counted for the season-ticket track until you confirm the one you took. A departure confirmed at another minute than a profile leg's `--dep` shows in `deadlines` without `--profile`.
 
 The [departure window section of the README](https://github.com/BramVR/sncb-delay#departure-window) documents every field.
 
