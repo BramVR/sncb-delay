@@ -50,6 +50,7 @@ type deadlineItem struct {
 	Basis             string         `json:"basis"`
 	Conditions        []string       `json:"conditions"`
 	Source            string         `json:"source"`
+	routeID           string
 }
 
 // daysFrom counts calendar days from a to b, negative when b is earlier.
@@ -79,7 +80,7 @@ func newDeadline(kind string, t scannedTrip, leg string, dates []string, opensOn
 	return deadlineItem{
 		Kind: kind, Route: deadlineRoute{t.route.from, t.route.to, t.route.dep}, Leg: leg, Dates: dates,
 		OpensOn: opensOn, ClosesOn: closesOn, DaysRemaining: days, Status: status,
-		Basis: basis, Conditions: tracks[kind].conditions, Source: compensationURLNL,
+		Basis: basis, Conditions: tracks[kind].conditions, Source: compensationURLNL, routeID: t.key,
 	}
 }
 
@@ -246,6 +247,14 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	store := d.store(f.str("store"))
+	stations := &catalog{store: store}
+	l, err := stations.openLog(false)
+	if err != nil {
+		return nil, err
+	}
+	if l != nil {
+		defer l.close()
+	}
 	var p *profile
 	var legs map[string]string
 	if f.str("profile") != nil {
@@ -257,18 +266,10 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		p, legs = &loaded, map[string]string{}
-		for _, leg := range loaded.Legs {
-			legs[route{leg.From, leg.To, leg.Dep}.key()] = leg.ID
-		}
+		p, legs = &loaded, logStations(l, stations).legs(loaded)
 	}
 	trips := []scannedTrip{}
-	l, err := openLog(store, false)
-	if err != nil {
-		return nil, err
-	}
 	if l != nil {
-		defer l.close()
 		if trips, err = l.scannedTrips(since, until); err != nil {
 			return nil, err
 		}
@@ -323,8 +324,7 @@ func deadlinesICS(items []deadlineItem, now int64) string {
 	}
 	stamp := time.UnixMilli(now).UTC().Format("20060102T150405Z")
 	for _, it := range items {
-		key := route{it.Route.From, it.Route.To, it.Route.Dep}.key()
-		uid := sha256.Sum256([]byte(it.Kind + "\x1f" + key + "\x1f" + it.Dates[0]))
+		uid := sha256.Sum256([]byte(it.Kind + "\x1f" + it.routeID + "\x1f" + it.Dates[0]))
 		start, summary := it.ClosesOn, "SNCB claim window closes: "
 		if it.OpensOn != nil {
 			start, summary = *it.OpensOn, "SNCB claim window open until "+it.ClosesOn+": "

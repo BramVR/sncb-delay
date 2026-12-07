@@ -21,13 +21,16 @@ const (
 	whichExcluded = "The official page does not say which of the two delays is excluded, so the traveller decides for their own claim; tally counts neither trip of any listed pair."
 )
 
-// corridor is an unordered station pair, compared by normalizeStation. Outbound trips run from → to.
-type corridor struct{ from, to string }
+// corridor is an unordered station pair, compared as stationIDs. Outbound trips run from → to.
+type corridor struct {
+	from, to string
+	ids      stationIDs
+}
 
-// direction places a route key on the corridor: outbound, inbound, or not on it.
+// direction places a routeID on the corridor: outbound, inbound, or not on it.
 func (c corridor) direction(key string) (outbound, on bool) {
 	parts := strings.Split(key, "\x1f")
-	a, b := normalizeStation(c.from), normalizeStation(c.to)
+	a, b := c.ids.station(c.from), c.ids.station(c.to)
 	switch {
 	case parts[0] == a && parts[1] == b:
 		return true, true
@@ -252,8 +255,8 @@ func tripDates(trips []tallyTrip) []string {
 }
 
 // tallyCorridor reads the corridor from --from/--to or from the profile's legs, with each leg's id by
-// route key. A profile whose ticket has no frequent-delays track (see ticketTracks) is refused.
-func tallyCorridor(f flags, store string) (corridor, *profile, map[string]string, error) {
+// routeID. A profile whose ticket has no frequent-delays track (see ticketTracks) is refused.
+func tallyCorridor(f flags, store string, ids stationIDs) (corridor, *profile, map[string]string, error) {
 	if f.str("profile") == nil {
 		from, err := required(f.str("from"), "--from", nil)
 		if err != nil {
@@ -263,10 +266,10 @@ func tallyCorridor(f flags, store string) (corridor, *profile, map[string]string
 		if err != nil {
 			return corridor{}, nil, nil, err
 		}
-		if normalizeStation(from) == normalizeStation(to) {
+		if ids.station(from) == ids.station(to) {
 			return corridor{}, nil, nil, usageError("--from and --to name the same station")
 		}
-		return corridor{from, to}, nil, nil, nil
+		return corridor{from, to, ids}, nil, nil, nil
 	}
 	if err := profileExclusive(f, "tally", "from", "to"); err != nil {
 		return corridor{}, nil, nil, err
@@ -288,21 +291,18 @@ func tallyCorridor(f flags, store string) (corridor, *profile, map[string]string
 			fmt.Sprintf("profile %s has a %s ticket; the frequent-delays track is for season tickets only (standard, Flex or Half-Time), so only the 60-minute track applies", p.Name, p.Ticket),
 			KV{"nextStep", next})
 	}
-	c := corridor{p.Legs[0].From, p.Legs[0].To}
-	legs := map[string]string{}
+	c := corridor{p.Legs[0].From, p.Legs[0].To, ids}
 	var pairs []string
 	for _, leg := range p.Legs {
-		r := route{leg.From, leg.To, leg.Dep}
-		if _, on := c.direction(r.key()); !on {
+		if _, on := c.direction(ids.routeID(route{leg.From, leg.To, leg.Dep})); !on {
 			pairs = append(pairs, leg.From+" – "+leg.To)
 		}
-		legs[r.key()] = leg.ID
 	}
 	if len(pairs) > 0 {
 		return corridor{}, nil, nil, usageError("profile %s has legs on more than one station pair (%s and %s); run tally --from STATION --to STATION for one",
 			p.Name, c.from+" – "+c.to, strings.Join(pairs, ", "))
 	}
-	return c, &p, legs, nil
+	return c, &p, ids.legs(p), nil
 }
 
 // corridorTrips lists the corridor's scanned trips and its confirmed trips never scanned, in date
@@ -355,16 +355,17 @@ func runTally(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	store, storeFlag := d.store(f.str("store")), f.str("store")
-	c, p, legs, err := tallyCorridor(f, store)
-	if err != nil {
-		return nil, err
-	}
-	l, err := openLog(store, false)
+	stations := &catalog{store: store}
+	l, err := stations.openLog(false)
 	if err != nil {
 		return nil, err
 	}
 	if l != nil {
 		defer l.close()
+	}
+	c, p, legs, err := tallyCorridor(f, store, logStations(l, stations))
+	if err != nil {
+		return nil, err
 	}
 	// A day either side of the range, so a pair across a range boundary is seen.
 	after := addDays(until, 1)

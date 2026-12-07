@@ -454,6 +454,10 @@ func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool
 		slices.Sort(names)
 		notes = append(notes, fmt.Sprintf("Skipped rows at stations missing from the operational points: %s. Try --refresh-points.", strings.Join(names, ", ")))
 	}
+	// The data is stored whatever the travel log is; a log this version cannot write stays as it is.
+	if err := reconcileLog(dir, points); err != nil {
+		notes = append(notes, "The Infrabel data is stored, but the travel log was not matched to its station list: "+err.Error())
+	}
 	slices.SortStableFunc(days, func(a, b daySummary) int { return strings.Compare(a.Date, b.Date) })
 	return &ingestOutput{"sncb-delay/ingest@1", dataset, url, source.file, dir, pointsSummary{len(points), fetched}, days, infrabelAttribution, notes}, nil
 }

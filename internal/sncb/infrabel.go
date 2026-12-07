@@ -404,7 +404,11 @@ func stations(points []Point) *Stations {
 // find is an exact case-insensitive match on the four name fields, passenger stations first; never a
 // substring match. ok is false when zero or several points match.
 func (s *Stations) find(name string) (Point, []Point, bool) {
-	all := s.byName[strings.ToLower(jsTrim(name))]
+	return pick(s.byName[strings.ToLower(jsTrim(name))])
+}
+
+// pick is the one point among those a name matches, passenger stations first.
+func pick(all []Point) (Point, []Point, bool) {
 	var pool []Point
 	for _, p := range all {
 		if passenger[p.Classification] {

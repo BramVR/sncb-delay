@@ -320,9 +320,9 @@ func windowUnknown(q checkQuery, w departureWindow, irailFailure string, nearest
 }
 
 // confirmedInWindow lists, by date, the departure minutes in w the travel log confirms for this route.
-func confirmedInWindow(store, from, to string, w departureWindow, since, until string) (map[string][]string, error) {
+func confirmedInWindow(c *catalog, from, to string, w departureWindow, since, until string) (map[string][]string, error) {
 	out := map[string][]string{}
-	l, err := openLog(store, false)
+	l, err := c.openLog(false)
 	if err != nil || l == nil {
 		return out, err
 	}
@@ -331,9 +331,9 @@ func confirmedInWindow(store, from, to string, w departureWindow, since, until s
 	if err != nil {
 		return nil, err
 	}
-	corridor := route{from, to, ""}.key()
+	corridor := l.routeID(route{from, to, ""})
 	for _, e := range entries {
-		if e.Status == logConfirmed && (route{e.From, e.To, ""}).key() == corridor && e.Dep >= w.From && e.Dep <= w.To {
+		if e.Status == logConfirmed && l.routeID(route{e.From, e.To, ""}) == corridor && e.Dep >= w.From && e.Dep <= w.To {
 			out[e.Date] = append(out[e.Date], e.Dep)
 		}
 	}
@@ -341,8 +341,8 @@ func confirmedInWindow(store, from, to string, w departureWindow, since, until s
 }
 
 // readLogs sets each candidate's travel-log status; check only reads the log, never creates it.
-func readLogs(store, date string, q checkQuery, cands []candidateCheck) error {
-	l, err := openLog(store, false)
+func readLogs(c *catalog, date string, q checkQuery, cands []candidateCheck) error {
+	l, err := c.openLog(false)
 	if err != nil || l == nil {
 		return err
 	}
@@ -362,7 +362,7 @@ func readLogs(store, date string, q checkQuery, cands []candidateCheck) error {
 // checkWindow returns a direct check of the departure the window resolves to, field for field, or
 // ambiguous_window listing every candidate.
 func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutput, error) {
-	confirmed, err := confirmedInWindow(ctx.store, q.from, q.to, w, q.date, q.date)
+	confirmed, err := confirmedInWindow(ctx.catalog, q.from, q.to, w, q.date, q.date)
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +370,7 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 	if err != nil {
 		return nil, err
 	}
-	if err := readLogs(ctx.store, q.date, q, found.cands); err != nil {
+	if err := readLogs(ctx.catalog, q.date, q, found.cands); err != nil {
 		return nil, err
 	}
 	if c := resolveWindow(found); c != nil {

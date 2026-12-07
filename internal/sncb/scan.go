@@ -99,6 +99,8 @@ type scanOutput struct {
 	FrequentDelays frequentDelays `json:"frequentDelays"`
 	Days           []ScanDay      `json:"days"`
 	Attribution    []Attribution  `json:"attribution"`
+	// found is what the checks returned, by date: scan --profile reports a trip two legs name from both.
+	found []scannedDate
 }
 
 const (
@@ -234,7 +236,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	confirmed := map[string][]string{}
 	if q.Window != nil {
 		var err error
-		if confirmed, err = confirmedInWindow(ctx.store, q.From, q.To, *q.Window, q.Since, q.Until); err != nil {
+		if confirmed, err = confirmedInWindow(ctx.catalog, q.From, q.To, *q.Window, q.Since, q.Until); err != nil {
 			return nil, err
 		}
 	}
@@ -267,12 +269,8 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		dates = append(dates, d)
 	}
 
-	// Each departure is its own trip in the travel log. A day without one reads the log at --dep (or the
-	// window's start), as scan without a window does.
-	anchor := route{q.From, q.To, q.Dep}
-	if q.Window != nil {
-		anchor.dep = q.Window.From
-	}
+	// Each departure is its own trip in the travel log.
+	anchor := q.anchor()
 	routes := []routeScan{{route: anchor}}
 	at := map[string]int{anchor.key(): 0}
 	for _, d := range dates {
@@ -296,11 +294,26 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx.store, routes, utcISO(ctx.now()), q.Since, q.Until)
+	statuses, err := scanLog(ctx.catalog, routes, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}
+	return scanReport(q, dates, func(r route, date string) logStatus { return statusOn(statuses[r.key()], date) }, ctx), nil
+}
 
+// anchor is the route a day without a departure reads the travel log at: --dep, or the window's
+// start, as scan without a window does.
+func (q scanQuery) anchor() route {
+	if q.Window != nil {
+		return route{q.From, q.To, q.Window.From}
+	}
+	return route{q.From, q.To, q.Dep}
+}
+
+// scanReport is the scan document for what the checks found on each date; logged is the travel-log
+// status of a trip, a route on a date.
+func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) logStatus, ctx *checkContext) *scanOutput {
+	anchor := q.anchor()
 	days := []ScanDay{}
 	claims := []scanClaim{}
 	// Window days still open to a qualifying delay: they keep frequentDelays.reached unsettled.
@@ -309,7 +322,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	for _, d := range dates {
 		var day ScanDay
 		for i := range d.cands {
-			d.cands[i].log = statusOn(statuses[route{q.From, q.To, d.cands[i].dep}.key()], d.date)
+			d.cands[i].log = logged(route{q.From, q.To, d.cands[i].dep}, d.date)
 		}
 		resolved := resolveWindow(d.windowChecks)
 		if q.Window == nil && len(d.cands) == 1 {
@@ -319,7 +332,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		switch {
 		case d.none != nil:
 			day = errorDay(d.date, d.none, ctx.now())
-			day.Log = statusOn(statuses[anchor.key()], d.date)
+			day.Log = logged(anchor, d.date)
 		case resolved == nil:
 			day = needsChoiceDay(q, d.date, d.windowChecks, ctx.storeFlag)
 		case resolved.err != nil:
@@ -403,5 +416,5 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	if reached != nil && *reached && known.First != nil {
 		fd.FilingWindow = filingWindow(*known.First, bundleBasis)
 	}
-	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}}, nil
+	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}, dates}
 }

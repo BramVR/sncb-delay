@@ -9,6 +9,7 @@
 - `ingest-yesterday`: `--yesterday` downloads D-1, or `--file PATH`.
 - `ingest-idempotent`: a second run of the same month converges on the same day files (only `ingestedAt` changes).
 - `ingest-replace`: an unreadable or older-format day file (`day@1`) is replaced.
+- `ingest-log`: once the data is stored, ingest matches the travel log to `points.json` (and upgrades an older log). A log that is not SQLite or from a newer version stays as it is, the data is stored, exit 0, and `notes` names it. A failed ingest never touches the log. Not supported: an ingest while another command uses the same store (see `log-station-names` in `log.md`); drive ingest on its own.
 - `ingest-errors`: wrong month in the file, missing file, a directory as file, neither or both of `--month`/`--yesterday`, `not_published`, download errors.
 
 ## How to get to it (user POV)
