@@ -4,9 +4,9 @@ A profile is a named commute saved in the store as `profiles/<name>.json` (`sncb
 
 ## Sub-features
 
-- `profile-add`: `--name`, `--ticket`, optional `--price` and `--weekdays` (saved in week order, Sunday first), then one or more `--leg ID --from STATION --to STATION --dep HH:MM`. Name and leg ids are lowercase `[a-z0-9_-]`; stations are not checked against `points.json`. Prints `{saved, replaced, profile}`; the same name again replaces the file (`replaced: true`). Only `add` creates `profiles/`.
+- `profile-add`: `--name`, `--ticket`, optional `--price` and `--weekdays` (saved in week order, Sunday first), then one or more `--leg ID --from STATION --to STATION --dep HH:MM`. Name and leg ids match `^[a-z0-9][a-z0-9_-]{0,63}$`; stations are not checked against `points.json`. Prints `{saved, replaced, profile}`; the same name again replaces the file (`replaced: true`). Only `add` creates `profiles/`.
 - `profile-list-show-remove`: `list` gives `{store, profiles}` and creates nothing; `show --name N` prints the profile itself, plain `show` the only one (two or more: exit 1 `usage`); `remove --name N` prints `{removed}`.
-- `profile-errors`: a missing profile exits 1 `profile_not_found` with a `profile add` `nextStep`; a broken file exits 1 `invalid_profile` naming its path.
+- `profile-errors`: a missing profile exits 1 `profile_not_found` with a `profile add` `nextStep`; a broken file exits 1 `invalid_profile` naming its path; an unreadable travel log under `scan --profile` is one top-level `store_error`, no `legs[]`.
 - `profile-check`: `check --profile N [--date D|today] [--window MIN]`; each `legs[]` is `{leg, check}` or `{leg, error}`, each check equal to a direct check of that leg with the profile's ticket and price. Exit code is the worst leg's: 2 over 1 over 0. Route, ticket, price and manual-value flags exit 1 `usage` (`comes from the profile`).
 - `profile-scan`: `scan --profile N --since D --until D [--weekdays ...] [--window MIN]`; weekdays from the flag, else the profile, else every day. Two legs that are one trip in the travel log (two names of one station at one minute) are listed once, under the first leg.
 - `profile-elsewhere`: `log confirm|skip --profile N [--leg ID]`, `log show --profile`, `deadlines --profile`, `tally --profile` (ticket rules in [deadlines](deadlines.md) and [tally](tally.md)).
