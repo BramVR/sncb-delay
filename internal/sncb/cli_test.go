@@ -170,8 +170,9 @@ func TestObservedRepeatedHourGivesOnlyTheRepeatedHourReason(t *testing.T) {
 		StoreDir: t.TempDir(),
 	}
 	out := mustRun(t, []string{"check", "--date", "2026-10-25", "--from", "A", "--to", "B", "--dep", "01:40", "--observed-arrival", "02:59"}, d, 0)
-	reasons := fmt.Sprint(out["certainty"].(map[string]any)["reasons"])
-	if !strings.Contains(reasons, "repeated by the autumn clock change") || strings.Contains(reasons, "matches no train") {
-		t.Fatalf("reasons: %s", reasons)
+	certainty := out["certainty"].(map[string]any)
+	reasons := fmt.Sprint(certainty["reasons"])
+	if certainty["definite"] != false || !strings.Contains(reasons, "repeated by the autumn clock change") || strings.Contains(reasons, "matches no train") {
+		t.Fatalf("certainty: %v", certainty)
 	}
 }
