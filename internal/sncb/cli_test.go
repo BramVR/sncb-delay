@@ -3,9 +3,12 @@ package sncb
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -142,5 +145,34 @@ func TestJSRoundMatchesMathRound(t *testing.T) {
 		if got := jsRound(x); got != want || (got == 0 && 1/got < 0) {
 			t.Errorf("jsRound(%v) = %v, want %v", x, got, want)
 		}
+	}
+}
+
+// An observed 02:59 on the autumn clock-change night names two instants an hour apart, so check cannot tell
+// which train it matches: the only honest reason is the repeated hour, never "matches no train" (#20).
+func TestObservedRepeatedHourGivesOnlyTheRepeatedHourReason(t *testing.T) {
+	stop := func(name, id, iso, delay string) map[string]any {
+		return map[string]any{"station": name, "stationinfo": map[string]string{"id": id}, "time": fmt.Sprint(epochMs(t, iso) / 1000),
+			"delay": delay, "canceled": "0", "vehicle": "BE.NMBS.L1234", "vehicleinfo": map[string]string{"shortname": "L 1234"}}
+	}
+	body, err := json.Marshal(map[string]any{"connection": []any{map[string]any{
+		"departure": stop("A", "BE.NMBS.0000001", "2026-10-25T01:40:00+02:00", "60"),
+		"arrival":   stop("B", "BE.NMBS.0000002", "2026-10-25T02:00:00+02:00", "3600"),
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{
+		Fetch: func(string, map[string]string) (*Response, error) {
+			return &Response{200, io.NopCloser(bytes.NewReader(body))}, nil
+		},
+		Now:      func() int64 { return epochMs(t, "2026-12-06T09:00:00+01:00") },
+		StoreDir: t.TempDir(),
+	}
+	out := mustRun(t, []string{"check", "--date", "2026-10-25", "--from", "A", "--to", "B", "--dep", "01:40", "--observed-arrival", "02:59"}, d, 0)
+	certainty := out["certainty"].(map[string]any)
+	reasons := fmt.Sprint(certainty["reasons"])
+	if certainty["definite"] != false || !strings.Contains(reasons, "repeated by the autumn clock change") || strings.Contains(reasons, "matches no train") {
+		t.Fatalf("certainty: %v", certainty)
 	}
 }

@@ -6,7 +6,7 @@ cc63444281a07e7d autumn-night-monthly/check-late-train.out
 b9fd68f7658c8401 autumn-night-monthly/check-night-train.out
 810417ee90e3d310 autumn-saved-0300/check-fresh.out
 b57f16420a98d9dd autumn-saved-0302/check-fresh.out
-b1437f41fb2deb50 cached/check-antoing-observed-1045.out
+45a02416a5444f89 cached/check-antoing-observed-1045.out
 06918b21ac85845f cached/check-antoing-observed-1046.out
 63bd3a78c1c02b81 cached/check-antoing.out
 758f79c3c93e88d7 cached/check-cached-60-24.out
@@ -46,7 +46,7 @@ a97fe5e42d1dcde0 nostore/check-late-25-definite.out
 c1f3477ab46fbe50 nostore/check-missed-transfer-25.out
 91e79910125beff8 nostore/check-no-realtime.out
 9c4c3f8305bfdad2 nostore/check-not-finished.out
-f89e32855206bc74 nostore/check-observed-min.out
+aebd263ffff156a2 nostore/check-observed-min.out
 b6cb811ec295dc2a nostore/check-observed-only.out
 3e4c4291afc0f7f1 nostore/check-offline.out
 59444bb3e4d83ea7 nostore/check-realtime.out
@@ -56,7 +56,7 @@ f5f7f4b9bb2e7d0e nostore/check-via-lier-15.out
 b7113d77ac7863f9 nostore/check-yesterday-advice.out
 20fe5005706be0eb nostore/faster-found-then-irail-down.out
 19ac3060616ec0fb nostore/observed-after-repeated-hour.out
-7276f37fb4e7430f nostore/observed-before-actual-departure.out
+3a3b8cf2211cae59 nostore/observed-before-actual-departure.out
 ab6238a995c32f05 nostore/observed-departure-minute.out
 2e9df34abcdde5da nostore/observed-later-than-computed.out
 0dc7fb3d49fcb839 nostore/observed-nearest-plan.out
