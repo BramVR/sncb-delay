@@ -24,4 +24,4 @@ Preconditions: doctor passes, `$S seed-points`, the `cached/ingest-october` step
 ## Gotchas
 
 - `today` is the binary's real clock in Europe/Brussels, so `daysRemaining` and `status` move with the run date.
-- A route never logged keeps only its key in `scanned`, so an unlogged item's `route` names come back lowercase.
+- A route never logged keeps only its key in `scanned`, so an unlogged item's `route` names come back lowercase (the Dutch commercial name when `points.json` lists the station).
