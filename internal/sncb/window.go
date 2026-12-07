@@ -109,10 +109,19 @@ func projectAll(date string, cands []candidateCheck, nowMs int64) []windowCandid
 	return out
 }
 
-// resolveWindow returns the departure the traveller took only when the window leaves no choice: a
-// single departure, or a single one the travel log confirms. Never the first, latest or most delayed.
-func resolveWindow(cands []candidateCheck) *candidateCheck {
-	if len(cands) == 1 {
+// windowChecks is every departure listed in a window. irailFailure is set when the iRail timetable
+// could not be read: the list then holds only trains Infrabel saw run, and may miss a canceled one.
+type windowChecks struct {
+	cands        []candidateCheck
+	irailFailure string
+}
+
+// resolveWindow returns the departure the traveller took only when the window leaves no choice: the
+// single departure of a complete list, or a single one the travel log confirms. Never the first,
+// latest or most delayed.
+func resolveWindow(w windowChecks) *candidateCheck {
+	cands := w.cands
+	if len(cands) == 1 && w.irailFailure == "" {
 		return &cands[0]
 	}
 	var confirmed *candidateCheck
@@ -152,11 +161,12 @@ func windowEnd(date, hhmm string) int64 {
 // the iRail timetable lists, and, when the store has the day, each minute in which Infrabel planned
 // times leave q.from on an itinerary to q.to (a direct check finds those too). An iRail page holds six
 // connections, so it asks again from the minute after a page's last departure until one passes the
-// window. nearest is what to show when the window holds no departure.
-func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, err error) {
+// window. nearest is what to show when the window holds no departure; irailFailure is set when
+// iRail failed and the minutes come from the store alone.
+func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure string, err error) {
 	day, err := ctx.day(q.date)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	found := newSet()
 	inWindow := func(ms int64) bool {
@@ -168,9 +178,11 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		c, err := ctx.irail.connections(q.from, q.to, at, false)
 		if err != nil {
 			// Without the day, a direct check fails the same way; with it, Infrabel still lists the trains.
-			if _, isIrail := asCliError(err, "irail_error"); !isIrail || day == nil {
-				return nil, nil, err
+			ce, isIrail := asCliError(err, "irail_error")
+			if !isIrail || day == nil {
+				return nil, nil, "", err
 			}
+			irailFailure = ce.Message
 			break
 		}
 		if nearest == nil {
@@ -205,21 +217,20 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		}
 		// A station Infrabel cannot name fails a direct check only when iRail lists no departure either.
 		if err != nil && found.size() == 0 {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 	}
 	minutes = found.values()
 	slices.Sort(minutes)
-	return minutes, nearest, nil
+	return minutes, nearest, irailFailure, nil
 }
 
-// windowChecks runs a direct check of every departure in the window, in departure order, and reads
-// each one's travel-log status. A minute whose check finds no departure is dropped; any other error
-// stays as that candidate's result.
-func windowChecks(q checkQuery, w departureWindow, ctx *checkContext) ([]candidateCheck, error) {
-	minutes, nearest, err := windowMinutes(q, w, ctx)
+// checkEach runs a direct check of every departure in the window, in departure order. A minute whose
+// check finds no departure is dropped; any other error stays as that candidate's result.
+func checkEach(q checkQuery, w departureWindow, ctx *checkContext) (windowChecks, error) {
+	minutes, nearest, irailFailure, err := windowMinutes(q, w, ctx)
 	if err != nil {
-		return nil, err
+		return windowChecks{}, err
 	}
 	cands := []candidateCheck{}
 	for _, m := range minutes {
@@ -230,7 +241,7 @@ func windowChecks(q checkQuery, w departureWindow, ctx *checkContext) ([]candida
 		if err != nil {
 			var ok bool
 			if ce, ok = asCliError(err, ""); !ok {
-				return nil, err
+				return windowChecks{}, err
 			}
 			if ce.Code == "no_matching_departure" {
 				continue
@@ -238,16 +249,23 @@ func windowChecks(q checkQuery, w departureWindow, ctx *checkContext) ([]candida
 		}
 		cands = append(cands, candidateCheck{dep: m, check: c, err: ce, log: logUnlogged})
 	}
-	if len(cands) == 0 {
-		return nil, noDepartureInWindow(q, w, nearest)
+	switch {
+	case len(cands) > 0:
+		return windowChecks{cands, irailFailure}, nil
+	case irailFailure != "":
+		return windowChecks{}, windowUnknown(q, w, irailFailure, nearest)
 	}
-	return cands, nil
-}
-
-func noDepartureInWindow(q checkQuery, w departureWindow, nearest []Journey) *CliError {
 	e := cliError("no_matching_departure", fmt.Sprintf("no connection from %s to %s departs between %s and %s on %s", q.from, q.to, w.From, w.To, q.date),
 		KV{"window", w}, KV{"nearest", nearestList(nearest)})
 	e.Exit = 2
+	return windowChecks{}, e
+}
+
+// windowUnknown is itinerary_unknown for a window: Infrabel holds only trains that ran.
+func windowUnknown(q checkQuery, w departureWindow, irailFailure string, nearest []Journey) *CliError {
+	e := itineraryUnknown(q, irailFailure, nearest)
+	e.Message = fmt.Sprintf("iRail failed (%s) and no train in the Infrabel data for %s left %s for %s between %s and %s; a train canceled that day is absent from Infrabel data, so the planned departures are unknown", irailFailure, q.date, q.from, q.to, w.From, w.To)
+	e.Details = append(Obj{{"window", w}}, e.Details...)
 	return e
 }
 
@@ -273,23 +291,28 @@ func readLogs(store, date string, q checkQuery, cands []candidateCheck) error {
 // checkWindow returns a direct check of the departure the window resolves to, field for field, or
 // ambiguous_window listing every candidate.
 func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutput, error) {
-	cands, err := windowChecks(q, w, ctx)
+	found, err := checkEach(q, w, ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := readLogs(ctx.store, q.date, q, cands); err != nil {
+	if err := readLogs(ctx.store, q.date, q, found.cands); err != nil {
 		return nil, err
 	}
-	if c := resolveWindow(cands); c != nil {
+	if c := resolveWindow(found); c != nil {
 		if c.err != nil {
 			return nil, c.err
 		}
 		return c.check, nil
 	}
-	return nil, ambiguousWindow(q, w, projectAll(q.date, cands, ctx.now()))
+	return nil, ambiguousWindow(q, w, found.irailFailure, projectAll(q.date, found.cands, ctx.now()))
 }
 
-func ambiguousWindow(q checkQuery, w departureWindow, cands []windowCandidate) *CliError {
+// incomplete says why a list of departures read from the store alone may miss one.
+func incomplete(irailFailure string) string {
+	return fmt.Sprintf("iRail failed (%s), so these are the trains Infrabel saw run: a train canceled that day is missing", irailFailure)
+}
+
+func ambiguousWindow(q checkQuery, w departureWindow, irailFailure string, cands []windowCandidate) *CliError {
 	list := make([]string, len(cands))
 	for i, c := range cands {
 		list[i] = c.Departure
@@ -297,9 +320,16 @@ func ambiguousWindow(q checkQuery, w departureWindow, cands []windowCandidate) *
 			list[i] += " (" + strings.Join(c.Trains, " + ") + ")"
 		}
 	}
+	listed := fmt.Sprintf("%d departures from %s to %s leave", len(cands), q.from, q.to)
+	if len(cands) == 1 {
+		listed = fmt.Sprintf("1 departure from %s to %s leaves", q.from, q.to)
+	}
+	if irailFailure != "" {
+		listed = incomplete(irailFailure) + "; " + listed
+	}
 	confirm := fmt.Sprintf("sncb-delay log confirm --date %s --from %s --to %s --dep HH:MM", q.date, shellQuote(q.from), shellQuote(q.to))
 	e := cliError("ambiguous_window",
-		fmt.Sprintf("%d departures from %s to %s leave between %s and %s on %s: %s; sncb-delay does not guess which one the traveller took", len(cands), q.from, q.to, w.From, w.To, q.date, strings.Join(list, ", ")),
+		fmt.Sprintf("%s between %s and %s on %s: %s; sncb-delay does not guess which one the traveller took", listed, w.From, w.To, q.date, strings.Join(list, ", ")),
 		KV{"window", w},
 		KV{"candidates", cands},
 		KV{"nextSteps", []string{

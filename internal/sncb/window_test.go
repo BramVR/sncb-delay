@@ -82,7 +82,7 @@ func TestWindowCheckEqualsDirectCheckOnceSettled(t *testing.T) {
 	_, direct := runRaw(t, checkArgs("2026-10-15", "--dep", "18:06"), d)
 
 	// One departure in the window: that departure's own check, byte for byte.
-	for _, window := range [][]string{{"--dep", "18:06", "--window", "20"}, {"--dep-from", "17:50", "--dep-to", "18:20"}} {
+	for _, window := range [][]string{{"--dep", "18:06", "--window", "20"}, {"--dep-from", "18:06", "--dep-to", "18:20"}} {
 		if code, got := runRaw(t, checkArgs("2026-10-15", window...), d); code != 0 || got != direct {
 			t.Errorf("%v: exit %d\n%s", window, code, got)
 		}
@@ -118,11 +118,34 @@ func TestWindowAsksIRailOncePerMinute(t *testing.T) {
 }
 
 func TestWindowWithoutDeparture(t *testing.T) {
-	d := octDeps(t, nil)
-	doc := mustRun(t, checkArgs("2026-10-15", "--dep-from", "18:07", "--dep-to", "18:20"), d, 2)
+	// No store on 2026-12-04: the iRail page from 17:10 starts at 18:06.
+	doc := mustRun(t, checkArgs("2026-12-04", "--dep", "17:10", "--window", "30"), testDeps(t, nil), 2)
 	e := doc["error"].(map[string]any)
-	if e["code"] != "no_matching_departure" || e["message"] != "no connection from Puurs to Turnhout departs between 18:07 and 18:20 on 2026-10-15" {
+	if e["code"] != "no_matching_departure" || e["message"] != "no connection from Puurs to Turnhout departs between 17:10 and 17:40 on 2026-12-04" ||
+		!slices.Equal(departuresOf(candidatesOf(t, e["nearest"])), []any{"18:06", "19:06", "20:06", "21:06", "22:01", "22:06"}) {
 		t.Fatalf("no departure: %v", doc)
+	}
+	// iRail unreachable (nothing recorded at 18:07) and nothing in Infrabel: a canceled train would be
+	// invisible, so the departures are unknown, not absent.
+	doc = mustRun(t, checkArgs("2026-10-15", "--dep-from", "18:07", "--dep-to", "18:20"), octDeps(t, nil), 1)
+	if errorCode(doc) != "itinerary_unknown" || !strings.Contains(errorMessage(doc), "between 18:07 and 18:20; a train canceled that day is absent") {
+		t.Fatalf("iRail down: %v", doc)
+	}
+}
+
+func TestWindowNeverResolvesAListReadFromTheStoreAlone(t *testing.T) {
+	d := octDeps(t, nil)
+	d.Fetch = fixtureFetch(t, nil, false, nil)
+	// Infrabel lists only 18:06 in this window; with iRail down a canceled train could be missing.
+	doc := mustRun(t, checkArgs("2026-10-15", "--dep", "18:00", "--window", "20"), d, 2)
+	cands := candidatesOf(t, doc["error"].(map[string]any)["candidates"])
+	if errorCode(doc) != "ambiguous_window" || !slices.Equal(departuresOf(cands), []any{"18:06"}) || !strings.Contains(errorMessage(doc), "a train canceled that day is missing") {
+		t.Fatalf("store alone: %v", doc)
+	}
+	mustRun(t, append(append([]string{"log", "confirm", "--date", "2026-10-15"}, octTrip...), "--dep", "18:06"), d, 0)
+	_, direct := runRaw(t, checkArgs("2026-10-15", "--dep", "18:06"), d)
+	if code, got := runRaw(t, checkArgs("2026-10-15", "--dep", "18:00", "--window", "20"), d); code != 0 || got != direct {
+		t.Errorf("confirmed: exit %d\n%s", code, got)
 	}
 }
 
@@ -148,10 +171,112 @@ func TestWindowFlags(t *testing.T) {
 			t.Errorf("%v: %v", c.args, doc)
 		}
 	}
-	for _, command := range []string{"check"} {
+	for _, command := range []string{"check", "scan"} {
 		doc := mustRun(t, []string{command, "--profile", "commute", "--dep-from", "17:00", "--dep-to", "18:00"}, d, 1)
 		if !strings.Contains(errorMessage(doc), "--dep-from comes from the profile") {
 			t.Errorf("%s --profile --dep-from: %v", command, doc)
 		}
+	}
+}
+
+func scanOctober(extra ...string) []string {
+	return append(append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-12", "--weekdays", "mon,tue,wed,sat", "--ticket", "season"}, octTrip...), extra...)
+}
+
+func daysByDate(t *testing.T, doc map[string]any) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for _, d := range doc["days"].([]any) {
+		day := d.(map[string]any)
+		out[day["date"].(string)] = day
+	}
+	return out
+}
+
+func claimDates(doc map[string]any) []any {
+	var out []any
+	for _, c := range doc["claims"].([]any) {
+		out = append(out, c.(map[string]any)["date"])
+	}
+	return out
+}
+
+func TestWindowScanNeedsAChoiceUntilConfirmed(t *testing.T) {
+	d := octDeps(t, nil)
+	plain := mustRun(t, scanOctober("--dep", "17:06"), d, 0)
+	if _, has := plain["days"].([]any)[0].(map[string]any)["candidates"]; has || plain["summary"].(map[string]any)["needsChoice"] != nil {
+		t.Fatalf("scan without a window lists candidates: %v", plain)
+	}
+	if !slices.Equal(claimDates(plain), []any{"2026-10-07"}) {
+		t.Fatalf("the 17:06 train ran 60 min late on 2026-10-07: %v", plain["claims"])
+	}
+
+	doc := mustRun(t, scanOctober("--dep", "17:06", "--window", "30"), d, 0)
+	days := daysByDate(t, doc)
+	for _, date := range []string{"2026-10-05", "2026-10-06", "2026-10-07"} {
+		day := days[date]
+		if day["status"] != "needs-choice" || day["delayMinutes"] != nil || !slices.Equal(departuresOf(candidatesOf(t, day["candidates"])), []any{"17:06", "17:36"}) {
+			t.Errorf("%s: %v", date, day)
+		}
+	}
+	if len(claimDates(doc)) != 0 || doc["summary"].(map[string]any)["needsChoice"] != 3.0 || doc["frequentDelays"].(map[string]any)["count"] != 0.0 {
+		t.Errorf("a day needing a choice counts toward nothing: %v %v", doc["claims"], doc["summary"])
+	}
+	if q := doc["query"].(map[string]any); q["dep"] != "17:06" || q["window"].(map[string]any)["to"] != "17:36" {
+		t.Errorf("query %v", q)
+	}
+
+	// 2026-10-10 has one departure in the window, 17:36: the day a scan of 17:36 reports.
+	at1736 := daysByDate(t, mustRun(t, scanOctober("--dep", "17:36"), d, 0))["2026-10-10"]
+	single := days["2026-10-10"]
+	delete(single, "candidates")
+	if !equalJSON(single, at1736) {
+		t.Errorf("single departure:\n%v\n%v", single, at1736)
+	}
+
+	// The traveller took the 17:06 on 2026-10-07: the day and its claim are that train's.
+	mustRun(t, append(append([]string{"log", "confirm", "--date", "2026-10-07"}, octTrip...), "--dep", "17:06"), d, 0)
+	doc = mustRun(t, scanOctober("--dep", "17:06", "--window", "30"), d, 0)
+	day := daysByDate(t, doc)["2026-10-07"]
+	if day["status"] != "delayed" || day["delayMinutes"] != 60.0 || day["log"] != "confirmed" || !slices.Equal(claimDates(doc), []any{"2026-10-07"}) {
+		t.Errorf("confirmed: %v %v", day, doc["claims"])
+	}
+	if doc["summary"].(map[string]any)["needsChoice"] != 2.0 {
+		t.Errorf("summary %v", doc["summary"])
+	}
+}
+
+func TestWindowScanSavesEachDepartureAsItsOwnTrip(t *testing.T) {
+	d := octDeps(t, nil)
+	mustRun(t, scanOctober("--dep-from", "17:06", "--dep-to", "17:36"), d, 0)
+	mustRun(t, append(append([]string{"log", "confirm", "--date", "2026-10-07"}, octTrip...), "--dep", "17:36"), d, 0)
+	entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
+	check, _ := entries[0]["check"].(map[string]any)
+	if len(entries) != 1 || entries[0]["dep"] != "17:36" || check == nil || check["certainty"].(map[string]any)["definite"] != false {
+		t.Fatalf("the 17:36 scan result sits under its own trip: %v", entries)
+	}
+}
+
+func equalJSON(a, b any) bool {
+	x, err1 := marshal(a)
+	y, err2 := marshal(b)
+	return err1 == nil && err2 == nil && bytes.Equal(x, y)
+}
+
+func TestWindowAnchorsOnEachProfileLeg(t *testing.T) {
+	d := octDeps(t, nil)
+	mustRun(t, append([]string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home"}, append(octTrip, "--dep", "17:06")...), d, 0)
+	doc := mustRun(t, []string{"check", "--profile", "commute", "--date", "2026-10-15", "--window", "60"}, d, 2)
+	leg := doc["legs"].([]any)[0].(map[string]any)
+	if e, _ := leg["error"].(map[string]any); e["code"] != "ambiguous_window" || e["window"].(map[string]any)["to"] != "18:06" {
+		t.Fatalf("check --profile --window: %v", doc)
+	}
+	scanned := mustRun(t, []string{"scan", "--profile", "commute", "--since", "2026-10-15", "--until", "2026-10-15", "--window", "20"}, d, 0)
+	day := scanned["legs"].([]any)[0].(map[string]any)["scan"].(map[string]any)["days"].([]any)[0].(map[string]any)
+	if day["status"] != "ok" || !slices.Equal(departuresOf(candidatesOf(t, day["candidates"])), []any{"17:06"}) {
+		t.Errorf("scan --profile --window: %v", day)
+	}
+	if doc := mustRun(t, []string{"check", "--profile", "commute", "--window", "181"}, d, 1); errorCode(doc) != "usage" {
+		t.Errorf("--window 181: %v", doc)
 	}
 }

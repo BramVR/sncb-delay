@@ -64,8 +64,8 @@ Usage:
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
-  sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
-                  [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
+  sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
+                  --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
                          --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
@@ -74,7 +74,7 @@ Usage:
   sncb-delay profile remove --name NAME [--store DIR]
   sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--window MIN] [--min-transfer MIN] [--offline]
                    [--store DIR]
-  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
+  sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--window MIN]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
                          [--train TRAIN] [--store DIR]
@@ -366,7 +366,7 @@ func runScan(args []string, d Deps) (any, error) {
 	f, err := parseFlags(args, []option{
 		{name: "from"}, {name: "to"}, {name: "dep"}, {name: "since"}, {name: "until"}, {name: "weekdays"},
 		{name: "ticket"}, {name: "price"}, {name: "min-transfer", def: defaultMinTransfer}, {name: "store"},
-		{name: "profile"},
+		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"},
 	})
 	if err != nil {
 		return nil, err
@@ -382,7 +382,7 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dep, err := required(f.str("dep"), "--dep", hhmmPattern)
+	dep, window, err := depFlags(f)
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +400,7 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scan(scanQuery{from, to, dep, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
+	return scan(scanQuery{from, to, dep, window, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
 }
 
 func scanRange(f flags) (since, until string, err error) {

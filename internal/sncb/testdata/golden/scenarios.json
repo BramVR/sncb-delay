@@ -3743,5 +3743,98 @@
     "dump": true
    }
   ]
+ },
+ {
+  "name": "window",
+  "steps": [
+   {
+    "name": "ingest-october",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-10",
+     "--file",
+     "$FIX/infrabel/monthly-202610.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    }
+   },
+   {
+    "name": "check-ambiguous",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--window",
+     "60"
+    ]
+   },
+   {
+    "name": "check-single",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep-from",
+     "18:06",
+     "--dep-to",
+     "18:20"
+    ]
+   },
+   {
+    "name": "check-irail-down",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "18:07",
+     "--window",
+     "10"
+    ]
+   },
+   {
+    "name": "scan",
+    "args": [
+     "scan",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--window",
+     "30",
+     "--since",
+     "2026-10-05",
+     "--until",
+     "2026-10-12",
+     "--weekdays",
+     "mon,tue,wed,sat",
+     "--ticket",
+     "season"
+    ]
+   }
+  ]
  }
 ]

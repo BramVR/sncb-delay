@@ -333,7 +333,11 @@ func checkProfile(f flags, d Deps) (any, error) {
 }
 
 func scanProfile(f flags, d Deps) (any, error) {
-	if err := profileExclusive(f, "scan", "from", "to", "dep", "ticket", "price"); err != nil {
+	if err := profileExclusive(f, "scan", "from", "to", "dep", "dep-from", "dep-to", "ticket", "price"); err != nil {
+		return nil, err
+	}
+	spec, err := windowFlags(f)
+	if err != nil {
 		return nil, err
 	}
 	name, err := required(f.str("profile"), "--profile", profileNamePattern)
@@ -366,9 +370,13 @@ func scanProfile(f flags, d Deps) (any, error) {
 	default:
 		days = weekdays
 	}
+	windows, err := legWindows(spec, p)
+	if err != nil {
+		return nil, err
+	}
 	head := Obj{{"schema", "sncb-delay/scan-set@1"}, {"profile", p.Name}, {"since", since}, {"until", until}}
 	return runLegs(head, "scan", p, func(leg profileLeg) (any, error) {
-		return scan(scanQuery{leg.From, leg.To, leg.Dep, since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
+		return scan(scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
 	})
 }
 
