@@ -17,11 +17,14 @@ import (
 // golden with -update also fails here until the README shows the new output.
 var (
 	goldenMarker     = regexp.MustCompile(`^<!-- golden: ([\w.-]+/[\w.-]+\.out) -->$`)
-	goldenMarkerLike = regexp.MustCompile(`(?i)<!--\s*golden`)
-	// Any run of backticks or prose whitespace (a wrapped line, a no-break space) still cites.
-	goldenMention = regexp.MustCompile("golden[\\s\\p{Zs}]+`+ ?([\\w.-]+\\.out) ?`+")
-	exitMention   = regexp.MustCompile(`\bexit[\s\p{Zs}]+(\d+)\b`)
+	goldenMarkerLike = regexp.MustCompile(`(?i)<!--\s*golden`) // may wrap: matched on the whole text
+	// Any run of backticks, and prose whitespace (a no-break space, one line break, never a blank
+	// line) around the name or inside the code span, still cites.
+	goldenMention = regexp.MustCompile("golden" + inlineSpace + "`+" + inlineSpace + "([\\w.-]+\\.out)" + inlineSpace + "`+")
+	exitMention   = regexp.MustCompile(`\bexit` + inlineSpace + `(\d+)\b`)
 )
+
+const inlineSpace = `[ \t\p{Zs}]*\n?[ \t\p{Zs}]*`
 
 func TestReadmeExamplesMatchGoldens(t *testing.T) {
 	for _, err := range checkGoldenCitations("../../README.md", "testdata/golden") {
@@ -54,9 +57,13 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 	// A citation may wrap across lines, so match it on the whole text.
 	mentions := goldenMention.FindAllStringSubmatchIndex(text, -1)
 	claimed := make([]bool, len(mentions))
+	markerLike := map[int]bool{}
+	for _, m := range goldenMarkerLike.FindAllStringIndex(text, -1) {
+		markerLike[lineAt(m[0])-1] = true
+	}
 	checked := 0
 	for i, line := range lines {
-		if !goldenMarkerLike.MatchString(line) {
+		if !markerLike[i] {
 			continue
 		}
 		m := goldenMarker.FindStringSubmatch(line)
@@ -65,13 +72,14 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 			continue
 		}
 		path := m[1]
-		// The paragraph right above the marker: the nearest run of non-blank lines.
+		// The paragraph right above the marker: the nearest run of prose lines. A fence or heading
+		// line ends it, so a block or section between the citation and the marker breaks the pair.
 		pEnd := i
 		for pEnd > 0 && strings.TrimSpace(lines[pEnd-1]) == "" {
 			pEnd--
 		}
 		pStart := pEnd
-		for pStart > 0 && strings.TrimSpace(lines[pStart-1]) != "" {
+		for pStart > 0 && isProse(lines[pStart-1]) {
 			pStart--
 		}
 		var cites []int
@@ -133,6 +141,12 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 	return errs
 }
 
+// isProse: not blank, not a heading, and not a fence run at any indent (a list item nests fences).
+func isProse(line string) bool {
+	s := strings.TrimLeft(line, " \t>")
+	return s != "" && !strings.HasPrefix(s, "#") && !strings.HasPrefix(s, "```") && !strings.HasPrefix(s, "~~~")
+}
+
 // The cases each doc must fail or pass, against a one-golden fixture (exit 3, stdout "a\nb\n").
 func TestGoldenCitationFailures(t *testing.T) {
 	dir := t.TempDir()
@@ -168,6 +182,12 @@ func TestGoldenCitationFailures(t *testing.T) {
 		{"two citations, one paragraph", "Refused (golden `x.out`), also golden `x.out`:\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 2"},
 		// Review of #40: a later marker under its own heading must not claim an earlier citation
 		// whose drifted block has no marker.
+		{"marker right after a drifted block", cited + "```text\na\nc\n```\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
+		{"output fence right before the citation", "```text\nexit 0\n```\n" + cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n", ""},
+		{"heading between citation and marker", cited + "### Copy\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
+		{"code span wraps, no marker", "Refused (golden ``\nx.out\n``):\n\n```text\na\nb\n```\n", "cites golden x.out with no marker"},
+		{"blank line is no citation", "Refused, golden\n\n`x.out`.\n", "no golden marker"},
+		{"multiline marker-like comment", cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n\n<!--\ngolden: g/x.out -->\n", "malformed golden marker"},
 		{"later marker claims earlier citation", cited + "```text\na\nc\n```\n\n### Reference copy\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
