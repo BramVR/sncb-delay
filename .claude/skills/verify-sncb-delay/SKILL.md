@@ -1,6 +1,6 @@
 ---
 name: verify-sncb-delay
-description: "Drive the built sncb-delay CLI (check, claim, ingest, scan) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
+description: "Drive the built sncb-delay CLI (check, claim, ingest, scan, log) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
 ---
 
 # Verify sncb-delay

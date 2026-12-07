@@ -26,7 +26,12 @@ exit 0
     "delayed60": 0,
     "ok": 0,
     "unknown": 1,
-    "noDeparture": 0
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 1
+    }
   },
   "claims": [],
   "frequentDelays": {
@@ -55,6 +60,7 @@ exit 0
       "date": "2026-10-25",
       "weekday": "sun",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "--dep 02:03 on 2026-10-25 falls in the hour repeated by the autumn clock change, and departures at both instants match: 02:03:00+02:00 (S 9401) and 02:03:00+01:00 (S 9403); sncb-delay cannot tell which one the traveller took",
       "nextStep": "Get the delay certificate for the train you took (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
     }

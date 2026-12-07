@@ -8,7 +8,7 @@ Machine-readable entry points: the [raw agent skill file SKILL.md](https://raw.g
 
 - Never log in to My NMBS. Never file or submit a claim. The traveller does that with the values you hand over.
 - Never guess actual times. When `actualArrival` is `null`, run the `ingest` command from `notes` or ask the traveller for the delay certificate values.
-- Confirm every `scan` date with the traveller before preparing a claim. A late train in the data is not proof they rode it.
+- Confirm every `scan` date with the traveller before preparing a claim. A late train in the data is not proof they rode it. Record their answer with `log confirm` or `log skip`; never log a trip for them without asking.
 - Use `claim --force` only when the traveller asks for it.
 - Keep iRail requests under 3 per second. The tool throttles its own requests; do not run several instances in parallel against iRail.
 
@@ -51,7 +51,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 
 ### A commute
 
-`sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date. Skip `claims` entries with `deadlinePassed: true` and dates the traveller has not confirmed. An `unknown` day is never on time: follow its `nextStep`.
+`sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date. Skip `claims` entries with `deadlinePassed: true` and those whose `log` is not `confirmed`; `claim` refuses a scanned trip the log does not confirm. An `unknown` day is never on time: follow its `nextStep`.
 
 ## Output schemas
 
@@ -126,10 +126,10 @@ Every top-level field of each schema. The build checks these lists against the r
 | `schema` | `"sncb-delay/scan@1"` |
 | `query` | Route, departure, date range, weekdays, ticket, minimum transfer. |
 | `caveat` | A late train in the data is not proof the traveller rode it. |
-| `summary` | Counts of dates, delayed, 60+, ok, unknown and no-departure dates. |
+| `summary` | Counts of dates, delayed, 60+, ok, unknown and no-departure dates, and in `log` the confirmed, skipped and unlogged dates. |
 | `claims` | Claim form values for every 60+ minute date, with `deadlinePassed`, evidence and notes. |
 | `frequentDelays` | The 30+ minute dates for the season-ticket track, with `reached` true, false or null. |
-| `days` | One entry per date with `status` `delayed`, `ok`, `unknown` or `no-departure`. |
+| `days` | One entry per date with `status` `delayed`, `ok`, `unknown` or `no-departure`, and `log` `confirmed`, `skipped` or `unlogged` from the travel log. |
 | `attribution` | Data sources and licenses. |
 
 ### sncb-delay/ingest@1

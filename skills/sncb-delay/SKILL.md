@@ -14,7 +14,7 @@ Output: `check`, `claim`, `ingest`, `scan` and `profile` print one JSON object o
 ```
 check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM [--ticket single|return|flex|student-flex|season] [--price EUR]
       [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM] [--min-transfer MIN] [--offline] [--store DIR]
-claim [--check FILE|-] [--format json|text] [--force]
+claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
 ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
 ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
@@ -25,6 +25,9 @@ profile show [--name NAME] [--store DIR]
 profile remove --name NAME [--store DIR]
 check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
 scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--min-transfer MIN] [--store DIR]
+log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID]) [--train TRAIN] [--store DIR]
+log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID]) [--reason TEXT] [--store DIR]
+log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 ```
 
 Store: `--store DIR`, else `$SNCB_DELAY_STORE`, else the platform data dir (macOS `~/Library/Application Support/sncb-delay`, Windows `%LOCALAPPDATA%\sncb-delay`, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`). About 14 MB per month; the ~340 MB monthly download is streamed, not kept.
@@ -89,6 +92,8 @@ Never hardcode a route, in commands you keep, files you write or this skill. Ask
 
 A late train in the data is not proof the traveller rode it. A claim needs that they made that trip with a valid ticket. `scan` lists dates the train was late, not trips taken (its `caveat` field says so). Ask the traveller to confirm each date, and prepare claims only for confirmed dates.
 
-- `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true` and those the traveller has not confirmed.
+After a scan, ask the traveller about each delayed date whose `log` is `unlogged`: did they take that trip? Record the answer with `log confirm --date D --from A --to B --dep HH:MM` (or `--profile NAME --leg ID`), or `log skip` with an optional `--reason`. Never confirm or skip on their behalf without asking. `log show` lists what is logged. `claim` on a scanned trip that is not `confirmed` exits 3 with `error.log` (`skipped` or `unlogged`) and the `log` command to run; ask, log the answer, then claim again. Give `claim` the same `--store` as `scan` and `log`, or it reads another log. Only use `--force` if the traveller asks.
+
+- `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true` and those whose `log` is not `confirmed`.
 - `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this, so flag such days when you scan both directions.
 - `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. A check that is not definite is unknown too, with `certainty.reasons` as its `reason`: "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest; "iRail timetable unavailable" means the itinerary was derived from Infrabel data, where a canceled train is invisible and the planned train may differ, so no delay on it is proof, 60+ included (scan again when iRail answers, or use the delay certificate); "skipped stops with a planned time but no official one" means a faster route through that stop cannot be ruled out (delay certificate). An `ambiguous_departure` date is unknown as well.

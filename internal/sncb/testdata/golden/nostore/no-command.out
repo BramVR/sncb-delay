@@ -6,7 +6,7 @@ Usage:
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
-  sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+  sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
@@ -20,5 +20,10 @@ Usage:
   sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
                   [--min-transfer MIN] [--store DIR]
+  sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                         [--train TRAIN] [--store DIR]
+  sncb-delay log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                      [--reason TEXT] [--store DIR]
+  sncb-delay log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).

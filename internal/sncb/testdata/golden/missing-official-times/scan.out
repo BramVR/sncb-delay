@@ -26,7 +26,12 @@ exit 0
     "delayed60": 0,
     "ok": 1,
     "unknown": 4,
-    "noDeparture": 0
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 0,
+      "skipped": 0,
+      "unlogged": 5
+    }
   },
   "claims": [],
   "frequentDelays": {
@@ -55,6 +60,7 @@ exit 0
       "date": "2026-12-01",
       "weekday": "tue",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: IC 9002 at Boechout (planned arrival 10:10:00, no official time)",
       "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
@@ -62,6 +68,7 @@ exit 0
       "date": "2026-12-02",
       "weekday": "wed",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: IC 9006 at Boechout (planned arrival 10:18:00, no official time)",
       "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
@@ -69,6 +76,7 @@ exit 0
       "date": "2026-12-03",
       "weekday": "thu",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: L 9002 at Lier (planned arrival 10:30:00, no official time)",
       "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
@@ -76,6 +84,7 @@ exit 0
       "date": "2026-12-04",
       "weekday": "fri",
       "status": "unknown",
+      "log": "unlogged",
       "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: L 9002 at Antwerpen-Berchem (planned departure 10:05:00, no official time)",
       "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
@@ -90,7 +99,8 @@ exit 0
         "L 9010"
       ],
       "basis": "irail-timetable",
-      "status": "ok"
+      "status": "ok",
+      "log": "unlogged"
     }
   ],
   "attribution": [

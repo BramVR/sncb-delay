@@ -1,0 +1,329 @@
+package sncb
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	_ "modernc.org/sqlite"
+)
+
+// The travel log: which trips the traveller took (trips, written by log confirm/skip) and which trips
+// scan got a check result for (scanned, written by scan). It lives in one SQLite file in the store.
+// This is the only file that speaks SQL.
+
+const (
+	logFileName      = "sncb-delay.db"
+	logSchemaVersion = 1
+)
+
+// logStatus is a trip's place in the travel log. Unlogged is the absence of a trips row.
+type logStatus string
+
+const (
+	logUnlogged  logStatus = "unlogged"
+	logConfirmed logStatus = "confirmed"
+	logSkipped   logStatus = "skipped"
+)
+
+var logSchema = fmt.Sprintf(`
+CREATE TABLE IF NOT EXISTS trips (
+  date TEXT NOT NULL, route TEXT NOT NULL,
+  from_station TEXT NOT NULL, to_station TEXT NOT NULL, dep TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('%s','%s')),
+  train TEXT, reason TEXT, logged_at TEXT NOT NULL,
+  PRIMARY KEY (date, route));
+CREATE TABLE IF NOT EXISTS scanned (
+  date TEXT NOT NULL, route TEXT NOT NULL,
+  delay_minutes INTEGER, definite INTEGER NOT NULL, reached INTEGER NOT NULL, scanned_at TEXT NOT NULL,
+  PRIMARY KEY (date, route));
+PRAGMA user_version = %d;`, logConfirmed, logSkipped, logSchemaVersion)
+
+// route is a trip as the traveller names it. Its key ignores case and spacing in station names, so
+// "Gent-Sint-Pieters" and "gent-sint-pieters " are one trip; aliases (Anvers/Antwerpen) are not merged.
+type route struct{ from, to, dep string }
+
+func normalizeStation(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(jsTrim(s)), " "))
+}
+
+func (r route) key() string {
+	return normalizeStation(r.from) + "\x1f" + normalizeStation(r.to) + "\x1f" + r.dep
+}
+
+// scanRecord is what scan saves about one day it got a check result for.
+type scanRecord struct {
+	date         string
+	delayMinutes *int
+	definite     bool
+	reached      bool // the occasional-long-delay track
+}
+
+type definiteOnly struct {
+	Definite bool `json:"definite"`
+}
+
+// loggedScan is the scan result linked to a logged trip.
+type loggedScan struct {
+	DelayMinutes *int         `json:"delayMinutes"`
+	Certainty    definiteOnly `json:"certainty"`
+	Reached      bool         `json:"reached"`
+	ScannedAt    string       `json:"scannedAt"`
+}
+
+type logEntry struct {
+	Date     string      `json:"date"`
+	From     string      `json:"from"`
+	To       string      `json:"to"`
+	Dep      string      `json:"dep"`
+	Leg      string      `json:"leg,omitempty"`
+	Status   logStatus   `json:"status"`
+	Train    string      `json:"train,omitempty"`
+	Reason   string      `json:"reason,omitempty"`
+	Check    *loggedScan `json:"check"`
+	LoggedAt string      `json:"loggedAt"`
+	route    string
+}
+
+type travelLog struct {
+	db   *sql.DB
+	path string
+}
+
+func logPath(store string) string { return filepath.Join(store, logFileName) }
+
+const sqliteHeader = "SQLite format 3\x00"
+
+// checkHeader reports whether the log file is empty, and refuses a non-empty file that is not SQLite so
+// it is never overwritten. A missing file returns fs.ErrNotExist as is.
+func checkHeader(path string) (bool, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	if err != nil {
+		return false, cliError("store_error", fmt.Sprintf("cannot read %s: %s", path, fsMessage(err, "open", path)))
+	}
+	defer f.Close()
+	head := make([]byte, len(sqliteHeader))
+	n, err := io.ReadFull(f, head)
+	if n == 0 && errors.Is(err, io.EOF) {
+		return true, nil
+	}
+	if string(head[:n]) != sqliteHeader {
+		return false, cliError("store_error", fmt.Sprintf("%s is not a SQLite database; move it aside and rerun", path))
+	}
+	return false, nil
+}
+
+// logDSN is an absolute file: URI, so SQLite opens exactly this path whatever the store is called.
+// mode=rw never creates the file (openLog does, owner-only) yet lets a reader roll back the journal of
+// a writer that crashed; mode=ro would fail there. Writers take the lock when a transaction begins, so
+// busy_timeout covers a concurrent writer.
+func logDSN(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	abs = filepath.ToSlash(abs)
+	if !strings.HasPrefix(abs, "/") {
+		abs = "/" + abs // a Windows drive path: file:///C:/...
+	}
+	return (&url.URL{Scheme: "file", Path: abs}).String() + "?mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate", nil
+}
+
+// openLog opens the travel log. A reader (create false) never creates the store or the file: a
+// missing or never-initialized log is empty, returned as nil.
+func openLog(store string, create bool) (*travelLog, error) {
+	path := logPath(store)
+	if create {
+		if err := mkdirAll(store); err != nil {
+			return nil, err
+		}
+		// Personal data: create the file owner-only before SQLite would create it with its default mode.
+		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+		if err != nil {
+			return nil, cliError("store_error", fmt.Sprintf("cannot write %s: %s", path, fsMessage(err, "open", path)))
+		}
+		f.Close()
+	}
+	empty, err := checkHeader(path)
+	if errors.Is(err, fs.ErrNotExist) || (empty && !create) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	dsn, err := logDSN(path)
+	if err != nil {
+		return nil, cliError("store_error", fmt.Sprintf("cannot open %s: %s", path, err))
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, cliError("store_error", fmt.Sprintf("cannot open %s: %s", path, err))
+	}
+	l := &travelLog{db, path}
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		db.Close()
+		return nil, l.failed(err)
+	}
+	switch {
+	case version > logSchemaVersion:
+		db.Close()
+		return nil, cliError("store_error", fmt.Sprintf("%s was written by a newer sncb-delay (schema %d); upgrade sncb-delay", path, version))
+	case version == logSchemaVersion:
+		return l, nil
+	case !create:
+		db.Close()
+		return nil, nil
+	}
+	if err := l.inTx(func(tx *sql.Tx) error { _, err := tx.Exec(logSchema); return err }); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return l, nil
+}
+
+func (l *travelLog) close() { l.db.Close() }
+
+func (l *travelLog) failed(err error) error {
+	return cliError("store_error", fmt.Sprintf("travel log %s: %s", l.path, err))
+}
+
+func (l *travelLog) inTx(run func(*sql.Tx) error) error {
+	tx, err := l.db.Begin()
+	if err != nil {
+		return l.failed(err)
+	}
+	if err := run(tx); err != nil {
+		tx.Rollback()
+		return l.failed(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return l.failed(err)
+	}
+	return nil
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// setTrip logs a trip as confirmed or skipped, replacing any earlier entry for that date and route,
+// and returns the status it had before (unlogged when new).
+func (l *travelLog) setTrip(date string, r route, status logStatus, train, reason, at string) (logStatus, error) {
+	previous := logUnlogged
+	err := l.inTx(func(tx *sql.Tx) error {
+		err := tx.QueryRow("SELECT status FROM trips WHERE date = ? AND route = ?", date, r.key()).Scan(&previous)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO trips (date, route, from_station, to_station, dep, status, train, reason, logged_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to_station = excluded.to_station,
+  dep = excluded.dep, status = excluded.status, train = excluded.train, reason = excluded.reason, logged_at = excluded.logged_at`,
+			date, r.key(), r.from, r.to, r.dep, string(status), nullable(train), nullable(reason), at)
+		return err
+	})
+	return previous, err
+}
+
+// saveScans records scan's check results for a route, replacing those of an earlier scan.
+func (l *travelLog) saveScans(r route, scans []scanRecord, at string) error {
+	return l.inTx(func(tx *sql.Tx) error {
+		for _, s := range scans {
+			_, err := tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (date, route) DO UPDATE SET delay_minutes = excluded.delay_minutes, definite = excluded.definite,
+  reached = excluded.reached, scanned_at = excluded.scanned_at`,
+				s.date, r.key(), s.delayMinutes, s.definite, s.reached, at)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+const entryQuery = `SELECT t.date, t.route, t.from_station, t.to_station, t.dep, t.status, t.train, t.reason, t.logged_at,
+  s.delay_minutes, s.definite, s.reached, s.scanned_at
+FROM trips t LEFT JOIN scanned s ON s.date = t.date AND s.route = t.route`
+
+func (l *travelLog) query(where string, args ...any) ([]logEntry, error) {
+	rows, err := l.db.Query(entryQuery+" WHERE "+where+" ORDER BY t.date, t.dep, t.from_station, t.to_station", args...)
+	if err != nil {
+		return nil, l.failed(err)
+	}
+	defer rows.Close()
+	entries := []logEntry{}
+	for rows.Next() {
+		var e logEntry
+		var train, reason, scannedAt sql.NullString
+		var delay sql.NullInt64
+		var definite, reached sql.NullBool
+		if err := rows.Scan(&e.Date, &e.route, &e.From, &e.To, &e.Dep, &e.Status, &train, &reason, &e.LoggedAt,
+			&delay, &definite, &reached, &scannedAt); err != nil {
+			return nil, l.failed(err)
+		}
+		e.Train, e.Reason = train.String, reason.String
+		if scannedAt.Valid {
+			e.Check = &loggedScan{Certainty: definiteOnly{definite.Bool}, Reached: reached.Bool, ScannedAt: scannedAt.String}
+			if delay.Valid {
+				e.Check.DelayMinutes = ptr(int(delay.Int64))
+			}
+		}
+		entries = append(entries, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, l.failed(err)
+	}
+	return entries, nil
+}
+
+// entries lists logged trips with date in [since, until]; an empty bound is open.
+func (l *travelLog) entries(since, until string) ([]logEntry, error) {
+	return l.query("(? = '' OR t.date >= ?) AND (? = '' OR t.date <= ?)", since, since, until, until)
+}
+
+// trip is the logged entry for one trip, nil when unlogged.
+func (l *travelLog) trip(date string, r route) (*logEntry, error) {
+	entries, err := l.query("t.date = ? AND t.route = ?", date, r.key())
+	if err != nil || len(entries) == 0 {
+		return nil, err
+	}
+	return &entries[0], nil
+}
+
+func (l *travelLog) scanned(date string, r route) (bool, error) {
+	var one int
+	err := l.db.QueryRow("SELECT 1 FROM scanned WHERE date = ? AND route = ?", date, r.key()).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, l.failed(err)
+	}
+	return true, nil
+}
+
+// statuses maps each logged date of a route in [since, until] to its status.
+func (l *travelLog) statuses(r route, since, until string) (map[string]logStatus, error) {
+	entries, err := l.query("t.route = ? AND t.date >= ? AND t.date <= ?", r.key(), since, until)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]logStatus{}
+	for _, e := range entries {
+		out[e.Date] = e.Status
+	}
+	return out, nil
+}

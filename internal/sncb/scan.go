@@ -23,22 +23,24 @@ type scanQuery struct {
 
 // ScanDay: measured days (delayed, ok) carry the delay fields; unknown and no-departure days a reason.
 type ScanDay struct {
-	Date           string   `json:"date"`
-	Weekday        string   `json:"weekday"`
-	DelayMinutes   *int     `json:"delayMinutes,omitempty"`
-	DelaySeconds   *int64   `json:"delaySeconds,omitempty"`
-	PlannedArrival string   `json:"plannedArrival,omitempty"`
-	ActualArrival  string   `json:"actualArrival,omitempty"`
-	TrainsTaken    []string `json:"trainsTaken,omitzero"`
-	Basis          string   `json:"basis,omitempty"`
-	Status         string   `json:"status"`
-	Reached60      *bool    `json:"reached60,omitempty"`
-	Reason         string   `json:"reason,omitempty"`
-	NextStep       string   `json:"nextStep,omitempty"`
+	Date           string    `json:"date"`
+	Weekday        string    `json:"weekday"`
+	DelayMinutes   *int      `json:"delayMinutes,omitempty"`
+	DelaySeconds   *int64    `json:"delaySeconds,omitempty"`
+	PlannedArrival string    `json:"plannedArrival,omitempty"`
+	ActualArrival  string    `json:"actualArrival,omitempty"`
+	TrainsTaken    []string  `json:"trainsTaken,omitzero"`
+	Basis          string    `json:"basis,omitempty"`
+	Status         string    `json:"status"`
+	Log            logStatus `json:"log"`
+	Reached60      *bool     `json:"reached60,omitempty"`
+	Reason         string    `json:"reason,omitempty"`
+	NextStep       string    `json:"nextStep,omitempty"`
 }
 
 type scanClaim struct {
 	Date           string     `json:"date"`
+	Log            logStatus  `json:"log"`
 	DeadlinePassed bool       `json:"deadlinePassed"`
 	ActualArrival  *string    `json:"actualArrival"`
 	DelaySeconds   *int64     `json:"delaySeconds"`
@@ -48,12 +50,19 @@ type scanClaim struct {
 }
 
 type scanSummary struct {
-	Dates       int `json:"dates"`
-	Delayed     int `json:"delayed"`
-	Delayed60   int `json:"delayed60"`
-	Ok          int `json:"ok"`
-	Unknown     int `json:"unknown"`
-	NoDeparture int `json:"noDeparture"`
+	Dates       int       `json:"dates"`
+	Delayed     int       `json:"delayed"`
+	Delayed60   int       `json:"delayed60"`
+	Ok          int       `json:"ok"`
+	Unknown     int       `json:"unknown"`
+	NoDeparture int       `json:"noDeparture"`
+	Log         logCounts `json:"log"`
+}
+
+type logCounts struct {
+	Confirmed int `json:"confirmed"`
+	Skipped   int `json:"skipped"`
+	Unlogged  int `json:"unlogged"`
 }
 
 type bestWindowOut struct {
@@ -175,6 +184,7 @@ func bestWindow(dates []string) bestWindowOut {
 func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	days := []ScanDay{}
 	claims := []scanClaim{}
+	scans := []scanRecord{}
 	today := localDate(ctx.now())
 	for date := q.Since; date <= q.Until; date = addDays(date, 1) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
@@ -202,16 +212,35 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 		day := classify(date, c, ctx.now())
 		days = append(days, day)
+		cl := c.claimable()
+		scans = append(scans, scanRecord{date, c.DelayMinutes, c.Certainty.Definite, cl.reached})
 		if day.Status == "delayed" && *day.Reached60 {
-			form := claimForm(c.claimable())
+			form := claimForm(cl)
 			deadline, isString := form.ClaimDeadline.(string)
-			claims = append(claims, scanClaim{date, isString && deadline < today, c.ActualArrival, c.DelaySeconds, form, c.Actuals.Evidence, c.Notes})
+			claims = append(claims, scanClaim{date, "", isString && deadline < today, c.ActualArrival, c.DelaySeconds, form, c.Actuals.Evidence, c.Notes})
 		}
+	}
+	// A late train is not a trip taken: each day says what the traveller logged for it.
+	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scans, utcISO(ctx.now()), q.Since, q.Until)
+	if err != nil {
+		return nil, err
+	}
+	for i := range claims {
+		claims[i].Log = statusOn(statuses, claims[i].Date)
 	}
 
 	qualifying, unknown := []string{}, []string{}
 	summary := scanSummary{Dates: len(days), Delayed60: len(claims)}
-	for _, d := range days {
+	for i, d := range days {
+		days[i].Log = statusOn(statuses, d.Date)
+		switch days[i].Log {
+		case logConfirmed:
+			summary.Log.Confirmed++
+		case logSkipped:
+			summary.Log.Skipped++
+		default:
+			summary.Log.Unlogged++
+		}
 		switch d.Status {
 		case "delayed":
 			qualifying = append(qualifying, d.Date)

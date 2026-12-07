@@ -72,7 +72,7 @@ The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) has the co
 
 ## Quick start
 
-One binary, built from the Go standard library with Go 1.24 or newer. No account, no API key. The [install section of the guide](https://bramvr.github.io/sncb-delay/docs/#install) has the details.
+One binary, pure Go with no cgo, built with Go 1.24 or newer. No account, no API key. The [install section of the guide](https://bramvr.github.io/sncb-delay/docs/#install) has the details.
 
 ```sh
 go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin

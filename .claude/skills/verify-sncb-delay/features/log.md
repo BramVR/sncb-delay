@@ -1,0 +1,34 @@
+# log
+
+`log confirm` and `log skip` record whether the traveller took a trip (date plus route, or a profile leg) in the store's travel log, `sncb-delay.db`. `log show` prints `sncb-delay/log@1`. `scan` marks each date `confirmed`, `skipped` or `unlogged` from it, and `claim` refuses a scanned trip the log does not confirm. Confirming files nothing.
+
+## Sub-features
+
+- `log-confirm-skip`: one entry per date and route. A second confirm or skip replaces it (`previous` names the old status), never a second row.
+- `log-route-forms`: `--from/--to/--dep` or `--profile NAME [--leg ID]`, never both. `--leg` may be left out for a one-leg profile. A date after today exits 1.
+- `log-show`: entries sorted by date, each with `check` (the last scan's `delayMinutes`, `certainty.definite`, `reached`, `scannedAt`) or `null`. `--profile` keeps that profile's legs and adds `leg`.
+- `log-file`: `sncb-delay.db` is created owner-only (0600 on macOS and Linux) by `log confirm`, `log skip` or a `scan` with a result. `log show` and `claim` never create it. A non-SQLite file, or one from a newer version, exits 1 `store_error` with a hint.
+
+## How to get to it (user POV)
+
+- `sncb-delay scan ...`, then `sncb-delay log confirm --date D --from A --to B --dep HH:MM` or `sncb-delay log skip ... [--reason TEXT]`.
+- `sncb-delay log show [--profile NAME] [--since D] [--until D]`.
+
+## Driving it with sncb.sh
+
+Preconditions:
+
+- Doctor passes, `$S seed-points`, and the `cached/ingest-october` step offline (see [ingest](ingest.md)).
+- Route and dates from `$S scenarios 'cached/scan-october'`, or from the recorded `test/fixtures/check-*.json` `query`.
+
+- **Confirm, skip, flip.** `$S offline log confirm --date D <route>`, then `$S offline log skip --date D2 <route> --reason "..."`. Each exits 0 with `logged` and `previous: null`. Run `log confirm --date D2 <route>`: `previous: "skipped"`. Then `$S offline log show` lists one entry per date.
+- **Scan marks.** Run the `cached/scan-october` arguments offline before and after logging. `days[].log` and `summary.log` move from all `unlogged` to the logged statuses; every other date stays `unlogged`.
+- **Claim refuses a skip.** `$S offline log skip --date <fixture date> <fixture route>`, then `$S offline claim --check test/fixtures/check-917f250-puurs-2026-10-07.json`. Exit 3, `error.code` `claim_not_eligible`, `error.log` `skipped`, and the message gives the `log confirm` command. Add `--force`: exit 0 with a warning. After `log confirm` for that date, the plain claim exits 0.
+- **Read paths create nothing.** On a fresh run, `$S offline log show` exits 0 with empty `entries`, and `$S store` shows no `sncb-delay.db`.
+
+## Gotchas
+
+- `sncb.sh` sets `SNCB_DELAY_STORE`, so `scan`, `log` and `claim` share the run's store. Outside it, `claim` needs the same `--store` as `scan` and `log`, or it reads another log.
+- With iRail blocked, scan dates that fall back to "planned itinerary unknown" get no check result. Scan records only dates with a result, so `log show` reports `check: null` for those dates, and an unlogged one does not make `claim` refuse.
+- Read results from the evidence file (`tail -n +4`): `sncb.sh` prints the evidence path on stdout first.
+- Routes match by name ignoring case and spacing; an alias (Anvers, Antwerpen) is another trip.

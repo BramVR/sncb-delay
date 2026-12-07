@@ -23,7 +23,7 @@ It never logs in to My NMBS and never submits a claim.
 
 ## Install and run
 
-A single Go binary with no third-party dependencies. Build it with Go 1.24 or newer:
+A single Go binary, pure Go with no cgo. Its one dependency is `modernc.org/sqlite`, for the travel log. Build it with Go 1.24 or newer:
 
 ```sh
 go install github.com/BramVR/sncb-delay@latest   # puts `sncb-delay` in $(go env GOPATH)/bin
@@ -44,7 +44,7 @@ Website: `site/` is published to GitHub Pages. Its examples, rule numbers, insta
 
 ## Output and exit codes
 
-`check`, `claim`, `ingest`, `scan` and `profile` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, and `sncb-delay/profile@1` for `profile show`. `profile list`, `add` and `remove` print a small object without a schema. Two outputs are text: `claim --format text`, and the usage that `sncb-delay --help` prints.
+`check`, `claim`, `ingest`, `scan`, `profile` and `log` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, `sncb-delay/profile@1` for `profile show`, and `sncb-delay/log@1` for `log show`. `profile list`, `add` and `remove`, and `log confirm` and `skip`, print a small object without a schema. Two outputs are text: `claim --format text`, and the usage that `sncb-delay --help` prints.
 
 An error prints `{"error": {"code", "message"}}` on stdout, sometimes with more fields such as `nearest`, `departures`, `candidates` or `nextSteps`. Only an unexpected internal failure writes to stderr.
 
@@ -231,7 +231,7 @@ Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 
 
 ### Store
 
-Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check`, `scan` and `profile`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. Saved [commute profiles](#commute-profiles) live in `profiles/NAME.json`. A day file from an older version is refused with the `ingest` command that rewrites it.
+Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check`, `scan`, `profile`, `log` and `claim`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. Saved [commute profiles](#commute-profiles) live in `profiles/NAME.json`, the [travel log](#travel-log) in `sncb-delay.db` (SQLite, owner-only on macOS and Linux). A day file from an older version is refused with the `ingest` command that rewrites it.
 
 ### When data exists
 
@@ -266,7 +266,8 @@ Runs `check` for the same departure on every matching date (at most 366 days) an
 - `days`: one entry per date with `status` `delayed` (30 minutes or more; `reached60` says if it reaches 60), `ok`, `unknown` (with `reason` and `nextStep`) or `no-departure` (no train at that time that day). A date without data is `unknown`, never `ok`. So is every date whose check is not definite (see `certainty` under [`check`](#check)): `reason` joins `certainty.reasons`, `nextStep` its `nextSteps` (the delay certificate, `--delay` for trains assumed on time, or a rerun when iRail answers). `check` on that date still computes the arrival. So is an `ambiguous_departure` date.
 - `claims`: the claim form values for every 60+ minute date, with `deadlinePassed`, the exact `actualArrival` and `delaySeconds`, the official evidence and the check's notes. Each measured day carries `delaySeconds` too.
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source. It counts one departure time only. NMBS does not count a delay on both the outward and the return journey when fewer than 2 hours passed between the outward arrival and the return departure (see [Compensation rules](#compensation-rules)). `scan` does not apply that exclusion, so check it yourself when you scan both directions.
-- `summary` counts, `caveat` (the warning above) and attribution for both data sources.
+- `log` on each day and each claim: what the [travel log](#travel-log) records for that date, `confirmed`, `skipped` or `unlogged`. Unlogged is not travelled.
+- `summary` counts (with `summary.log`, the travel-log counts), `caveat` (the warning above) and attribution for both data sources.
 
 Real results for the sample route in both directions, weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 30 to 33 seconds including one iRail timetable request per date):
 
@@ -294,6 +295,25 @@ sncb-delay profile remove --name work
 - `scan --profile NAME` runs one `scan` per leg and prints `sncb-delay/scan-set@1` (`profile`, `since`, `until`, `legs[]` of `{ "leg", "scan" }` or `{ "leg", "error" }`). `--weekdays` overrides the profile's, which default to all seven days.
 - Exit code of a set: 2 if any leg has no matching or an ambiguous departure, else 1 if any leg failed with another error, else 0. The other legs are always in the document.
 
+### Travel log
+
+A late train is not a trip taken. The travel log records which trips the traveller actually took:
+
+```sh
+sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                       [--train TRAIN] [--store DIR]
+sncb-delay log skip    --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                       [--reason TEXT] [--store DIR]
+sncb-delay log show    [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
+```
+
+- `confirm` means "I took this trip", `skip` "I did not" (optional `--reason`, such as working from home). Neither files anything. A trip is a date plus a route given as `--from`/`--to`/`--dep` or as a profile leg (`--leg` may be left out when the profile has one leg). Station names match ignoring case and spacing; aliases (Anvers-Berchem, Antwerpen-Berchem) do not. The date cannot be after today.
+- Logging the same trip again replaces the entry: a confirm turns a skip into a confirmed trip and back, never a second row. The output is `{ "logged": ENTRY, "previous": "confirmed" | "skipped" | null }`.
+- `log show` prints `sncb-delay/log@1`: `entries`, sorted by date and departure, each with `date`, `from`, `to`, `dep`, `status` (`confirmed` or `skipped`), optional `train` or `reason`, `loggedAt`, and `check`, the last scan's result for that date (`delayMinutes`, `certainty.definite`, `reached` for the 60-minute track, `scannedAt`) or `null`. With `--profile` it lists only that profile's legs and adds each entry's `leg`.
+- `scan` gives each date a `log` (`confirmed`, `skipped` or `unlogged`), also on its `claims`, and counts them in `summary.log`. It still lists every late train; unlogged is not confirmed.
+- [`claim`](#claim) on a check whose date and route a scan covered refuses with exit 3 unless the trip is confirmed: a skipped trip, or one not in the log. The message gives the `log confirm` (and `log skip`) command to run. A one-off check never scanned claims as before. `claim` reads the log in its own store, so with `--store DIR` pass the same `--store` to `claim` as to `scan` and `log` (or set `SNCB_DELAY_STORE`).
+- The log is `sncb-delay.db` in the [store](#store), created owner-only (mode 0600; on Windows it inherits the store folder's permissions) on the first `log confirm`, `log skip` or `scan` with a result; `log show` and `claim` never create it. It holds dates, routes, the optional train and reason, and scan results; never ticket photos, MoBIB card numbers or My NMBS credentials. A file written by a newer sncb-delay, or one that is not SQLite, is refused with a hint.
+
 ### Data sources
 
 All Infrabel data is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); attribution ("data: Infrabel open data") is appreciated.
@@ -316,10 +336,10 @@ Sources: NMBS [domestic ticket conditions](https://www.belgiantrain.be/nl/suppor
 ## `claim`
 
 ```sh
-sncb-delay check ... | sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+sncb-delay check ... | sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
 ```
 
-Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. That is all it does: it never logs in to My NMBS and never submits a claim. You copy the values into the form yourself. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached, or the check is not definite (`certainty.definite: false`; the message lists `certainty.reasons`); `--force` prints anyway with a `warning` naming every reason. A document with `rulesVersion` 2 or later is judged by its `certainty` exactly as `check` computed it. An older one (no `rulesVersion`) is judged by the legacy rules: without `certainty` it is definite only when its itinerary came from the timetable (`planned.basis` missing, as in main's first release, or `irail` / `irail-timetable`), so `infrabel-planned` is not definite; and whatever its `certainty` says, a trip whose window (from the start of its departure's day, or its earliest time if earlier, to its latest time: planned departure, arrival and legs, actual arrival, missed connections, `fastestAlternative` and `fasterIfOnTime`, and the official times in `actuals.evidence`; free text such as a provenance label is not read) touches the repeated autumn hour (02:00-02:59 on the change date, either instance) is not definite, "computed before the clock-change fix; rerun check". Such a check may rest on a train the old store ruled out by misplacing its times, which no field of the document shows, or on a boarding it put an hour before the planned departure. Likewise an older document whose `actualArrival` is more than 12 hours from `planned.arrival` is not definite, "observed arrival more than 12 h from the plan; rerun check": main read an observed arrival as the first instant after `--dep`, so `17:00` for a 17:10 departure was saved as the next day, 1,410 minutes late, where a fresh check exits 1 with `invalid_actuals`. The rerun gives a version-2 document that `claim` judges as is.
+Reads a check result (stdin by default) and prints the values to paste into the My NMBS compensation form. That is all it does: it never logs in to My NMBS and never submits a claim. You copy the values into the form yourself. It refuses with exit 3 when the actual arrival is unknown, the 60-minute track is not reached, the check is not definite (`certainty.definite: false`; the message lists `certainty.reasons`), or a scan covered that trip and the [travel log](#travel-log) does not confirm it (the error adds `log`: `skipped` or `unlogged`); `--force` prints anyway with a `warning` naming every reason. A document with `rulesVersion` 2 or later is judged by its `certainty` exactly as `check` computed it. An older one (no `rulesVersion`) is judged by the legacy rules: without `certainty` it is definite only when its itinerary came from the timetable (`planned.basis` missing, as in main's first release, or `irail` / `irail-timetable`), so `infrabel-planned` is not definite; and whatever its `certainty` says, a trip whose window (from the start of its departure's day, or its earliest time if earlier, to its latest time: planned departure, arrival and legs, actual arrival, missed connections, `fastestAlternative` and `fasterIfOnTime`, and the official times in `actuals.evidence`; free text such as a provenance label is not read) touches the repeated autumn hour (02:00-02:59 on the change date, either instance) is not definite, "computed before the clock-change fix; rerun check". Such a check may rest on a train the old store ruled out by misplacing its times, which no field of the document shows, or on a boarding it put an hour before the planned departure. Likewise an older document whose `actualArrival` is more than 12 hours from `planned.arrival` is not definite, "observed arrival more than 12 h from the plan; rerun check": main read an observed arrival as the first instant after `--dep`, so `17:00` for a 17:10 departure was saved as the next day, 1,410 minutes late, where a fresh check exits 1 with `invalid_actuals`. The rerun gives a version-2 document that `claim` judges as is.
 
 Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --delay "S32 2567=25" --delay "IC 4239=0" | sncb-delay claim --format text` (golden `claim-text.out`):
 

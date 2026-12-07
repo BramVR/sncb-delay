@@ -60,7 +60,7 @@ Usage:
                    [--ticket ` + strings.Join(ticketTypes, "|") + `] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
-  sncb-delay claim [--check FILE|-] [--format json|text] [--force]
+  sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
@@ -74,6 +74,11 @@ Usage:
   sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
                   [--min-transfer MIN] [--store DIR]
+  sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                         [--train TRAIN] [--store DIR]
+  sncb-delay log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
+                      [--reason TEXT] [--store DIR]
+  sncb-delay log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `
@@ -622,6 +627,13 @@ func parseCheck(text string) (claimable, error) {
 	if c.date, ok = str(raw, "query", "date"); !ok {
 		return claimable{}, invalid
 	}
+	// Optional: without the route, claim cannot consult the travel log.
+	from, ok1 := str(raw, "query", "from")
+	to, ok2 := str(raw, "query", "to")
+	dep, ok3 := str(raw, "query", "dep")
+	if ok1 && ok2 && ok3 {
+		c.trip = &route{from, to, dep}
+	}
 	if c.departure, ok = str(planned, "departure"); !ok || !isInstantString(c.departure) {
 		return claimable{}, invalid
 	}
@@ -691,7 +703,7 @@ func parseCheck(text string) (claimable, error) {
 }
 
 func runClaim(args []string, d Deps) (any, error) {
-	f, err := parseFlags(args, []option{{name: "check", def: ptr("-")}, {name: "format", def: ptr("json")}, {name: "force", boolean: true}})
+	f, err := parseFlags(args, []option{{name: "check", def: ptr("-")}, {name: "format", def: ptr("json")}, {name: "force", boolean: true}, {name: "store"}})
 	if err != nil {
 		return nil, err
 	}
@@ -718,6 +730,16 @@ func runClaim(args []string, d Deps) (any, error) {
 	if !c.definite {
 		why = append(why, "the result is not definite: "+strings.Join(c.reasons, "; "))
 	}
+	var logged logStatus
+	if c.trip != nil {
+		reason, status, err := claimLogReason(d.store(f.str("store")), f.str("store"), c.date, *c.trip)
+		if err != nil {
+			return nil, err
+		}
+		if reason != "" {
+			why, logged = append(why, reason), status
+		}
+	}
 	if len(why) > 0 && !f.bools["force"] {
 		var actual any
 		if c.actualArrival != nil {
@@ -725,6 +747,9 @@ func runClaim(args []string, d Deps) (any, error) {
 		}
 		e := cliError("claim_not_eligible", fmt.Sprintf("not claiming: %s; pass --force to print the values anyway", strings.Join(why, "; ")),
 			KV{"actualArrival", actual}, KV{"delayMinutes", c.delayMinutes}, KV{"certainty", c.certainty})
+		if logged != "" {
+			e.Details = append(e.Details, KV{"log", logged})
+		}
 		e.Exit = 3
 		return nil, e
 	}
@@ -824,6 +849,8 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 		output, err = runScan(rest, d)
 	case command == "profile":
 		output, err = runProfile(rest, d)
+	case command == "log":
+		output, err = runLog(rest, d)
 	case len(argv) == 0 || command == "--help" || command == "-h" || command == "help":
 		io.WriteString(stdout, usage)
 		if len(argv) == 0 {
