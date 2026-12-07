@@ -765,10 +765,10 @@ func inDates(since, until string) (string, []any) {
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
 
-// tripsQuery and scansQuery select the rows with date in [since, until]. Older schemas are read as
-// they are: schema 1 has no arrival or delay seconds, schema 2 keyed a scan on its typed route.
 const tripsSelect = "SELECT date, route, from_station, to_station, dep, status, train, reason, logged_at FROM trips"
 
+// tripsQuery and scansQuery select the rows with date in [since, until]. Older schemas are read as
+// they are: schema 1 has no arrival or delay seconds, schema 2 keyed a scan on its typed route.
 func tripsQuery(since, until string) (string, []any) {
 	where, args := inDates(since, until)
 	return tripsSelect + where, args
