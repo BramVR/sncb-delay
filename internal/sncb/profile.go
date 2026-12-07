@@ -370,6 +370,9 @@ func scanProfile(f flags, d Deps) (any, error) {
 	default:
 		days = weekdays
 	}
+	if p.Legs, err = tripLegs(ctx.store, p); err != nil {
+		return nil, err
+	}
 	windows, err := legWindows(spec, p)
 	if err != nil {
 		return nil, err
@@ -378,6 +381,23 @@ func scanProfile(f flags, d Deps) (any, error) {
 	return runLegs(head, "scan", p, func(leg profileLeg) (any, error) {
 		return scan(scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
 	})
+}
+
+// tripLegs is p's legs without those that read as a route an earlier leg names (two names of a
+// station at one minute): scan checks such a trip once, under the leg stationIDs.legs gives it.
+func tripLegs(store string, p profile) ([]profileLeg, error) {
+	l, err := openLog(store, false)
+	if err != nil {
+		return nil, err
+	}
+	if l != nil {
+		defer l.close()
+	}
+	ids := logStations(l, store)
+	first := ids.legs(p)
+	return slices.DeleteFunc(p.Legs, func(leg profileLeg) bool {
+		return first[ids.routeID(route{leg.From, leg.To, leg.Dep})] != leg.ID
+	}), nil
 }
 
 // legWindows anchors --window on each leg's own --dep, before any leg runs; nil without --window.
