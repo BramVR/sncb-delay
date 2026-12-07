@@ -204,10 +204,14 @@ type irailClient struct {
 	sleep       func(time.Duration)
 	now         func() int64
 	last        time.Time
-	// One run asks for a URL once: a window lists departures with the same request a check of its first
-	// departure makes. Only good replies are kept, so a failure is retried by the next caller.
+	// A window lists departures with the same request a check of its first departure makes, so recent
+	// good replies are kept by URL; a failure is retried by the next caller. Bounded: a year-long scan
+	// must not hold every reply.
 	replies map[string]irailReply
+	order   []string
 }
+
+const keptReplies = 32
 
 type irailReply struct {
 	text string
@@ -247,7 +251,12 @@ func (c *irailClient) get(rawURL string) (string, any, error) {
 		retryable := res.Status == 429 || res.Status >= 500
 		body, perr := parseJSON(text)
 		if perr == nil && !retryable {
+			if len(c.order) == keptReplies {
+				delete(c.replies, c.order[0])
+				c.order = c.order[1:]
+			}
 			c.replies[rawURL] = irailReply{text, body}
+			c.order = append(c.order, rawURL)
 			return text, body, nil
 		}
 		if attempt >= 1 {

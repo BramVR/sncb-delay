@@ -2,6 +2,8 @@ package sncb
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -278,5 +280,21 @@ func TestWindowAnchorsOnEachProfileLeg(t *testing.T) {
 	}
 	if doc := mustRun(t, []string{"check", "--profile", "commute", "--window", "181"}, d, 1); errorCode(doc) != "usage" {
 		t.Errorf("--window 181: %v", doc)
+	}
+}
+
+func TestIrailClientKeepsRecentRepliesOnly(t *testing.T) {
+	var calls []fetchCall
+	c := newIrailClient(func(u string, _ map[string]string) (*Response, error) {
+		calls = append(calls, fetchCall{url: u})
+		return &Response{200, io.NopCloser(strings.NewReader(`{"connection":[]}`))}, nil
+	}, 0, func() int64 { return 0 })
+	for i := range keptReplies + 1 {
+		c.get(fmt.Sprintf("u%d", i))
+	}
+	c.get(fmt.Sprintf("u%d", keptReplies))
+	c.get("u0")
+	if len(calls) != keptReplies+2 {
+		t.Fatalf("requests: %d", len(calls))
 	}
 }
