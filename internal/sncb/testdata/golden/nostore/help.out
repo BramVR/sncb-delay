@@ -25,5 +25,9 @@ Usage:
   sncb-delay log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])
                       [--reason TEXT] [--store DIR]
   sncb-delay log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
+  sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged]
+                       [--format json|ics] [--store DIR]
+  sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+                   [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).

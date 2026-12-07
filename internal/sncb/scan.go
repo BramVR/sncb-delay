@@ -104,6 +104,8 @@ const (
 
 var qualifyingMinutes = tracks[trackFrequent].thresholdMinutes
 
+const bundleBasis = "from the first qualifying delay in the window"
+
 func weekdayOf(date string) string {
 	y, m, d := ymd(date)
 	return weekdays[time.Date(y, time.Month(m), d, 12, 0, 0, 0, time.UTC).Weekday()]
@@ -185,6 +187,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	days := []ScanDay{}
 	claims := []scanClaim{}
 	scans := []scanRecord{}
+	var unresolved []string
 	today := localDate(ctx.now())
 	for date := q.Since; date <= q.Until; date = addDays(date, 1) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
@@ -201,6 +204,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 				day.Status = "no-departure"
 			} else {
 				day.Status = "unknown"
+				unresolved = append(unresolved, date)
 				if steps, ok := ce.Details.Get("nextSteps"); ok {
 					day.NextStep = strings.Join(steps.([]string), " ")
 				} else if day.NextStep = ingestAdvice(date, ctx.now()); day.NextStep == "" {
@@ -213,7 +217,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		day := classify(date, c, ctx.now())
 		days = append(days, day)
 		cl := c.claimable()
-		scans = append(scans, scanRecord{date, c.DelayMinutes, c.Certainty.Definite, cl.reached})
+		scans = append(scans, scanRecord{date, c.DelayMinutes, c.Certainty.Definite, cl.reached, c.ActualArrival, c.DelaySeconds})
 		if day.Status == "delayed" && *day.Reached60 {
 			form := claimForm(cl)
 			deadline, isString := form.ClaimDeadline.(string)
@@ -221,7 +225,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scans, utcISO(ctx.now()), q.Since, q.Until)
+	statuses, err := scanLog(ctx.store, route{q.From, q.To, q.Dep}, scanAttempts{scans, unresolved}, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +282,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		Note:             "Counts only this departure; other delayed trips on the same route count too.",
 	}
 	if reached != nil && *reached && known.First != nil {
-		fd.FilingWindow = &FilingWindow{addMonths(*known.First, 6), addMonths(*known.First, 9), "from the first qualifying delay in the window"}
+		fd.FilingWindow = filingWindow(*known.First, bundleBasis)
 	}
 	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}}, nil
 }

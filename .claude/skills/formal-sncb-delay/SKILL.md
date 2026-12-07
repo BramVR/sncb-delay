@@ -72,7 +72,7 @@ One code mutation survives by design and is not in the list: `Day.lastOfficial` 
 
 ## Coverage record
 
-Sync commit: `eadae9a` (origin/main, rechecked when this branch merged #28, #31 and #29). At that commit these checks describe the code below. A change to a mutated line fails the `formal-mutations` job with a stale anchor. Any other change to the code below still needs a recheck: confirm the matching property's oracle still follows the docs, add a mutation for new behavior, rerun the tool, and only then move the sync commit to the new one.
+Sync commit: `38c71d8` (origin/main, rechecked when this branch merged #28, #31, #29, #34 and #36). At that commit these checks describe the code below. A change to a mutated line fails the `formal-mutations` job with a stale anchor. Any other change to the code below still needs a recheck: confirm the matching property's oracle still follows the docs, add a mutation for new behavior, rerun the tool, and only then move the sync commit to the new one.
 
 - Claim gate: `internal/sncb/cli.go` `runClaim` (`atLeastSixty`, refusal and `warning` text and how reasons are joined), `parseCheck` (`certainty.reasons`), `savedCheck.certaintyOf`, `tripInstants`, `touchesRepeatedHour`. `internal/sncb/time.go` `inRepeatedHour`, `repeatedHour`. `internal/sncb/check.go` `rulesVersion`.
 - Rounding and bands: `internal/sncb/evaluate.go` `evaluate` (`DelaySeconds`, `DelayMinutes`), `late`. `internal/sncb/rules.go` `compensation`, `tracks`, `ticketTracks`. `internal/sncb/check.go` `nearThreshold`, `nearThresholdS`, `band`, `certaintyOf` (`fasterIfOnTime` band rule).

@@ -1,6 +1,7 @@
 package sncb
 
-// Rules as given in the maintainer's brief (2026-12), checked against the NL and EN pages in a browser on 2026-12-07.
+// Rules as given in the maintainer's brief (2026-12), checked against the NL and EN pages in a browser on 2026-12-07,
+// the frequent-delays section and its outward/return 2-hour exclusion included.
 // The site answers automated fetches with HTTP 403, so the CLI cannot re-fetch them.
 const (
 	compensationURLNL   = "https://www.belgiantrain.be/nl/support/customer-service/compensation"
@@ -64,12 +65,26 @@ var tracks = map[string]trackRule{
 	}},
 }
 
+// The frequent-delays exclusion, verbatim. Neither page says which of the two delays is out, or whether
+// the times are planned or actual; tally flags the pair and leaves the choice to the traveller.
+const (
+	twoHourRuleNL = "Als je zowel tijdens je heen- als terugreis vertraging opgelopen hebt en er is minder dan 2 uur verstreken tussen het tijdstip van aankomst van de heenreis en van vertrek van de terugreis."
+	twoHourRuleEN = "if you suffered a delay both on the outward and return journeys and less than 2 hours elapsed between the time of arrival of the outward journey and the departure time of the return journey."
+)
+
 // Flex, half-time multi-tickets and Student Flex Trips are grouped with ordinary tickets.
 func ticketTracks(ticket string) []string {
 	if ticket == "season" {
 		return []string{trackLongDelay, trackFrequent}
 	}
 	return []string{trackLongDelay}
+}
+
+// The claim anchors, shared by compensation, scan and deadlines.
+func claimDeadline(travelDate string) string { return addMonths(travelDate, 3) }
+
+func filingWindow(first, basis string) *FilingWindow {
+	return &FilingWindow{addMonths(first, 6), addMonths(first, 9), basis}
 }
 
 func compensation(ticket string, delayMinutes *int, travelDate string, priceEur *float64) Compensation {
@@ -91,12 +106,12 @@ func compensation(ticket string, delayMinutes *int, travelDate string, priceEur 
 			return Nullable{Set: true, Value: ptr(0.0)}
 		}
 		if track == trackLongDelay {
-			r.ClaimDeadline = addMonths(travelDate, 3)
+			r.ClaimDeadline = claimDeadline(travelDate)
 			if priceEur != nil {
 				r.AmountEur = amount(1)
 			}
 		} else {
-			r.FilingWindow = &FilingWindow{addMonths(travelDate, 6), addMonths(travelDate, 9), "if this trip is the first qualifying delay"}
+			r.FilingWindow = filingWindow(travelDate, "if this trip is the first qualifying delay")
 			if priceEur != nil {
 				r.AmountEurPerQualifyingDelay = amount(0.5)
 			}

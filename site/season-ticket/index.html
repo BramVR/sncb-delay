@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NMBS season ticket compensation for frequent delays: 10 delays of 30 minutes</title>
-<meta name="description" content="SNCB/NMBS season ticket holders: at least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay. How sncb-delay counts them with scan.">
+<meta name="description" content="SNCB/NMBS season ticket holders: at least 10 delays of minimum 30 minutes on the same route within 6 months give 50% of the journey price per delay. How sncb-delay counts them with scan and tally.">
 <link rel="canonical" href="https://bramvr.github.io/sncb-delay/season-ticket/">
 <link rel="alternate" type="text/markdown" href="index.md">
 <meta name="theme-color" content="#fcf4e6" media="(prefers-color-scheme: light)">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="sncb-delay">
 <meta property="og:title" content="NMBS season ticket compensation for frequent delays">
-<meta property="og:description" content="The frequent-delays track for SNCB/NMBS season tickets and how sncb-delay scan counts qualifying delays.">
+<meta property="og:description" content="The frequent-delays track for SNCB/NMBS season tickets and how sncb-delay scan and tally count qualifying delays.">
 <meta property="og:url" content="https://bramvr.github.io/sncb-delay/season-ticket/">
 <meta property="og:image" content="https://bramvr.github.io/sncb-delay/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -79,7 +79,7 @@
         <li>At least <span data-fact="freq-count">10</span> delays of minimum <span data-fact="freq-threshold">30</span> minutes on the same route within <span data-fact="freq-window-months">6</span> months.</li>
         <li><span data-fact="freq-rate">50%</span> of the journey price per qualifying delay.</li>
         <li>File between <span data-fact="filing-opens-months">6</span> and <span data-fact="filing-closes-months">9</span> months after the first qualifying delay.</li>
-        <li>No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. <code>scan</code> counts one departure time and does not check this, so check it yourself when you scan both directions.</li>
+        <li>No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. <code>scan</code> counts one departure time and does not check this; <code>tally</code> does, across both directions.</li>
       </ul>
       <p>Source: the <a href="https://www.belgiantrain.be/nl/support/customer-service/compensation" data-fact-href="compensation-url">official NMBS compensation page</a>, read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. The page does not say outright whether a Half-Time season ticket counts toward frequent delays. It asks you to note your "MoBIB or Flex season ticket number"; the tool has no ticket type for a Flex season ticket.</p>
       <h3>Dutch and English wording differ</h3>
@@ -143,7 +143,7 @@
         <li><code>dates</code>: the dates with a delay of <span data-fact="freq-threshold">30</span> minutes or more on this departure; <code>count</code> how many.</li>
         <li><code>bestWindow</code>: the most qualifying dates inside one <span data-fact="freq-window-months">6</span>-month window, and its first date.</li>
         <li><code>reached</code>: <code>true</code>, <code>false</code>, or <code>null</code> when unknown days could still complete the count.</li>
-        <li>It counts only the scanned departure. Other delayed trips on the same route count too, so scan your other usual departures as well.</li>
+        <li>It counts only the scanned departure. Other delayed trips on the same route count too, so scan your other usual departures as well, and run <code>tally</code> to count them together.</li>
       </ul>
       <p class="callout"><strong>A late train in the data is not proof you rode it.</strong> A claim needs that you made that trip with a valid ticket. <code>scan</code> lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in <code>caveat</code>.</p>
       <figure class="term">
@@ -181,9 +181,25 @@
       <p>Run against recorded iRail responses and a slice of Infrabel's official October 2026 file. Older dates need cached Infrabel data first: see <a href="../docs/#ingest">ingest in the guide</a>.</p>
     </section>
 
+    <section id="tally" aria-labelledby="tally-h">
+      <h2 id="tally-h">Both directions: tally</h2>
+      <p><code>sncb-delay tally --profile NAME</code> (or <code>--from A --to B</code>) counts the corridor's delays from your travel log: trips from A to B and back, at any departure time.</p>
+      <ol>
+        <li>Scan every departure you take in both directions over the period.</li>
+        <li>Record each trip you took with <code>log confirm</code>, and each one you did not with <code>log skip</code>.</li>
+        <li>Run <code>tally</code>. It counts confirmed trips whose scan is definite with <span data-fact="freq-threshold">30</span> minutes or more, and says how many more are <code>needed</code>.</li>
+      </ol>
+      <ul>
+        <li>An outward and a return trip (same day or across midnight) with less than 2 hours between the outward arrival and the return departure are listed in <code>excluded</code>, with the gap and the official wording. The page does not say which of the two is excluded, so you decide for your claim; tally leaves both out, also while the other trip is unconfirmed or has no definite result. A return late by less than 30 minutes is not flagged, but NMBS may still apply the rule to it.</li>
+        <li>Scanned delays you have not confirmed, and trips without a definite result, are listed apart. They never count, but they can still change the answer.</li>
+        <li>Once <span data-fact="freq-count">10</span> count within <span data-fact="freq-window-months">6</span> months, <code>filingWindows</code> gives the dates to file between and the days left, those not passed yet first by closing date, passed last. Each window's delays are settled, so answers about other trips never invalidate it.</li>
+      </ul>
+      <p>It never files: you enter the claim in My NMBS yourself. The <a href="https://github.com/BramVR/sncb-delay#tally">tally section of the README</a> documents every field.</p>
+    </section>
+
     <section id="planned" aria-labelledby="planned-h">
       <h2 id="planned-h">Planned</h2>
-      <p><span class="planned">Planned</span> Coaching through the filing window is not built yet: <a href="https://github.com/BramVR/sncb-delay/issues/9">issue #9, season-ticket coaching through the frequent-delay filing window</a>. A batch of confirmed claims for manual filing is <a href="https://github.com/BramVR/sncb-delay/issues/12">issue #12, the claim pack</a>.</p>
+      <p><span class="planned">Planned</span> A batch of confirmed claims for manual filing is <a href="https://github.com/BramVR/sncb-delay/issues/12">issue #12, the claim pack</a>.</p>
     </section>
   </div>
 </main>
