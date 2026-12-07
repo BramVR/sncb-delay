@@ -2,6 +2,7 @@ package sncb
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -201,8 +202,91 @@ func TestSaveScansKeepsResults(t *testing.T) {
 	}
 }
 
-// eligibleCheck is a definite 70-minute check of the fixtures route on 2026-12-04.
-func eligibleCheck(t *testing.T) string {
+// A check result that is not definite never replaces a definite one; every other rescan replaces (#42).
+func TestSaveScansKeepsADefiniteResult(t *testing.T) {
+	const date = "2026-10-06"
+	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200))}
+	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860))}
+	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720))}
+	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840))}
+	for _, c := range []struct {
+		name                string
+		saved, rescan, want scanRecord
+	}{
+		{"uncertain after definite", definite, uncertain, definite},
+		{"definite after definite", definite, laterDefinite, laterDefinite},
+		{"definite after uncertain", uncertain, definite, definite},
+		{"uncertain after uncertain", uncertain, laterUncertain, laterUncertain},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l, err := openLog(t.TempDir(), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.close()
+			for _, s := range []scanRecord{c.saved, c.rescan} {
+				if err := l.saveScans(fixtureRoute, scanAttempts{checked: []scanRecord{s}}, "2026-12-06T08:00:00.000Z"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			trips, err := l.scannedTrips(date, date)
+			if err != nil || len(trips) != 1 {
+				t.Fatalf("%+v %v", trips, err)
+			}
+			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("saved %d min definite %v reached %v, want %d min definite %v reached %v",
+					*got.delayMinutes, got.definite, got.reached, *c.want.delayMinutes, c.want.definite, c.want.reached)
+			}
+		})
+	}
+}
+
+// Golden cached/check-antoing recorded iRail's answer for Antoing → Blaton 09:33 on 2026-09-04: scan
+// settles it as a definite 60 minutes. With iRail down the itinerary is derived from Infrabel data,
+// a check result that is never definite. That rescan leaves the log, deadlines and tally as they were (#42).
+func TestUncertainRescanKeepsADefiniteResult(t *testing.T) {
+	trip := []string{"--from", "Antoing", "--to", "Blaton", "--dep", "09:33"}
+	scanDay := append([]string{"scan", "--since", "2026-09-04", "--until", "2026-09-04"}, trip...)
+	d := profileDeps(t, nil)
+	points := "@infrabel/points.json"
+	served := map[string]Served{pointsURL: {200, &points}}
+	maps.Copy(served, goldenStepNamed(t, "check-antoing").Served)
+	d.Fetch = fixtureFetch(t, served, false, nil)
+	mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, d, 0)
+	mustRun(t, scanDay, d, 0)
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-09-04"}, trip...), d, 0)
+	read := func() []map[string]any {
+		return []map[string]any{
+			mustRun(t, []string{"log", "show"}, d, 0),
+			mustRun(t, []string{"deadlines"}, d, 0),
+			mustRun(t, []string{"tally", "--from", "Antoing", "--to", "Blaton"}, d, 0),
+		}
+	}
+	before := read()
+	if items := deadlineItemsOf(t, before[1]); len(items) != 1 || items[0]["certaintyDefinite"] != true || items[0]["delayMinutes"] != 60.0 {
+		t.Fatalf("deadlines after the first scan: %v", items)
+	}
+	if got := tripKeys(listOf(t, before[2], "qualifying")); !reflect.DeepEqual(got, []string{"2026-09-04 Antoing 09:33"}) {
+		t.Fatalf("tally after the first scan: %v", before[2])
+	}
+
+	down := d
+	down.Fetch = fixtureFetch(t, nil, false, nil)
+	down.Now = func() int64 { return epochMs(t, "2026-12-07T09:00:00+01:00") }
+	day := mustRun(t, scanDay, down, 0)["days"].([]any)[0].(map[string]any)
+	if reason, _ := day["reason"].(string); day["status"] != "unknown" || !strings.Contains(reason, "derived from Infrabel data") {
+		t.Fatalf("the rescan was not an Infrabel-derived check: %v", day)
+	}
+	for i, name := range []string{"log show", "deadlines", "tally"} {
+		if after := read()[i]; !reflect.DeepEqual(after, before[i]) {
+			t.Errorf("%s changed after an uncertain rescan:\n was %v\n now %v", name, before[i], after)
+		}
+	}
+}
+
+func goldenStepNamed(t *testing.T, name string) goldenStep {
+	t.Helper()
 	text, err := os.ReadFile("testdata/golden/scenarios.json")
 	if err != nil {
 		t.Fatal(err)
@@ -213,13 +297,18 @@ func eligibleCheck(t *testing.T) string {
 	}
 	for _, g := range groups {
 		for _, s := range g.Steps {
-			if s.Name == "claim-eligible" {
-				return *s.Stdin
+			if s.Name == name {
+				return s
 			}
 		}
 	}
-	t.Fatal("no claim-eligible scenario")
-	return ""
+	t.Fatalf("no %s scenario", name)
+	return goldenStep{}
+}
+
+// eligibleCheck is a definite 70-minute check of the fixtures route on 2026-12-04.
+func eligibleCheck(t *testing.T) string {
+	return *goldenStepNamed(t, "claim-eligible").Stdin
 }
 
 func TestClaimConsultsTheLog(t *testing.T) {
