@@ -62,9 +62,14 @@ type ActualsStatus struct {
 	Evidence []Evidence `json:"evidence"`
 }
 
-// rulesVersion says which rules computed a check@1 document, so claim can trust its certainty. 2: the
-// store reads actual times in the repeated autumn hour as missing. Documents without it predate that.
-const rulesVersion = 2
+// rulesVersion says which rules computed a check@1 document. 2: the store reads actual times in the
+// repeated autumn hour as missing. 3: a flex ticket gets the frequent-delays track. Documents without
+// it predate 2.
+const rulesVersion = 3
+
+// certaintyRulesVersion is the first rulesVersion whose certainty claim trusts as computed; later
+// versions changed no part of certainty.
+const certaintyRulesVersion = 2
 
 type CheckOutput struct {
 	Schema             string             `json:"schema"`

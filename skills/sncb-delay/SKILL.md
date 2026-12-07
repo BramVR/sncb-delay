@@ -41,16 +41,16 @@ Sources: iRail (CC BY 4.0) for timetables and realtime, Infrabel open data (CC0 
 Rules from the NMBS compensation page (https://www.belgiantrain.be/nl/support/customer-service/compensation), read 2026-12-07. Ask which ticket the traveller used and pass:
 
 - `single` or `return`: ordinary ticket.
-- `flex`: Flex ticket or Half-Time season ticket (multi-tickets). 60-minute track only.
+- `flex`: Flex / Half-Time season ticket. Gets both tracks (owner decision 2026-12-07: the page asks for the "MoBIB of Flex abonnementnummer" under frequent delays and excludes only travel without an abonnement).
 - `student-flex`: Student Flex Trips. 60-minute track only.
 - `season`: standard season ticket. Gets both tracks.
 
 Tracks, reported separately in `compensation.tracks`:
 
 - `occasional-long-delay`, every type: 60+ minutes late at the destination gives 100% of the journey value. Claim within 3 months. Does not apply if another train could have arrived less than 60 minutes late; `check` already uses the fastest catchable alternative.
-- `frequent-delays`, `season` only: 10 delays of minimum 30 minutes on the same route within 6 months give 50% per delay, filed 6 to 9 months after the first. Never fold 30-minute delays into the 60-minute track.
+- `frequent-delays`, `season` and `flex` only: 10 delays of minimum 30 minutes on the same route within 6 months give 50% per delay, filed 6 to 9 months after the first. Never fold 30-minute delays into the 60-minute track.
 
-Tell the traveller about the exclusions the tool does not check: delay caused by another company (De Lijn, TEC, MIVB or STIB), a free-travel pass, being told of the delay before buying the ticket, and, for frequent delays, a delayed outward and return journey with fewer than 2 hours between outward arrival and return departure (`tally` flags those pairs; see [Season tickets](#season-tickets-frequent-delays)). A delay certificate is not required to claim. A traveller with a Flex season ticket (Flex abonnement, not a Flex ticket): the page names its number under frequent delays, but the tool has no type for it; point them to the NMBS page.
+Tell the traveller about the exclusions the tool does not check: delay caused by another company (De Lijn, TEC, MIVB or STIB), a free-travel pass, being told of the delay before buying the ticket, and, for frequent delays, a delayed outward and return journey with fewer than 2 hours between outward arrival and return departure (`tally` flags those pairs; see [Season tickets](#season-tickets-frequent-delays)). A delay certificate is not required to claim. For the 60-minute claim the page still groups the Half-Time season ticket with ordinary tickets (photo of the ticket, within 3 months after each trip).
 
 ## Past trips: ingest first
 
@@ -97,7 +97,7 @@ A late train in the data is not proof the traveller rode it. A claim needs that 
 After a scan, ask the traveller about each delayed date whose `log` is `unlogged`: did they take that trip? Record the answer with `log confirm --date D --from A --to B --dep HH:MM` (or `--profile NAME --leg ID`), or `log skip` with an optional `--reason`. Never confirm or skip on their behalf without asking. `log show` lists what is logged. `claim` on a scanned trip that is not `confirmed` exits 3 with `error.log` (`skipped` or `unlogged`) and the `log` command to run; ask, log the answer, then claim again. Give `claim` the same `--store` as `scan` and `log`, or it reads another log. Only use `--force` if the traveller asks.
 
 - `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true` and those whose `log` is not `confirmed`.
-- `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this; `tally` does, across both directions.
+- `frequentDelays` (season tickets; `appliesToTicket` true for `season` and `flex`): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this; `tally` does, across both directions.
 - `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. A check that is not definite is unknown too, with `certainty.reasons` as its `reason`: "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest; "iRail timetable unavailable" means the itinerary was derived from Infrabel data, where a canceled train is invisible and the planned train may differ, so no delay on it is proof, 60+ included (scan again when iRail answers, or use the delay certificate); "skipped stops with a planned time but no official one" means a faster route through that stop cannot be ruled out (delay certificate). An `ambiguous_departure` date is unknown as well.
 
 ## Catching up
@@ -106,7 +106,7 @@ Run `deadlines` first (`--profile NAME` for a saved commute). It lists every cla
 
 ## Season tickets: frequent delays
 
-For a `season` ticket, coach the traveller through the frequent-delays track with `tally`. It never files; the traveller files in My NMBS.
+For a `season` or `flex` ticket, coach the traveller through the frequent-delays track with `tally`. It never files; the traveller files in My NMBS.
 
 1. Run `scan --profile NAME` (or `scan` for each departure, both directions) over the period, ingesting months as its `nextStep`s say.
 2. Ask the traveller about every scanned date and record each answer with `log confirm` or `log skip`. Never confirm a trip for them.
@@ -121,4 +121,4 @@ Report:
 
 tally knows only trips in the travel log: `reached: true` assumes every trip taken on the corridor was scanned or logged, so scan every departure the traveller takes before trusting it. Log trips with the profile's station spelling; aliases (Anvers-Berchem, Antwerpen-Berchem) are not merged.
 
-A profile with another ticket exits 1 with `track_not_applicable`: that ticket has only the 60-minute track, so run `deadlines --profile NAME` instead.
+A profile with another ticket (`single`, `return`, `student-flex`) exits 1 with `track_not_applicable`: that ticket has only the 60-minute track, so run `deadlines --profile NAME` instead.

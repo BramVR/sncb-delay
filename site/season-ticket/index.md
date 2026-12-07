@@ -4,13 +4,13 @@ Season ticket holders have two compensation tracks: the 60-minute occasional lon
 
 ## The frequent-delays rule
 
-- Season tickets only: pass `--ticket season`. A Flex ticket or a Half-Time season ticket (`--ticket flex`) gets only the 60-minute track.
+- Season tickets only: pass `--ticket season`, or `--ticket flex` for a Flex / Half-Time season ticket. Other tickets (`single`, `return`, `student-flex`) get only the 60-minute track.
 - At least 10 delays of minimum 30 minutes on the same route within 6 months.
 - 50% of the journey price per qualifying delay.
 - File between 6 and 9 months after the first qualifying delay.
 - No compensation when both the outward and the return journey were delayed and fewer than 2 hours passed between the outward arrival and the return departure. `scan` counts one departure time and does not check this; `tally` does, across both directions.
 
-Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. The page does not say outright whether a Half-Time season ticket counts toward frequent delays. It asks you to note your "MoBIB or Flex season ticket number"; the tool has no ticket type for a Flex season ticket.
+Source: the [official NMBS compensation page](https://www.belgiantrain.be/nl/support/customer-service/compensation), read in a browser on 2026-12-07. Automated requests to that page get HTTP 403, so the tool cannot re-read it when it runs. A Flex / Half-Time season ticket counts here too, an owner decision of 2026-12-07 backed by the page. Under "Herhaaldelijke vertragingen" the NL page asks you to note your "MoBIB of Flex abonnementnummer" (EN "MoBIB or Flex season ticket number"), excludes only "Als je NIET reisde met een abonnement" (EN "if you did NOT travel with a season ticket"), and gives the rate as "Je hebt een abonnement. Vanaf 10 vertragingen van minimaal 30 minuten: compensatie van 50% per vertraging op basis van de prijs van je traject".
 
 ### Dutch and English wording differ
 
@@ -55,7 +55,7 @@ Excerpt: the compensation field
           "basis": "if this trip is the first qualifying delay"
         },
         "conditions": [
-          "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
           "50% of the journey price per qualifying delay.",
           "File between 6 and 9 months after the first qualifying delay.",
           "A single check only tells whether this trip counts as one qualifying delay."
@@ -101,7 +101,7 @@ Excerpt: the caveat and frequentDelays fields, three dates on an example route
     },
     "reached": false,
     "conditions": [
-      "Season tickets only: at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
       "50% of the journey price per qualifying delay.",
       "File between 6 and 9 months after the first qualifying delay.",
       "A single check only tells whether this trip counts as one qualifying delay."

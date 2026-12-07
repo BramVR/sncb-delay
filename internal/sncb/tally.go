@@ -7,10 +7,11 @@ import (
 	"strings"
 )
 
-// tally coaches a season-ticket holder through the frequent-delays track on one corridor: confirmed
-// 30+ minute delays in both directions and at any departure, outward/return pairs the 2-hour rule may
-// exclude, and the filing window. It counts only delays no candidate pair touches, so no answer about
-// another trip can take a counted delay away. It reads only the travel log and never files.
+// tally coaches a season-ticket holder (standard, Flex or Half-Time) through the frequent-delays track
+// on one corridor: confirmed 30+ minute delays in both directions and at any departure, outward/return
+// pairs the 2-hour rule may exclude, and the filing window. It counts only delays no candidate pair
+// touches, so no answer about another trip can take a counted delay away. It reads only the travel log
+// and never files.
 
 const (
 	tallySchema   = "sncb-delay/tally@1"
@@ -251,7 +252,7 @@ func tripDates(trips []tallyTrip) []string {
 }
 
 // tallyCorridor reads the corridor from --from/--to or from the profile's legs, with each leg's id by
-// route key. A profile whose ticket is not a season ticket has no frequent-delays track.
+// route key. A profile whose ticket has no frequent-delays track (see ticketTracks) is refused.
 func tallyCorridor(f flags, store string) (corridor, *profile, map[string]string, error) {
 	if f.str("profile") == nil {
 		from, err := required(f.str("from"), "--from", nil)
@@ -278,13 +279,13 @@ func tallyCorridor(f flags, store string) (corridor, *profile, map[string]string
 	if err != nil {
 		return corridor{}, nil, nil, err
 	}
-	if p.Ticket != "season" {
+	if !hasFrequentTrack(p.Ticket) {
 		next := "sncb-delay deadlines --profile " + p.Name
 		if f.str("store") != nil {
 			next += " --store " + shellQuote(*f.str("store"))
 		}
 		return corridor{}, nil, nil, cliError("track_not_applicable",
-			fmt.Sprintf("profile %s has a %s ticket; the frequent-delays track is for season tickets only, so only the 60-minute track applies", p.Name, p.Ticket),
+			fmt.Sprintf("profile %s has a %s ticket; the frequent-delays track is for season tickets only (standard, Flex or Half-Time), so only the 60-minute track applies", p.Name, p.Ticket),
 			KV{"nextStep", next})
 	}
 	c := corridor{p.Legs[0].From, p.Legs[0].To}

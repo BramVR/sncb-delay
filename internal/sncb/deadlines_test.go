@@ -187,14 +187,21 @@ func TestDeadlineBundlesFollowTheProfileTicket(t *testing.T) {
 	seedLog(t, d, fixtureRoute, logConfirmed, 35, true, tenDelays...)
 	seedLog(t, d, otherRoute, logConfirmed, 70, true, "2026-11-20")
 	mustRun(t, []string{"profile", "add", "--name", "season", "--ticket", "season", "--leg", "home", "--from", "puurs ", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
-	mustRun(t, []string{"profile", "add", "--name", "single", "--ticket", "single", "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
-
-	season := mustRun(t, []string{"deadlines", "--profile", "season"}, d, 0)
-	if items := deadlineItemsOf(t, season); season["profile"] != "season" || len(items) != 1 || items[0]["kind"] != "frequent-delays" || items[0]["leg"] != "home" {
-		t.Errorf("season profile: %v", season)
+	for _, ticket := range []string{"flex", "single", "student-flex"} {
+		mustRun(t, []string{"profile", "add", "--name", ticket, "--ticket", ticket, "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
 	}
-	if items := deadlineItemsOf(t, mustRun(t, []string{"deadlines", "--profile", "single"}, d, 0)); len(items) != 0 {
-		t.Errorf("single ticket has no frequent-delays track: %v", items)
+
+	// A Flex / Half-Time season ticket has the frequent-delays track too (issue #37).
+	for _, ticket := range []string{"season", "flex"} {
+		doc := mustRun(t, []string{"deadlines", "--profile", ticket}, d, 0)
+		if items := deadlineItemsOf(t, doc); doc["profile"] != ticket || len(items) != 1 || items[0]["kind"] != "frequent-delays" || items[0]["leg"] != "home" {
+			t.Errorf("%s profile: %v", ticket, doc)
+		}
+	}
+	for _, ticket := range []string{"single", "student-flex"} {
+		if items := deadlineItemsOf(t, mustRun(t, []string{"deadlines", "--profile", ticket}, d, 0)); len(items) != 0 {
+			t.Errorf("%s ticket has no frequent-delays track: %v", ticket, items)
+		}
 	}
 	all := deadlineItemsOf(t, mustRun(t, []string{"deadlines"}, d, 0))
 	if len(all) != 2 || all[0]["kind"] != "frequent-delays" || all[1]["kind"] != "occasional-long-delay" || all[1]["leg"] != nil {
