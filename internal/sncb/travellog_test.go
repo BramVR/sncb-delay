@@ -368,19 +368,22 @@ func TestClaimConsultsTheLog(t *testing.T) {
 	}
 }
 
-// A skip reason can hold a line break; the text refusal still prints one key: value line per value (#52).
+// A skip reason can hold a line break, Unicode ones included; the text refusal still prints one key: value
+// line per value for any line splitter (#52).
 func TestClaimTextRefusalKeepsOneLinePerValue(t *testing.T) {
 	d := profileDeps(t, nil)
 	doc := eligibleCheck(t)
 	d.ReadInput = func(string) (string, error) { return doc, nil }
 	mustRun(t, scanTwoDays, d, 0)
-	mustRun(t, logArgs("skip", "2026-12-04", "--reason", "worked\nfrom home"), d, 0)
+	mustRun(t, logArgs("skip", "2026-12-04", "--reason", "worked\nfrom\u2028home\u0085today"), d, 0)
 	var out bytes.Buffer
 	if code := Main([]string{"claim", "--format", "text"}, d, &out); code != 3 {
 		t.Fatalf("exit %d, want 3\n%s", code, out.String())
 	}
 	keyed := regexp.MustCompile(`^[A-Za-z]+: `)
-	for _, line := range strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n") {
+	// The breaks Python's str.splitlines knows.
+	breaks := regexp.MustCompile("\r\n|[\n\r\v\f\x1c\x1d\x1e\u0085\u2028\u2029]")
+	for _, line := range breaks.Split(strings.TrimSuffix(out.String(), "\n"), -1) {
 		if !keyed.MatchString(line) {
 			t.Errorf("line %q is not key: value\n%s", line, out.String())
 		}
