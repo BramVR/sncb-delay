@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -1207,6 +1209,164 @@ func TestScanProfileReadsATripOfTwoLegsFromTheLog(t *testing.T) {
 				t.Errorf("log show: want the one trip, %s, with its 72-minute scan: %v", tc.want, entries)
 			}
 		})
+	}
+}
+
+// berchemTrain is an iRail reply with one Antwerpen-Berchem-Turnhout train that leaves at unix second
+// dep and arrives late seconds late. It left a minute late, so the reply carries realtime.
+func berchemTrain(dep, late int64) string {
+	return fmt.Sprintf(`{"connection":[{"departure":{"station":"Antwerpen-Berchem","stationinfo":{"id":"BE.NMBS.008821121"},"time":"%d","delay":"60","canceled":"0","vehicle":"BE.NMBS.S32%d","vehicleinfo":{"shortname":"S32 %d"}},"arrival":{"station":"Turnhout","stationinfo":{"id":"BE.NMBS.008821659"},"time":"%d","delay":"%d","canceled":"0"}}]}`, dep, dep%1000, dep%1000, dep+5400, late)
+}
+
+const berchemDay = "2026-10-26"
+
+// berchemPages serves iRail's pages by the request's time, to either name of Antwerpen-Berchem; a
+// search for another route, which names its stations by id, finds none. down marks the requests
+// under the French name that fail ("" is none).
+func berchemPages(pages map[string]string, down string) Fetch {
+	return func(u string, _ map[string]string) (*Response, error) {
+		if down != "" && strings.Contains(u, "from=Anvers-Berchem&") && strings.Contains(u, down) {
+			return nil, errors.New("connection refused")
+		}
+		page := `{"connection":[]}`
+		for hhmm, listed := range pages {
+			if strings.Contains(u, "time="+hhmm+"&") && !strings.Contains(u, "from=BE.") {
+				page = listed
+			}
+		}
+		return &Response{200, io.NopCloser(strings.NewReader(page))}, nil
+	}
+}
+
+// With --window the legs of one trip are one list of departures: each keeps its measured delay when
+// iRail failed the other leg, the list is complete when either leg's is, and the window settles from
+// what the log says once every leg is scanned. Whichever leg comes first.
+func TestScanProfileWindowReadsATripOfTwoLegsFromTheLog(t *testing.T) {
+	const date = berchemDay
+	nl, fr := route{"Antwerpen-Berchem", "Turnhout", "17:00"}, route{"Anvers-Berchem", "Turnhout", "17:00"}
+	confirmed := loggedRow(date, route{nl.from, nl.to, "17:06"}, logConfirmed, earlyAt)
+	// The 17:06 runs 72 minutes late, the 17:36 on time; each page lists one train.
+	pages := map[string]string{
+		"1700": berchemTrain(plain1706, 72*60), "1707": berchemTrain(plain1736, 0), "1737": berchemTrain(plain1806, 0),
+		"1706": berchemTrain(plain1706, 72*60), "1736": berchemTrain(plain1736, 0),
+	}
+	for _, tc := range []struct {
+		name   string
+		window string
+		logged []func(*travelLog) error
+		// listed: the store holds the station list from the start; else it arrives during the second leg.
+		listed     bool
+		down       string
+		wantStatus string
+		wantLog    logStatus
+		wantClaim  bool
+	}{
+		{name: "iRail fails one leg", window: "20", listed: true, down: "time=",
+			wantStatus: "delayed", wantLog: logUnlogged, wantClaim: true},
+		{name: "iRail fails one leg's check of a departure", window: "59", logged: []func(*travelLog) error{confirmed}, listed: true, down: "time=1706&",
+			wantStatus: "delayed", wantLog: logConfirmed, wantClaim: true},
+		{name: "iRail cuts one leg's list short", window: "20", listed: true, down: "time=1707&",
+			wantStatus: "delayed", wantLog: logUnlogged, wantClaim: true},
+		{name: "a later skip under the other name", window: "59",
+			logged:     []func(*travelLog) error{confirmed, loggedRow(date, route{fr.from, fr.to, "17:06"}, logSkipped, lateAt)},
+			wantStatus: "needs-choice", wantLog: logUnlogged},
+	} {
+		for _, order := range [][2]route{{nl, fr}, {fr, nl}} {
+			t.Run(tc.name+", "+order[0].from+" first", func(t *testing.T) {
+				d := profileDeps(t, nil)
+				seedRows(t, d, tc.logged...)
+				if tc.listed {
+					withCatalog(t, d, fixturePoints(t))
+				}
+				args := onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
+				mustRun(t, onRoute(order[1], append(args, "--leg", "second")...), d, 0)
+				irail, arrived := berchemPages(pages, tc.down), tc.listed
+				d.Fetch = func(u string, headers map[string]string) (*Response, error) {
+					if !arrived && strings.Contains(u, "from="+order[1].from+"&") {
+						arrived = true
+						firstIngest(t, d)
+					}
+					return irail(u, headers)
+				}
+
+				doc := mustRun(t, []string{"scan", "--profile", "p", "--since", date, "--until", date, "--window", tc.window}, d, 0)
+				legs := legEntries(t, doc)
+				if !arrived || len(legs) != 1 || legs[0]["leg"] != "first" || legs[0]["scan"] == nil {
+					t.Fatalf("want the one trip, scanned, under the first leg (list arrived: %t): %v", arrived, legs)
+				}
+				day := daysByDate(t, legs[0]["scan"].(map[string]any))[date]
+				if day["status"] != tc.wantStatus || day["log"] != string(tc.wantLog) {
+					t.Errorf("want %s, %s: %v", tc.wantStatus, tc.wantLog, day)
+				}
+				var want []string
+				if tc.wantClaim {
+					want = []string{"first " + date + " " + string(tc.wantLog)}
+				}
+				if listed := listedClaims(t, doc); !reflect.DeepEqual(listed, want) {
+					t.Errorf("claims: want %v, got %v", want, listed)
+				}
+			})
+		}
+	}
+}
+
+// A leg iRail failed adds nothing to the other leg's check, even one that is not definite: the day
+// is the one a scan under the other name reports, as the travel log keeps that scan over a failed
+// one. Whichever leg comes first.
+func TestScanProfileKeepsACheckOverALegIRailFailed(t *testing.T) {
+	const date = berchemDay
+	nl, fr := route{"Antwerpen-Berchem", "Turnhout", "17:36"}, route{"Anvers-Berchem", "Turnhout", "17:36"}
+	// No realtime in the reply: the check has a result, but no actual arrival.
+	pages := map[string]string{"1736": strings.Replace(berchemTrain(plain1736, 0), `"delay":"60"`, `"delay":"0"`, 1)}
+	for _, order := range [][2]route{{nl, fr}, {fr, nl}} {
+		d := profileDeps(t, nil)
+		withCatalog(t, d, fixturePoints(t))
+		args := onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
+		mustRun(t, onRoute(order[1], append(args, "--leg", "second")...), d, 0)
+		d.Fetch = berchemPages(pages, "")
+		direct := daysByDate(t, mustRun(t, onRoute(nl, "scan", "--since", date, "--until", date, "--ticket", "flex"), d, 0))[date]
+		if direct["status"] != "unknown" || strings.Contains(fmt.Sprint(direct["reason"]), "iRail request failed") {
+			t.Fatalf("want a check that is not definite under the Dutch name: %v", direct)
+		}
+		d.Fetch = berchemPages(pages, "time=")
+		legs := legEntries(t, mustRun(t, []string{"scan", "--profile", "p", "--since", date, "--until", date}, d, 0))
+		if len(legs) != 1 || legs[0]["scan"] == nil {
+			t.Fatalf("%s first: want the one trip, scanned: %v", order[0].from, legs)
+		}
+		if day := daysByDate(t, legs[0]["scan"].(map[string]any))[date]; !reflect.DeepEqual(day, direct) {
+			t.Errorf("%s first: want the day of the Dutch leg's check\n%v\ngot\n%v", order[0].from, direct, day)
+		}
+	}
+}
+
+// Two legs that measured one trip differently list the later leg's delay: the one the travel log
+// keeps, so log show, deadlines and tally agree with the listing. Whichever leg comes first.
+func TestScanProfileListsTheDelayTheLogKeeps(t *testing.T) {
+	const date = berchemDay
+	nl, fr := route{"Antwerpen-Berchem", "Turnhout", "17:06"}, route{"Anvers-Berchem", "Turnhout", "17:06"}
+	late := map[route]float64{nl: 72, fr: 80}
+	for _, order := range [][2]route{{nl, fr}, {fr, nl}} {
+		d := profileDeps(t, nil)
+		withCatalog(t, d, fixturePoints(t))
+		mustRun(t, onRoute(nl, "log", "confirm", "--date", date), d, 0)
+		args := onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
+		mustRun(t, onRoute(order[1], append(args, "--leg", "second")...), d, 0)
+		d.Fetch = func(u string, headers map[string]string) (*Response, error) {
+			asked := nl
+			if strings.Contains(u, "from="+fr.from+"&") {
+				asked = fr
+			}
+			return berchemPages(map[string]string{"1706": berchemTrain(plain1706, int64(late[asked])*60)}, "")(u, headers)
+		}
+		legs := legEntries(t, mustRun(t, []string{"scan", "--profile", "p", "--since", date, "--until", date}, d, 0))
+		if len(legs) != 1 || legs[0]["scan"] == nil {
+			t.Fatalf("%s first: want the one trip, scanned: %v", order[0].from, legs)
+		}
+		listed := daysByDate(t, legs[0]["scan"].(map[string]any))[date]["delayMinutes"]
+		entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
+		if want := late[order[1]]; listed != want || len(entries) != 1 || delayOf(entries[0]) != want {
+			t.Errorf("%s first: want the later leg's %v minutes listed and kept, got %v listed and %v", order[0].from, want, listed, entries)
+		}
 	}
 }
 
