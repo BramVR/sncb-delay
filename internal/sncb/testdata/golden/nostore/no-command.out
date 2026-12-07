@@ -2,7 +2,8 @@ exit 1
 sncb-delay: check SNCB/NMBS train delays and prepare compensation claims (JSON output)
 
 Usage:
-  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+  sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
+                   (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
@@ -17,7 +18,8 @@ Usage:
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
-  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
+  sncb-delay check --profile NAME [--date YYYY-MM-DD|today] [--window MIN] [--min-transfer MIN] [--offline]
+                   [--store DIR]
   sncb-delay scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID])

@@ -292,7 +292,11 @@ func profileExclusive(f flags, command string, names ...string) error {
 }
 
 func checkProfile(f flags, d Deps) (any, error) {
-	if err := profileExclusive(f, "check", "from", "to", "dep", "ticket", "price", "actuals", "delay", "observed-arrival"); err != nil {
+	if err := profileExclusive(f, "check", "from", "to", "dep", "dep-from", "dep-to", "ticket", "price", "actuals", "delay", "observed-arrival"); err != nil {
+		return nil, err
+	}
+	spec, err := windowFlags(f)
+	if err != nil {
 		return nil, err
 	}
 	name, err := required(f.str("profile"), "--profile", profileNamePattern)
@@ -314,9 +318,17 @@ func checkProfile(f flags, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	windows, err := legWindows(spec, p)
+	if err != nil {
+		return nil, err
+	}
 	head := Obj{{"schema", "sncb-delay/check-set@1"}, {"profile", p.Name}, {"date", date}}
 	return runLegs(head, "check", p, func(leg profileLeg) (any, error) {
-		return checkTrip(checkQuery{date, leg.From, leg.To, leg.Dep, p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}, ctx)
+		q := checkQuery{date, leg.From, leg.To, leg.Dep, p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
+		if w := windows[leg.ID]; w != nil {
+			return checkWindow(q, *w, ctx)
+		}
+		return checkTrip(q, ctx)
 	})
 }
 
@@ -358,6 +370,19 @@ func scanProfile(f flags, d Deps) (any, error) {
 	return runLegs(head, "scan", p, func(leg profileLeg) (any, error) {
 		return scan(scanQuery{leg.From, leg.To, leg.Dep, since, until, days, p.Ticket, p.Price, minTransfer}, ctx)
 	})
+}
+
+// legWindows anchors --window on each leg's own --dep, before any leg runs; nil without --window.
+func legWindows(spec windowSpec, p profile) (map[string]*departureWindow, error) {
+	windows := map[string]*departureWindow{}
+	for _, leg := range p.Legs {
+		w, err := spec.at(leg.Dep)
+		if err != nil {
+			return nil, err
+		}
+		windows[leg.ID] = w
+	}
+	return windows, nil
 }
 
 func inWeekOrder(days []string) []string {
