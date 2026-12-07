@@ -1064,10 +1064,38 @@ func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
 	}
 }
 
+// firstIngest installs the station list as a first ingest does, from a month that holds none of the
+// trips these tests scan.
+func firstIngest(t *testing.T, d Deps) {
+	t.Helper()
+	points := "@infrabel/points.json"
+	d.Fetch = fixtureFetch(t, map[string]Served{pointsURL: {200, &points}}, true, nil)
+	mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, d, 0)
+}
+
+// toStation is how an iRail request names the station r arrives at.
+func toStation(r route) string { return "&to=" + r.to + "&" }
+
+// listedClaims is each claim scan --profile lists: "leg date log".
+func listedClaims(t *testing.T, doc map[string]any) []string {
+	t.Helper()
+	var listed []string
+	for _, leg := range legEntries(t, doc) {
+		scan, _ := leg["scan"].(map[string]any)
+		claims, _ := scan["claims"].([]any)
+		for _, c := range claims {
+			claim := c.(map[string]any)
+			listed = append(listed, fmt.Sprint(leg["leg"], " ", claim["date"], " ", claim["log"]))
+		}
+	}
+	return listed
+}
+
 // A profile may name one route twice, as a station's Dutch and French names at one minute. scan
 // --profile then lists its trip once, under the first of the two legs, the leg log show, deadlines
 // and tally give it: one day and one claim, not two (review round 7). So too when the first ingest
-// installs the station list while a leg is scanned, during that leg's iRail request (review round 8).
+// installs the station list while a leg is scanned, during that leg's iRail request (review round 8),
+// and the claim then says what the log says once the legs are scanned (review round 9).
 func TestScanProfileListsATripOfTwoLegsOnce(t *testing.T) {
 	legs := map[string]route{"nl": autumnNL, "fr": autumnFR}
 	for _, order := range [][2]string{{"nl", "fr"}, {"fr", "nl"}} {
@@ -1075,22 +1103,13 @@ func TestScanProfileListsATripOfTwoLegsOnce(t *testing.T) {
 		for _, during := range []string{"", order[0], order[1]} {
 			t.Run(order[0]+" first, list during "+during, func(t *testing.T) {
 				d := autumnDeps(t)
-				// The first leg reads the log when it is scanned: with no list yet, the French name is
-				// not the station the trip was confirmed under.
-				status := "confirmed"
 				if during != "" {
 					dropCatalog(t, d)
-					if order[0] == "fr" && during == "nl" {
-						status = "unlogged"
-					}
-					irail, request, arrived := d.Fetch, "&to="+legs[during].to+"&", false
+					irail, arrived := d.Fetch, false
 					d.Fetch = func(u string, headers map[string]string) (*Response, error) {
-						if !arrived && strings.Contains(u, request) {
+						if !arrived && strings.Contains(u, toStation(legs[during])) {
 							arrived = true
-							listed := d
-							points := "@infrabel/points.json"
-							listed.Fetch = fixtureFetch(t, map[string]Served{pointsURL: {200, &points}}, true, nil)
-							mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, listed, 0)
+							firstIngest(t, d)
 						}
 						return irail(u, headers)
 					}
@@ -1102,14 +1121,7 @@ func TestScanProfileListsATripOfTwoLegsOnce(t *testing.T) {
 				}
 				mustRun(t, args, d, 0)
 				doc := mustRun(t, []string{"scan", "--profile", "p", "--since", autumnDate, "--until", autumnDate}, d, 0)
-				var listed []string
-				for _, leg := range legEntries(t, doc) {
-					for _, c := range leg["scan"].(map[string]any)["claims"].([]any) {
-						claim := c.(map[string]any)
-						listed = append(listed, fmt.Sprint(leg["leg"], " ", claim["date"], " ", claim["log"]))
-					}
-				}
-				if want := []string{order[0] + " " + autumnDate + " " + status}; len(legEntries(t, doc)) != 1 || !reflect.DeepEqual(listed, want) {
+				if want, listed := []string{order[0] + " " + autumnDate + " confirmed"}, listedClaims(t, doc); len(legEntries(t, doc)) != 1 || !reflect.DeepEqual(listed, want) {
 					t.Errorf("want one leg with the claim %v, got %d legs with %v", want, len(legEntries(t, doc)), listed)
 				}
 				if _, err := os.Stat(pointsPath(d.StoreDir)); err != nil {
@@ -1117,6 +1129,98 @@ func TestScanProfileListsATripOfTwoLegsOnce(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// scan --profile decides which legs are one trip, and what the log says of that trip, once every
+// leg is scanned: from the log a first ingest may have pinned meanwhile, never from what a leg read
+// before (review round 9). A skip that outranks a confirm under the other name is listed skipped,
+// a trip confirmed under the later leg's name confirmed, and a leg iRail failed never hides the
+// measured delay of the other leg, whichever of the two it is.
+func TestScanProfileReadsATripOfTwoLegsFromTheLog(t *testing.T) {
+	confirmedNL := loggedRow(autumnDate, autumnNL, logConfirmed, earlyAt)
+	for _, tc := range []struct {
+		name          string
+		first, second route
+		logged        []func(*travelLog) error
+		// listed: the store holds the station list from the start. Else a first ingest installs it
+		// during the second leg's first iRail request, so the first leg is scanned without it.
+		listed bool
+		// down is the leg whose iRail requests get HTTP 503; the zero route is none.
+		down route
+		want logStatus
+	}{
+		{name: "a later skip under the second name", first: autumnNL, second: autumnFR,
+			logged: []func(*travelLog) error{confirmedNL, loggedRow(autumnDate, autumnFR, logSkipped, lateAt)}, want: logSkipped},
+		{name: "confirmed under the second name", first: autumnFR, second: autumnNL,
+			logged: []func(*travelLog) error{confirmedNL}, want: logConfirmed},
+		{name: "only the second leg's check succeeds", first: autumnFR, second: autumnNL,
+			logged: []func(*travelLog) error{confirmedNL}, down: autumnFR, want: logConfirmed},
+		{name: "iRail fails the first leg, list in the store", first: autumnFR, second: autumnNL,
+			logged: []func(*travelLog) error{confirmedNL}, listed: true, down: autumnFR, want: logConfirmed},
+		{name: "iRail fails the second leg, list in the store", first: autumnNL, second: autumnFR,
+			logged: []func(*travelLog) error{confirmedNL}, listed: true, down: autumnFR, want: logConfirmed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := autumnDeps(t)
+			dropCatalog(t, d)
+			seedRows(t, d, tc.logged...)
+			if tc.listed {
+				withCatalog(t, d, fixturePoints(t))
+			}
+			args := onRoute(tc.first, "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
+			mustRun(t, onRoute(tc.second, append(args, "--leg", "second")...), d, 0)
+			irail, arrived := d.Fetch, tc.listed
+			d.Fetch = func(u string, headers map[string]string) (*Response, error) {
+				if !arrived && strings.Contains(u, toStation(tc.second)) {
+					arrived = true
+					firstIngest(t, d)
+				}
+				if tc.down != (route{}) && strings.Contains(u, toStation(tc.down)) {
+					return &Response{Status: 503}, nil
+				}
+				return irail(u, headers)
+			}
+
+			doc := mustRun(t, []string{"scan", "--profile", "p", "--since", autumnDate, "--until", autumnDate}, d, 0)
+			if !arrived {
+				t.Fatal("the station list never arrived")
+			}
+			legs := legEntries(t, doc)
+			if len(legs) != 1 || legs[0]["leg"] != "first" || legs[0]["scan"] == nil {
+				t.Fatalf("want the one trip, scanned, under the first leg: %v", legs)
+			}
+			scan := legs[0]["scan"].(map[string]any)
+			day := daysByDate(t, scan)[autumnDate]
+			if day["status"] != "delayed" || day["delayMinutes"] != 72.0 || day["log"] != string(tc.want) {
+				t.Errorf("want the 72-minute delay, %s: %v", tc.want, day)
+			}
+			if want, listed := []string{"first " + autumnDate + " " + string(tc.want)}, listedClaims(t, doc); !reflect.DeepEqual(listed, want) {
+				t.Errorf("claims: want %v, got %v", want, listed)
+			}
+			summary := scan["summary"].(map[string]any)
+			if counted := summary["log"].(map[string]any)[string(tc.want)]; summary["delayed60"] != 1.0 || counted != 1.0 {
+				t.Errorf("summary: want one 60-minute delay, %s: %v", tc.want, summary)
+			}
+			// The listing is the log's own account of the trip.
+			if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || entries[0]["status"] != string(tc.want) || delayOf(entries[0]) != 72.0 {
+				t.Errorf("log show: want the one trip, %s, with its 72-minute scan: %v", tc.want, entries)
+			}
+		})
+	}
+}
+
+// A travel log scan --profile cannot read is one store_error for the run, with no legs[].
+func TestScanProfileReportsAnUnreadableLogOnce(t *testing.T) {
+	d := autumnDeps(t)
+	args := onRoute(autumnNL, "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "nl")
+	mustRun(t, onRoute(autumnFR, append(args, "--leg", "fr")...), d, 0)
+	if err := os.WriteFile(logPath(d.StoreDir), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc := mustRun(t, []string{"scan", "--profile", "p", "--since", autumnDate, "--until", autumnDate}, d, 1)
+	if _, listed := doc["legs"]; errorCode(doc) != "store_error" || listed {
+		t.Errorf("want one top-level store_error: %v", doc)
 	}
 }
 
