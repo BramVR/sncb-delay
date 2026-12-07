@@ -1,11 +1,13 @@
 package sncb
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -363,6 +365,25 @@ func TestClaimConsultsTheLog(t *testing.T) {
 	hinted := mustRun(t, []string{"claim", "--store", other}, d, 3)
 	if !strings.Contains(errorMessage(hinted), "--dep 17:06 --store '"+other+"'`") {
 		t.Errorf("--store hint: %v", hinted)
+	}
+}
+
+// A skip reason can hold a line break; the text refusal still prints one key: value line per value (#52).
+func TestClaimTextRefusalKeepsOneLinePerValue(t *testing.T) {
+	d := profileDeps(t, nil)
+	doc := eligibleCheck(t)
+	d.ReadInput = func(string) (string, error) { return doc, nil }
+	mustRun(t, scanTwoDays, d, 0)
+	mustRun(t, logArgs("skip", "2026-12-04", "--reason", "worked\nfrom home"), d, 0)
+	var out bytes.Buffer
+	if code := Main([]string{"claim", "--format", "text"}, d, &out); code != 3 {
+		t.Fatalf("exit %d, want 3\n%s", code, out.String())
+	}
+	keyed := regexp.MustCompile(`^[A-Za-z]+: `)
+	for _, line := range strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n") {
+		if !keyed.MatchString(line) {
+			t.Errorf("line %q is not key: value\n%s", line, out.String())
+		}
 	}
 }
 
