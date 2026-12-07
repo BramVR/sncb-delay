@@ -1037,11 +1037,14 @@ func TestScanNeverCountsAnotherStationsDelay(t *testing.T) {
 				!strings.Contains(reason, "Infrabel point 139") || !strings.Contains(reason, "point 977") {
 				t.Errorf("scan reports the Puurs journey for the route pinned to 139: %v, claims %v", day, doc["claims"])
 			}
-			if got := sqlRows(t, d, "SELECT route, delay_minutes FROM scanned WHERE delay_minutes IS NOT NULL"); len(got) != 0 {
-				t.Errorf("a delay measured from ptcar 977 is saved: %v", got)
+			saved := sqlRows(t, d, "SELECT route, delay_minutes, definite FROM scanned ORDER BY route")
+			if len(saved) == 0 || saved[0] != "PTCAR:139|PTCAR:1161|17:06 NULL 0" {
+				t.Errorf("the day is saved without a result, so tally sees the trip: %v", saved)
 			}
-			if got := sqlRows(t, d, "SELECT route, definite FROM scanned WHERE date = '"+date+"' AND route = 'PTCAR:139|PTCAR:1161|17:06'"); !reflect.DeepEqual(got, []string{"PTCAR:139|PTCAR:1161|17:06 0"}) {
-				t.Errorf("the day is saved without a result, so tally sees the trip: %v", got)
+			for _, row := range saved {
+				if !strings.HasSuffix(row, " NULL 0") {
+					t.Errorf("a result measured from ptcar 977 is saved: %s", row)
+				}
 			}
 			counted := mustRun(t, []string{"tally", "--from", claimNL.from, "--to", claimNL.to, "--since", date, "--until", date}, d, 0)
 			if got := listOf(t, counted, "qualifying"); len(got) != 0 {
