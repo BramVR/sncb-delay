@@ -1,6 +1,7 @@
 package sncb
 
 import (
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -81,8 +82,10 @@ func TestTallyRealCorridorBothDirections(t *testing.T) {
 	}
 	doc := tally(t, d, "--since", "2026-10-01", "--until", "2026-10-31")
 	q := listOf(t, doc, "qualifying")
+	// Each outward arrives after its confirmed 19:21 return was due; that return was never scanned, so
+	// the pair stays pending and neither outward is a settled count.
 	if !reflect.DeepEqual(tripKeys(q), []string{"2026-10-06 Puurs 17:06", "2026-10-07 Puurs 17:06"}) ||
-		q[0]["delayMinutes"] != 59.0 || q[0]["delaySeconds"] != 3588.0 || q[1]["delaySeconds"] != 3624.0 ||
+		q[0]["pendingPair"] != true || q[1]["pendingPair"] != true || q[0]["delayMinutes"] != 59.0 || q[0]["delaySeconds"] != 3588.0 || q[1]["delaySeconds"] != 3624.0 ||
 		!reflect.DeepEqual(q[0]["certainty"], map[string]any{"definite": true}) || q[0]["log"] != "confirmed" {
 		t.Errorf("qualifying: %v", q)
 	}
@@ -93,12 +96,16 @@ func TestTallyRealCorridorBothDirections(t *testing.T) {
 		t.Errorf("unknown: %v", unknown)
 	}
 	if w := window(doc); w["count"] != 2.0 || w["first"] != "2026-10-06" || w["last"] != "2026-10-07" || w["reached"] != false ||
-		doc["needed"] != 8.0 || doc["filingWindow"] != nil || len(listOf(t, doc, "excluded")) != 0 {
+		doc["needed"] != 8.0 || len(listOf(t, doc, "filingWindows")) != 0 || len(listOf(t, doc, "excluded")) != 0 {
 		t.Errorf("window: %v", doc)
 	}
 
 	// SYNTHETIC return legs: the times and delays below are made up, since the fixtures hold no 30+
-	// minute return delay. The outward legs keep their real scanned arrivals.
+	// minute return delay. The outward legs keep their real scanned arrivals. The traveller took
+	// these later trains, not the 19:21.
+	for _, date := range []string{"2026-10-06", "2026-10-07"} {
+		mustRun(t, append([]string{"log", "skip", "--date", date}, backTrip...), d, 0)
+	}
 	seedTrips(t, d, route{"Turnhout", "Puurs", "21:21"}, logConfirmed, 35, "22:00:00", "2026-10-06")
 	seedTrips(t, d, route{"Turnhout", "Puurs", "22:51"}, logConfirmed, 35, "23:30:00", "2026-10-07")
 	doc = tally(t, d, "--since", "2026-10-01", "--until", "2026-10-31")
@@ -152,14 +159,99 @@ func TestTallyPairs(t *testing.T) {
 	}
 
 	d := deadlinesDeps(t, "2026-12-07")
-	seedTrips(t, d, ab, logConfirmed, 40, "08:00:00", "2026-11-03")                          // exactly 2 hours: not excluded
-	seedTrips(t, d, ba, logConfirmed, 31, "11:00:00", "2026-11-03", "2026-11-04")            // 11-04: the outward, paired with 18:00, 7 h apart
-	seedTrips(t, d, route{"Turnhout", "Puurs", "10:30"}, logConfirmed, 45, "", "2026-11-03") // at most one pair per trip
+	seedTrips(t, d, ab, logConfirmed, 40, "08:00:00", "2026-11-03")               // exactly 2 hours: not excluded
+	seedTrips(t, d, ba, logConfirmed, 31, "11:00:00", "2026-11-03", "2026-11-04") // 11-04: 7 h before the 18:00
 	seedTrips(t, d, route{"Puurs", "Turnhout", "18:00"}, logConfirmed, 30, "19:30:00", "2026-11-04")
-	seedTrips(t, d, route{"Puurs", "Turnhout", "19:00"}, logConfirmed, 30, "19:30:00", "2026-11-04") // left over: same direction as every unpaired trip
+	seedTrips(t, d, route{"Puurs", "Turnhout", "19:00"}, logConfirmed, 30, "19:30:00", "2026-11-04") // same direction as the 18:00
 	doc := tally(t, d)
-	if ex := listOf(t, doc, "excluded"); len(ex) != 0 || window(doc)["count"] != 6.0 {
+	if ex := listOf(t, doc, "excluded"); len(ex) != 0 || window(doc)["count"] != 5.0 || window(doc)["reached"] != false {
 		t.Errorf("no pair excluded: %v", doc)
+	}
+}
+
+// The return pairs with the outward it follows soonest, not the first outward of the day, and a
+// turnaround across midnight is a pair too.
+func TestTallyPairsShortestTurnaround(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	seedTrips(t, d, route{"Puurs", "Turnhout", "07:00"}, logConfirmed, 40, "09:10:00", "2026-11-02")
+	seedTrips(t, d, route{"Puurs", "Turnhout", "12:00"}, logConfirmed, 40, "14:10:00", "2026-11-02")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "15:00"}, logConfirmed, 35, "16:00:00", "2026-11-02")
+	seedTrips(t, d, route{"Puurs", "Turnhout", "22:30"}, logConfirmed, 40, "23:30:00", "2026-11-05")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "00:20"}, logConfirmed, 35, "01:00:00", "2026-11-06")
+	doc := tally(t, d)
+	ex := listOf(t, doc, "excluded")
+	if len(ex) != 2 {
+		t.Fatalf("excluded: %v", ex)
+	}
+	if out := ex[0]["outward"].(map[string]any); out["dep"] != "12:00" || ex[0]["gapMinutes"] != 50.0 {
+		t.Errorf("shortest turnaround: %v", ex[0])
+	}
+	if out, back := ex[1]["outward"].(map[string]any), ex[1]["return"].(map[string]any); ex[1]["date"] != "2026-11-05" || out["dep"] != "22:30" ||
+		back["date"] != "2026-11-06" || ex[1]["returnDeparture"] != "2026-11-06T00:20:00+01:00" || ex[1]["gapMinutes"] != 50.0 {
+		t.Errorf("across midnight: %v", ex[1])
+	}
+	if q := listOf(t, doc, "qualifying"); !reflect.DeepEqual(tripKeys(q), []string{"2026-11-02 Puurs 07:00"}) {
+		t.Errorf("qualifying: %v", q)
+	}
+}
+
+// reached is true only when no unsettled pair can take a delay away: an unlogged return 50 minutes
+// after one outward arrival keeps the answer open, and confirming it drops the count to nine.
+func TestTallyPendingPairNeverReached(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "18:00:00", tenDelays...)
+	if doc := tally(t, d); window(doc)["reached"] != true || window(doc)["count"] != 10.0 {
+		t.Fatalf("ten: %v", doc)
+	}
+	back := route{"Turnhout", "Puurs", "18:50"}
+	seedTrips(t, d, back, logUnlogged, 35, "19:30:00", tenDelays[3])
+	doc := tally(t, d)
+	q, fw := listOf(t, doc, "qualifying"), listOf(t, doc, "filingWindows")
+	if w := window(doc); w["reached"] != nil || w["count"] != 10.0 || doc["needed"] != nil || len(q) != 10 ||
+		q[3]["pendingPair"] != true || q[2]["pendingPair"] != nil || len(fw) != 1 || fw[0]["pendingPairs"] != 1.0 ||
+		len(listOf(t, doc, "unloggedDelayed")) != 1 || len(listOf(t, doc, "excluded")) != 0 {
+		t.Errorf("pending: %v", doc)
+	}
+	mustRun(t, []string{"log", "confirm", "--date", tenDelays[3], "--from", "Turnhout", "--to", "Puurs", "--dep", "18:50"}, d, 0)
+	doc = tally(t, d)
+	if w := window(doc); w["reached"] != nil || w["count"] != 9.0 || doc["needed"] != 1.0 || len(listOf(t, doc, "excluded")) != 1 ||
+		len(listOf(t, doc, "filingWindows")) != 0 {
+		t.Errorf("confirmed: %v", doc)
+	}
+}
+
+// A pair whose gap was never measured may keep both delays, so eight plus that pair can still make ten.
+func TestTallyUnmeasuredPairKeepsTheAnswerOpen(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "18:00:00", tenDelays[:8]...)
+	seedTrips(t, d, route{"Puurs", "Turnhout", "07:00"}, logConfirmed, 40, "", "2026-09-21")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "10:00"}, logConfirmed, 31, "11:00:00", "2026-09-21")
+	doc := tally(t, d)
+	ex := listOf(t, doc, "excluded")
+	if w := window(doc); w["count"] != 8.0 || w["reached"] != nil || len(ex) != 1 || ex[0]["gapMinutes"] != nil {
+		t.Errorf("unmeasured: %v", doc)
+	}
+}
+
+// Each disjoint bundle gets its own window, so a denser later one never hides an earlier one closing sooner.
+func TestTallyFilingWindowsEarliestFirst(t *testing.T) {
+	d := deadlinesDeps(t, "2026-12-07")
+	var march, sept []string
+	for day := 10; day <= 19; day++ {
+		march = append(march, fmt.Sprintf("2026-03-%02d", day))
+	}
+	for day := 20; day <= 30; day++ {
+		sept = append(sept, fmt.Sprintf("2026-09-%02d", day))
+	}
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "18:00:00", append(march, sept...)...)
+	doc := tally(t, d)
+	fw := listOf(t, doc, "filingWindows")
+	want := []map[string]any{
+		{"first": "2026-03-10", "last": "2026-03-19", "count": 10.0, "opens": "2026-09-10", "closes": "2026-12-10", "status": "expires-soon", "daysRemaining": 3.0, "basis": bundleBasis},
+		{"first": "2026-09-20", "last": "2026-09-30", "count": 11.0, "opens": "2027-03-20", "closes": "2027-06-20", "status": "not-yet-open", "daysRemaining": 195.0, "basis": bundleBasis},
+	}
+	if !reflect.DeepEqual(fw, want) || window(doc)["first"] != "2026-09-20" || window(doc)["count"] != 11.0 || window(doc)["reached"] != true {
+		t.Errorf("windows: %v", doc)
 	}
 }
 
@@ -171,9 +263,13 @@ func TestTallyFilingWindow(t *testing.T) {
 	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "", tenDelays[:5]...)
 	seedTrips(t, d, back, logConfirmed, 30, "", tenDelays[5:]...)
 	doc := tally(t, d)
-	fw, _ := doc["filingWindow"].(map[string]any)
+	fws := listOf(t, doc, "filingWindows")
+	if len(fws) != 1 {
+		t.Fatalf("windows: %v", fws)
+	}
+	fw := fws[0]
 	if w := window(doc); w["count"] != 10.0 || w["first"] != "2026-05-04" || w["last"] != "2026-09-07" || w["reached"] != true || doc["needed"] != nil ||
-		!reflect.DeepEqual(fw, map[string]any{"opens": "2026-11-04", "closes": "2027-02-04", "status": "open", "daysRemaining": 59.0, "basis": bundleBasis}) {
+		!reflect.DeepEqual(fw, map[string]any{"first": "2026-05-04", "last": "2026-09-07", "count": 10.0, "opens": "2026-11-04", "closes": "2027-02-04", "status": "open", "daysRemaining": 59.0, "basis": bundleBasis}) {
 		t.Errorf("ten: %v", doc)
 	}
 	if fw["opens"] != addMonths("2026-05-04", 6) || fw["closes"] != addMonths("2026-05-04", 9) {
@@ -184,7 +280,7 @@ func TestTallyFilingWindow(t *testing.T) {
 	seedTrips(t, nine, fixtureRoute, logConfirmed, 35, "", tenDelays[:5]...)
 	seedTrips(t, nine, back, logConfirmed, 30, "", tenDelays[5:9]...)
 	doc = tally(t, nine)
-	if w := window(doc); w["count"] != 9.0 || w["reached"] != false || doc["needed"] != 1.0 || doc["filingWindow"] != nil {
+	if w := window(doc); w["count"] != 9.0 || w["reached"] != false || doc["needed"] != 1.0 || len(listOf(t, doc, "filingWindows")) != 0 {
 		t.Errorf("nine: %v", doc)
 	}
 	seedTrips(t, nine, back, logUnlogged, 50, "", tenDelays[9])
@@ -207,10 +303,10 @@ func TestTallyProfile(t *testing.T) {
 	mustRun(t, []string{"profile", "add", "--name", "flex", "--ticket", "flex", "--leg", "out", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
 	mustRun(t, []string{"profile", "add", "--name", "two", "--ticket", "season",
 		"--leg", "a", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--leg", "b", "--from", "Puurs", "--to", "Lier", "--dep", "08:00"}, d, 0)
-	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "", "2026-11-02")
-	seedTrips(t, d, route{"Turnhout", "Puurs", "07:40"}, logConfirmed, 35, "", "2026-11-03")
-	seedTrips(t, d, route{"Turnhout", "Puurs", "08:40"}, logConfirmed, 35, "", "2026-11-04") // another departure counts too
-	seedTrips(t, d, otherRoute, logConfirmed, 90, "", "2026-11-05")                          // another corridor never
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "18:00:00", "2026-11-02")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "07:40"}, logConfirmed, 35, "08:30:00", "2026-11-03")
+	seedTrips(t, d, route{"Turnhout", "Puurs", "08:40"}, logConfirmed, 35, "09:30:00", "2026-11-04") // another departure counts too
+	seedTrips(t, d, otherRoute, logConfirmed, 90, "", "2026-11-05")                                  // another corridor never
 
 	doc := mustRun(t, []string{"tally", "--profile", "commute"}, d, 0)
 	q := listOf(t, doc, "qualifying")
@@ -255,7 +351,7 @@ func TestTallyWithoutStoreCreatesNothing(t *testing.T) {
 		doc["source"] != compensationURLNL || !reflect.DeepEqual(doc["conditions"], toAny(tracks[trackFrequent].conditions)) {
 		t.Errorf("empty: %v", doc)
 	}
-	for _, field := range []string{"qualifying", "excluded", "unloggedDelayed", "unknown"} {
+	for _, field := range []string{"filingWindows", "qualifying", "excluded", "unloggedDelayed", "unknown"} {
 		if len(listOf(t, doc, field)) != 0 {
 			t.Errorf("%s: %v", field, doc[field])
 		}
