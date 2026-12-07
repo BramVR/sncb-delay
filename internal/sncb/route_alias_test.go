@@ -1370,6 +1370,38 @@ func TestScanProfileListsTheDelayTheLogKeeps(t *testing.T) {
 	}
 }
 
+// The legs of one trip are read date by date: with iRail down for one name on one date and for the
+// other name on the next, each date keeps the delay of the leg that was answered. Whichever leg
+// comes first.
+func TestScanProfileReadsTheLegsOfATripDateByDate(t *testing.T) {
+	const first, second = berchemDay, "2026-10-27"
+	nl, fr := route{"Antwerpen-Berchem", "Turnhout", "17:06"}, route{"Anvers-Berchem", "Turnhout", "17:06"}
+	down := map[string]string{"from=" + fr.from + "&": "date=261026&", "from=" + nl.from + "&": "date=271026&"}
+	for _, order := range [][2]route{{nl, fr}, {fr, nl}} {
+		d := profileDeps(t, nil)
+		withCatalog(t, d, fixturePoints(t))
+		args := onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
+		mustRun(t, onRoute(order[1], append(args, "--leg", "second")...), d, 0)
+		d.Fetch = func(u string, headers map[string]string) (*Response, error) {
+			for name, date := range down {
+				if strings.Contains(u, name) && strings.Contains(u, date) {
+					return nil, errors.New("connection refused")
+				}
+			}
+			dep := plain1706
+			if strings.Contains(u, "date=271026&") {
+				dep += 24 * 3600
+			}
+			return berchemPages(map[string]string{"1706": berchemTrain(dep, 72*60)}, "")(u, headers)
+		}
+		doc := mustRun(t, []string{"scan", "--profile", "p", "--since", first, "--until", second}, d, 0)
+		want := []string{"first " + first + " unlogged", "first " + second + " unlogged"}
+		if listed := listedClaims(t, doc); len(legEntries(t, doc)) != 1 || !reflect.DeepEqual(listed, want) {
+			t.Errorf("%s first: want one leg with the claims %v, got %d legs with %v", order[0].from, want, len(legEntries(t, doc)), listed)
+		}
+	}
+}
+
 // A travel log scan --profile cannot read is one store_error for the run, with no legs[].
 func TestScanProfileReportsAnUnreadableLogOnce(t *testing.T) {
 	d := autumnDeps(t)
