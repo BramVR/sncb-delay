@@ -197,7 +197,11 @@ func openLog(store string, create bool) (*travelLog, error) {
 	}
 	if err := l.inTx(l.upgrade); err != nil {
 		db.Close()
-		return nil, err
+		if version == 0 {
+			return nil, err
+		}
+		return nil, cliError("store_error", fmt.Sprintf("%s; the travel log needs a one-time upgrade to schema %d, which SQLite writes next to the file, so its directory must be writable; older sncb-delay versions cannot read the upgraded log",
+			err, logSchemaVersion))
 	}
 	return l, nil
 }

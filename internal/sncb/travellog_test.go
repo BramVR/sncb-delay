@@ -453,3 +453,21 @@ func TestScanSavesArrivalAndSeconds(t *testing.T) {
 		t.Errorf("saved %v / %v, check says %v / %v", trips[0].actualArrival, trips[0].delaySeconds, check["actualArrival"], check["delaySeconds"])
 	}
 }
+
+// The schema-1 upgrade writes a journal next to the log; in a read-only store the error says so.
+func TestLogUpgradeNeedsAWritableStore(t *testing.T) {
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("directory permissions do not bind here")
+	}
+	d := profileDeps(t, nil)
+	writeLogV1(t, d.StoreDir)
+	if err := os.Chmod(d.StoreDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(d.StoreDir, 0o700) })
+	doc := mustRun(t, []string{"log", "show"}, d, 1)
+	if msg := errorMessage(doc); errorCode(doc) != "store_error" || !strings.Contains(msg, "needs a one-time upgrade to schema 2") ||
+		!strings.Contains(msg, "directory must be writable") || !strings.Contains(msg, "older sncb-delay versions cannot read the upgraded log") {
+		t.Errorf("read-only store: %v", doc)
+	}
+}
