@@ -763,7 +763,7 @@ A late train is not a trip taken. After a scan, record each delayed date in the 
 
 Missed the usual train, or not sure of the time? Add `--window MIN` to `check` or `scan` for every planned departure from `--dep` through `--dep` plus MIN minutes, or give `--dep-from HH:MM --dep-to HH:MM`. A window is 1 to 180 minutes on one date. Without it, `--dep` stays the exact minute.
 
-- The tool never guesses which train you boarded. One departure in the window gives exactly the `check` of that departure; so does one you confirmed with `log confirm --dep HH:MM`.
+- The tool never guesses which train you boarded. One departure in the window gives exactly the `check` of that departure; so does exactly one you confirmed with `log confirm --dep HH:MM`. When iRail could not list every departure, even a single one waits for your confirmation.
 - Several departures: `check` exits 2 with `ambiguous_window` and lists each one in `error.candidates`, with its trains, planned arrival and a delay only where that departure's own check is definite. Rerun with the `--dep` you took.
 - `scan` lists the departures of each date in `candidates`. A date with several and none confirmed is `needs-choice`: no delay, no claim, not counted for the season-ticket track until you confirm the one you took. A departure confirmed at another minute than a profile leg's `--dep` shows in `deadlines` without `--profile`.
 

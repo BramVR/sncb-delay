@@ -964,7 +964,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <h3 id="window">Departure window</h3>
       <p>Missed the usual train, or not sure of the time? Add <code>--window MIN</code> to <code>check</code> or <code>scan</code> for every planned departure from <code>--dep</code> through <code>--dep</code> plus MIN minutes, or give <code>--dep-from HH:MM --dep-to HH:MM</code>. A window is 1 to 180 minutes on one date. Without it, <code>--dep</code> stays the exact minute.</p>
       <ul>
-        <li>The tool never guesses which train you boarded. One departure in the window gives exactly the <code>check</code> of that departure; so does one you confirmed with <code>log confirm --dep HH:MM</code>.</li>
+        <li>The tool never guesses which train you boarded. One departure in the window gives exactly the <code>check</code> of that departure; so does exactly one you confirmed with <code>log confirm --dep HH:MM</code>. When iRail could not list every departure, even a single one waits for your confirmation.</li>
         <li>Several departures: <code>check</code> exits 2 with <code>ambiguous_window</code> and lists each one in <code>error.candidates</code>, with its trains, planned arrival and a delay only where that departure's own check is definite. Rerun with the <code>--dep</code> you took.</li>
         <li><code>scan</code> lists the departures of each date in <code>candidates</code>. A date with several and none confirmed is <code>needs-choice</code>: no delay, no claim, not counted for the season-ticket track until you confirm the one you took. A departure confirmed at another minute than a profile leg's <code>--dep</code> shows in <code>deadlines</code> without <code>--profile</code>.</li>
       </ul>
