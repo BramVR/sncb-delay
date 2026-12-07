@@ -260,12 +260,12 @@ func TestLogRefusesForeignAndNewerFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.db.Exec("PRAGMA user_version = 2"); err != nil {
+	if _, err := l.db.Exec("PRAGMA user_version = 3"); err != nil {
 		t.Fatal(err)
 	}
 	l.close()
 	for _, args := range [][]string{{"log", "show"}, logArgs("skip", "2026-12-04"), {"claim"}} {
-		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), "newer sncb-delay (schema 2); upgrade sncb-delay") {
+		if doc := mustRun(t, args, d, 1); errorCode(doc) != "store_error" || !strings.Contains(errorMessage(doc), "newer sncb-delay (schema 3); upgrade sncb-delay") {
 			t.Errorf("%v on a newer log: %v", args, doc)
 		}
 	}
@@ -339,7 +339,7 @@ func TestLogReadsAfterCrashedWriter(t *testing.T) {
 	}
 	// A one-page cache spills the change into the database file, as a large transaction would.
 	for _, stmt := range []string{"PRAGMA cache_size = 1", "UPDATE trips SET status = 'skipped'",
-		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '' FROM trips, n"} {
+		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '', NULL, NULL FROM trips, n"} {
 		if _, err := tx.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}
@@ -363,5 +363,93 @@ func TestLogReadsAfterCrashedWriter(t *testing.T) {
 	doc := mustRun(t, []string{"log", "show", "--store", crashed}, d, 0)
 	if entries := entriesOf(t, doc); len(entries) != 1 || entries[0]["status"] != "confirmed" {
 		t.Errorf("after a crashed writer: %v", doc)
+	}
+}
+
+// logSchemaV1 is the travel log as schema 1 wrote it: no actual arrival or delay seconds per scan.
+const logSchemaV1 = `
+CREATE TABLE trips (
+  date TEXT NOT NULL, route TEXT NOT NULL,
+  from_station TEXT NOT NULL, to_station TEXT NOT NULL, dep TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('confirmed','skipped')),
+  train TEXT, reason TEXT, logged_at TEXT NOT NULL,
+  PRIMARY KEY (date, route));
+CREATE TABLE scanned (
+  date TEXT NOT NULL, route TEXT NOT NULL,
+  delay_minutes INTEGER, definite INTEGER NOT NULL, reached INTEGER NOT NULL, scanned_at TEXT NOT NULL,
+  PRIMARY KEY (date, route));
+INSERT INTO trips VALUES ('2026-10-07', 'puurs' || char(31) || 'turnhout' || char(31) || '17:06', 'Puurs', 'Turnhout', '17:06', 'confirmed', NULL, NULL, '2026-12-01T08:00:00.000Z');
+INSERT INTO scanned VALUES ('2026-10-07', 'puurs' || char(31) || 'turnhout' || char(31) || '17:06', 60, 1, 1, '2026-12-01T08:00:00.000Z');
+PRAGMA user_version = 1;`
+
+// writeLogV1 leaves a schema-1 travel log in the store, holding one confirmed 60-minute trip.
+func writeLogV1(t *testing.T, store string) {
+	t.Helper()
+	l, err := openLog(store, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	if _, err := l.db.Exec("DROP TABLE trips; DROP TABLE scanned; PRAGMA user_version = 0;" + logSchemaV1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLogMigratesSchemaOne(t *testing.T) {
+	d := profileDeps(t, nil)
+	writeLogV1(t, d.StoreDir)
+	// A reader migrates too, and keeps every row.
+	for range 2 {
+		entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0))
+		want := map[string]any{"delayMinutes": 60.0, "certainty": map[string]any{"definite": true}, "reached": true, "scannedAt": "2026-12-01T08:00:00.000Z"}
+		if len(entries) != 1 || entries[0]["status"] != "confirmed" || !reflect.DeepEqual(entries[0]["check"], any(want)) {
+			t.Fatalf("after migration: %v", entries)
+		}
+	}
+	l, err := openLog(d.StoreDir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	var version int
+	if err := l.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != logSchemaVersion {
+		t.Fatalf("user_version %d, %v", version, err)
+	}
+	trips, err := l.scannedTrips("2026-10-01", "2026-10-31")
+	if err != nil || len(trips) != 1 || trips[0].actualArrival != nil || trips[0].delaySeconds != nil || *trips[0].delayMinutes != 60 {
+		t.Fatalf("a row scanned before schema 2 has no arrival: %+v %v", trips, err)
+	}
+}
+
+// octoberDeps has the recorded October 2026 Infrabel month in its store, as the golden cached group
+// ingests it, and recorded iRail answers for Puurs → Turnhout 17:06.
+func octoberDeps(t *testing.T) Deps {
+	t.Helper()
+	d := profileDeps(t, nil)
+	points := "@infrabel/points.json"
+	d.Fetch = fixtureFetch(t, map[string]servedResponse{pointsURL: {200, &points}}, true, nil)
+	mustRun(t, []string{"ingest", "--month", "2026-10", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202610.csv")}, d, 0)
+	return d
+}
+
+// scan stores the check's actual arrival and delay seconds with each result.
+func TestScanSavesArrivalAndSeconds(t *testing.T) {
+	d := octoberDeps(t)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-07", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
+	l, err := openLog(d.StoreDir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	trips, err := l.scannedTrips("2026-10-07", "2026-10-07")
+	if err != nil || len(trips) != 1 {
+		t.Fatalf("%+v %v", trips, err)
+	}
+	check := mustRun(t, append([]string{"check", "--date", "2026-10-07"}, fixtureTrip...), d, 0)
+	arrival, _ := check["actualArrival"].(string)
+	seconds, _ := check["delaySeconds"].(float64)
+	if arrival == "" || trips[0].actualArrival == nil || *trips[0].actualArrival != arrival ||
+		trips[0].delaySeconds == nil || float64(*trips[0].delaySeconds) != seconds {
+		t.Errorf("saved %v / %v, check says %v / %v", trips[0].actualArrival, trips[0].delaySeconds, check["actualArrival"], check["delaySeconds"])
 	}
 }

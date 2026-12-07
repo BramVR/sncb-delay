@@ -215,7 +215,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		day := classify(date, c, ctx.now())
 		days = append(days, day)
 		cl := c.claimable()
-		scans = append(scans, scanRecord{date, c.DelayMinutes, c.Certainty.Definite, cl.reached})
+		scans = append(scans, scanRecord{date, c.DelayMinutes, c.Certainty.Definite, cl.reached, c.ActualArrival, c.DelaySeconds})
 		if day.Status == "delayed" && *day.Reached60 {
 			form := claimForm(cl)
 			deadline, isString := form.ClaimDeadline.(string)
