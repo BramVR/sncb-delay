@@ -178,7 +178,7 @@ func TestTallyAndDeadlinesCountTwoNamesAsOneRoute(t *testing.T) {
 			t.Errorf("%v: want the 6 + 4 delays counted as 10: %v", args, doc)
 		}
 	}
-	if doc := mustRun(t, []string{"tally", "--from", "Antwerpen-Berchem", "--to", "anvers-berchem"}, d, 2); errorCode(doc) != "usage" {
+	if doc := mustRun(t, []string{"tally", "--from", "Antwerpen-Berchem", "--to", "anvers-berchem"}, d, 1); errorCode(doc) != "usage" {
 		t.Errorf("two names of one station are one station: %v", doc)
 	}
 
