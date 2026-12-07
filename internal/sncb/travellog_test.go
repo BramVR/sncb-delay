@@ -175,7 +175,7 @@ func TestScanSavesADayWithoutResult(t *testing.T) {
 	}
 }
 
-// A failed rescan never overwrites a check result, and a no-departure day deletes nothing.
+// A failed rescan never overwrites a check result. (A no-departure day never reaches saveScans: scanAttempts has no field for it.)
 func TestSaveScansKeepsResults(t *testing.T) {
 	store := t.TempDir()
 	l, err := openLog(store, true)
