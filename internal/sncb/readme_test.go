@@ -22,6 +22,11 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 	lines := strings.Split(string(text), "\n")
 	checked := 0
 	for i := 0; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "```") { // a block no citation introduced: skip its content
+			for i++; i < len(lines) && lines[i] != "```"; i++ {
+			}
+			continue
+		}
 		// A paragraph may wrap: read it whole, joining its lines with spaces.
 		start := i
 		for i < len(lines) && lines[i] != "" && !strings.HasPrefix(lines[i], "```") {
