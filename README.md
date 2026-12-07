@@ -50,7 +50,7 @@ An error prints `{"error": {"code", "message"}}` on stdout, sometimes with more 
 
 - `0`: success. A check whose actual arrival is unknown also exits 0, with `actualArrival: null`.
 - `1`: a usage or input error (`usage`, `input_error`, `invalid_actuals`, `invalid_check`), an iRail, download or store error (`irail_error`, `download_error`, `store_error`, `invalid_data`), a station or itinerary error (`unknown_station`, `ambiguous_station`, `itinerary_unknown`), a profile error (`profile_not_found`, `invalid_profile`), or a month that Infrabel has not published yet (`not_published`). `sncb-delay` with no arguments prints the usage and exits 1.
-- `2`: no departure at `--dep` (`no_matching_departure`), or departures at both instants of the hour repeated by the autumn clock change (`ambiguous_departure`).
+- `2`: no departure at `--dep` or in the window (`no_matching_departure`), departures at both instants of the hour repeated by the autumn clock change (`ambiguous_departure`), or several departures in a [window](#departure-window) and none confirmed (`ambiguous_window`).
 - `3`: `claim` refused (`claim_not_eligible`).
 
 A `--profile` run exits with the worst leg: 2 if any leg has no matching or an ambiguous departure, else 1 if any leg failed, else 0. See [Commute profiles](#commute-profiles).
@@ -58,7 +58,8 @@ A `--profile` run exits with the worst leg: 2 if any leg has no matching or an a
 ## `check`
 
 ```sh
-sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
+sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
+                 (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                  [--ticket single|return|flex|student-flex|season] [--price EUR]
                  [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                  [--min-transfer MIN] [--offline] [--store DIR]
@@ -80,6 +81,15 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM
 - On the autumn clock change a `--dep` in the repeated hour (02:00-02:59) names two instants. When departures at both match, `check` exits 2 with `ambiguous_departure`, listing each (`departure`, `utcOffset`, `trains`) in `error.departures`, and never picks one by response order; `scan` reports that date `unknown`. Only matches at different UTC offsets are ambiguous: several trains in the same minute at one offset (11:41:00 and 11:41:24) are not, and the earliest planned arrival among them is the plan.
 - When actuals are unavailable for a past date that is not cached, `notes` say which `ingest` command covers it, or when Infrabel will publish that month.
 - Exit codes and error shape: see [Output and exit codes](#output-and-exit-codes).
+
+### Departure window
+
+For a traveller who missed the usual train or does not know the exact time, `--window MIN` covers every planned departure from `--dep` through `--dep` plus MIN minutes, and `--dep-from HH:MM --dep-to HH:MM` gives the bounds directly. A window is 1 to 180 minutes, stays on the travel date (no wrap past midnight) and has no look-behind. Without these flags `--dep` is the exact minute, as above; there is no default window.
+
+- The departures are the first departures the iRail timetable lists in the window (asked again from the minute after each page's last departure until a page passes the window, through the same rate-limited client; a check reuses the reply for the same request), plus, on a cached date, each minute in which Infrabel planned times leave `--from` on an itinerary to `--to`. Each one gets the same `check` a direct `--dep` of that minute runs.
+- One departure in the window, or several of which the [travel log](#travel-log) confirms exactly one: the output is that departure's `check`, field for field the same as a direct `check --dep HH:MM`.
+- Otherwise exit 2 with `ambiguous_window`: `error.window` (`from`, `to`), `error.candidates[]` (`departure`, `trains`, `plannedArrival`, `status` `delayed`, `ok` or `unknown` as `scan` reads a day, `delayMinutes` only when that departure's check is definite, its `log`, and a `reason` when unknown) and `nextSteps`. It never picks the first, the latest or the most delayed departure. Rerun with the departure the traveller boarded, or `log confirm` it and rerun with the window.
+- With iRail down on a cached date, the list holds only trains Infrabel saw run and may miss a canceled one, so even a single departure stays `ambiguous_window` until the travel log confirms it; with none, `check` exits 1 with `itinerary_unknown`. No departure at all: exit 2 `no_matching_departure` with the window and `nearest`.
 
 The examples in this README use one sample route, Puurs to Turnhout, the route the test fixtures were recorded on. Any route works.
 
@@ -253,7 +263,8 @@ Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sn
 ### `scan`
 
 ```sh
-sncb-delay scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
+sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
+                --since YYYY-MM-DD --until YYYY-MM-DD
                 [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                 [--min-transfer MIN] [--store DIR]
 ```
@@ -268,6 +279,7 @@ Runs `check` for the same departure on every matching date (at most 366 days) an
 - `frequentDelays`: the 30+ minute dates on this route for the season-ticket track (10 within 6 months), with `reached` `true`, `false`, or `null` when unknown days could still complete it, the rule text and source. It counts one departure time only. NMBS does not count a delay on both the outward and the return journey when fewer than 2 hours passed between the outward arrival and the return departure (see [Compensation rules](#compensation-rules)). `scan` does not apply that exclusion; [`tally`](#tally) combines both directions and every departure from the travel log and flags those pairs.
 - `log` on each day and each claim: what the [travel log](#travel-log) records for that date, `confirmed`, `skipped` or `unlogged`. Unlogged is not travelled.
 - `summary` counts (with `summary.log`, the travel-log counts), `caveat` (the warning above) and attribution for both data sources.
+- With a [departure window](#departure-window) (`query.window`; `query.dep` only for the `--dep` form), each day lists every departure in it as `candidates[]` (fields as in `ambiguous_window`). A day with one departure, or one confirmed in the travel log, is that departure's day as above. A day with several and none confirmed is `needs-choice`: no delay fields, not in `claims` or `frequentDelays.dates`, counted in `summary.needsChoice`, and its `log` is the candidates' common status, else `unlogged`. A `needs-choice` day with a `delayed` or `unknown` candidate keeps `frequentDelays.reached` from being `false`. Each departure is saved in the travel log as its own trip (route plus that departure), so `log confirm --dep HH:MM` settles the day on the next scan, and `tally` and `deadlines` see it. A day whose departures cannot be listed (iRail down, nothing cached) is `unknown` and saved nowhere.
 
 Real results for the sample route in both directions, weekdays 2026-09-04 to 2026-11-30 (62 dates each, about 30 to 33 seconds including one iRail timetable request per date):
 
@@ -293,6 +305,7 @@ sncb-delay profile remove --name work
 - `profile add` needs `--ticket`, and each `--leg ID` followed by exactly one `--from`, `--to` and `--dep`. With an existing name it replaces that profile (`replaced: true`). `profile show` without `--name` shows the only profile, and asks for `--name` when there are several.
 - `check --profile NAME` runs one `check` per leg, in profile order, on `--date` (default today in Europe/Brussels; `today` is accepted) and prints `sncb-delay/check-set@1`: `profile`, `date` and `legs[]`, each `{ "leg", "check" }` with the same `check@1` a direct `check` with that leg's flags prints, or `{ "leg", "error" }`. It takes `--min-transfer`, `--offline` and `--store`; route, ticket and price come from the profile, and per-trip observations (`--delay`, `--observed-arrival`, `--actuals`) need a direct `check`.
 - `scan --profile NAME` runs one `scan` per leg and prints `sncb-delay/scan-set@1` (`profile`, `since`, `until`, `legs[]` of `{ "leg", "scan" }` or `{ "leg", "error" }`). `--weekdays` overrides the profile's, which default to all seven days.
+- `--window MIN` on `check --profile` or `scan --profile` opens a [departure window](#departure-window) from each leg's own `--dep`; `--dep-from`/`--dep-to` are not profile flags.
 - Exit code of a set: 2 if any leg has no matching or an ambiguous departure, else 1 if any leg failed with another error, else 0. The other legs are always in the document.
 
 ### Travel log

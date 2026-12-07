@@ -9,22 +9,22 @@ Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form value
 
 Install with Go 1.24 or newer: `go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` (or `go run . ...`) in a clone.
 
-Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines` and `tally` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching or ambiguous departure, 3 claim refused.
+Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines` and `tally` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching departure or an ambiguous departure or window, 3 claim refused.
 
 ```
-check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM [--ticket single|return|flex|student-flex|season] [--price EUR]
-      [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM] [--min-transfer MIN] [--offline] [--store DIR]
+check --date YYYY-MM-DD --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
+      [--ticket single|return|flex|student-flex|season] [--price EUR] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM] [--min-transfer MIN] [--offline] [--store DIR]
 claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
 ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
 ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
-scan --from STATION --to STATION --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD
-     [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR] [--min-transfer MIN] [--store DIR]
+scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
+     --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR] [--min-transfer MIN] [--store DIR]
 profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...] --leg ID --from STATION --to STATION --dep HH:MM [--leg ...]... [--store DIR]
 profile list [--store DIR]
 profile show [--name NAME] [--store DIR]
 profile remove --name NAME [--store DIR]
-check --profile NAME [--date YYYY-MM-DD|today] [--min-transfer MIN] [--offline] [--store DIR]
-scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--min-transfer MIN] [--store DIR]
+check --profile NAME [--date YYYY-MM-DD|today] [--window MIN] [--min-transfer MIN] [--offline] [--store DIR]
+scan --profile NAME --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--window MIN] [--min-transfer MIN] [--store DIR]
 log confirm --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID]) [--train TRAIN] [--store DIR]
 log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile NAME [--leg ID]) [--reason TEXT] [--store DIR]
 log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
@@ -68,6 +68,7 @@ iRail realtime is gone after about 2 days. For older trips, load official Infrab
 2. Run `check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T`.
    - Exit 2 `no_matching_departure`: show `error.nearest` and ask which departure was meant.
    - Exit 2 `ambiguous_departure` (a `--dep` in the hour repeated by the autumn clock change, trains leaving at both instants): show `error.departures` (time, UTC offset, trains). The tool cannot pick one; the delay certificate for the train they took settles it.
+   - Exit 2 `ambiguous_window`: see [Missed the usual train](#missed-the-usual-train).
    - Exit 1 `unknown_station` / `ambiguous_station` (cached dates when iRail is down): pick from `error.candidates`.
    - Exit 1 `itinerary_unknown` (cached date, iRail down, no such train in Infrabel data): the train may have been canceled. Rerun when iRail answers, or follow `error.nextSteps`.
    - Exit 1 `store_error` naming an older `sncb-delay/day@` schema: run the `ingest` command it gives.
@@ -76,6 +77,14 @@ iRail realtime is gone after about 2 days. For older trips, load official Infrab
    - `false`: the actual arrival is unknown (`actualArrival: null`). Do not guess. Run the `ingest` command from `notes` if there is one; otherwise ask the traveller for values from the delay certificate (link in `notes`, about 7 days back) or what they observed, then rerun with `--delay "TRAIN=MIN"` (arrival delay of that train where they got off), `--observed-arrival HH:MM`, or `--actuals FILE` (format in README). Give a delay for every train in `fastestAlternative.assumedOnTime` too, or the check stays not definite. On the autumn clock-change night an observed arrival between 02:00 and 02:59 is ambiguous, and a result it sets is never definite: prefer `--delay` from the certificate.
 4. Report `delayMinutes`, missed connections, the alternative taken and each track's `reached` and `claimDeadline`. Mention `assumedOnTime` trains: their times are timetable, not realtime. If `fasterIfOnTime` is set, tell the traveller that train may have been a faster catchable option; NMBS can refuse the claim if it ran on time. A leg marked `canceled` on a cached date means the train is not in Infrabel's data at that station: it did not run or did not stop.
 5. If `occasional-long-delay` is reached, pipe the check into `claim --format text` and hand the traveller the values to paste into My NMBS. Exit 3 `claim_not_eligible` means below 60 minutes, unknown arrival, or a check that is not definite (its message lists `certainty.reasons`); only use `--force` if the traveller asks. A reason ending "rerun check" means a check saved by an older version: run the same `check` again and claim from the new result.
+
+### Missed the usual train
+
+When the traveller says they missed their usual train, took a later one, or is unsure of the time, check a departure window: `check ... --dep HH:MM --window MIN` covers planned departures from `--dep` through `--dep` plus MIN minutes (1 to 180, never past midnight, no look-behind); `--dep-from HH:MM --dep-to HH:MM` is the explicit form. Never add a window the traveller did not ask for: without one, `--dep` stays the exact minute.
+
+- One departure in the window: the output is exactly the `check` of that departure (read it as above).
+- Several: exit 2 `ambiguous_window` with `error.candidates`, one per departure (`departure`, `trains`, `plannedArrival`, `status`, `log`, and `delayMinutes` only where that departure's own check is definite). The tool never picks one, not the first, the latest or the most delayed. Show the candidates and ask which one the traveller boarded, then rerun `check --dep HH:MM` with that departure. Or record it with `log confirm --date D --from A --to B --dep HH:MM` (only after the traveller says so) and rerun with the window: a single confirmed candidate resolves it.
+- With iRail down on a cached date the list holds only trains Infrabel saw run (a canceled one is missing), so even one candidate stays `ambiguous_window` until the traveller confirms it; none gives `itinerary_unknown`.
 
 Real example (golden runs in `internal/sncb/testdata/golden/nostore/`): `check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --delay "S32 2567=25" --delay "IC 4239=0"` gives `delayMinutes: 60`, `certainty.definite: true`, and `claim` prints the form values. With only `--delay "S32 2567=25"`, IC 4239 is in `assumedOnTime`, the check is not definite, and `claim` exits 3.
 
@@ -87,6 +96,7 @@ Never hardcode a route, in commands you keep, files you write or this skill. Ask
 - A date range: `scan --profile NAME --since ... --until ...` prints `scan-set@1`, one `scan` per leg (read each as below).
 - Exit 1 `profile_not_found`: no such profile in the store. Ask the traveller for the route and run `profile add` (the error's `nextStep`); never guess one.
 - Per-trip observations (`--delay`, `--observed-arrival`, `--actuals`) are not profile flags: run a direct `check` for that leg.
+- `--window MIN` applies to each leg's own `--dep` (`--dep-from`/`--dep-to` are not profile flags).
 
 ## A commute: scan
 
@@ -98,7 +108,9 @@ After a scan, ask the traveller about each delayed date whose `log` is `unlogged
 
 - `claims`: one ready claim form per 60+ minute date; skip those with `deadlinePassed: true` and those whose `log` is not `confirmed`.
 - `frequentDelays` (season tickets): 30+ minute dates on this route; `reached: null` means unknown days could still make 10 within 6 months. NMBS excludes a day where both the outward and the return journey were delayed and fewer than 2 hours passed between outward arrival and return departure. `scan` does not check this; `tally` does, across both directions.
-- `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), or `unknown`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. A check that is not definite is unknown too, with `certainty.reasons` as its `reason`: "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest; "iRail timetable unavailable" means the itinerary was derived from Infrabel data, where a canceled train is invisible and the planned train may differ, so no delay on it is proof, 60+ included (scan again when iRail answers, or use the delay certificate); "skipped stops with a planned time but no official one" means a faster route through that stop cannot be ruled out (delay certificate). An `ambiguous_departure` date is unknown as well.
+A traveller who sometimes takes a later train: `scan ... --dep HH:MM --window MIN` (or `--dep-from`/`--dep-to`) checks every departure in the window on each date and lists them in `days[].candidates` (same fields as `ambiguous_window`). A date with one departure, or one confirmed in the travel log, reads as an ordinary scan day. A date with several and none confirmed is `needs-choice`: no delay, absent from `claims` and from `frequentDelays`, counted in `summary.needsChoice`. Ask the traveller which departure they boarded on each such date (start with dates where a candidate is `delayed`), `log confirm` it with that `--dep`, and scan again. Each departure is its own trip in the travel log.
+
+- `days[].status`: `delayed`, `ok`, `no-departure` (no train at that time), `unknown`, or (with a window) `needs-choice`. Unknown is never on time: follow its `nextStep` (usually an `ingest` command), then scan again. A check that is not definite is unknown too, with `certainty.reasons` as its `reason`: "assumes" trains ran on time needs their actual times (delay certificate or `check --delay`), not another ingest; "iRail timetable unavailable" means the itinerary was derived from Infrabel data, where a canceled train is invisible and the planned train may differ, so no delay on it is proof, 60+ included (scan again when iRail answers, or use the delay certificate); "skipped stops with a planned time but no official one" means a faster route through that stop cannot be ruled out (delay certificate). An `ambiguous_departure` date is unknown as well.
 
 ## Catching up
 

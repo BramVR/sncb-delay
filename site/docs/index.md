@@ -759,6 +759,16 @@ To check or scan a saved commute without retyping the route, use `profile add`, 
 
 A late train is not a trip taken. After a scan, record each delayed date in the local travel log with `log confirm` (you took that trip) or `log skip` (you did not). `scan` then marks each date `confirmed`, `skipped` or `unlogged`, and `claim` refuses a scanned trip the log does not confirm. Confirming only records the trip; nothing is filed. The [travel log section of the README](https://github.com/BramVR/sncb-delay#travel-log) documents it.
 
+### Departure window
+
+Missed the usual train, or not sure of the time? Add `--window MIN` to `check` or `scan` for every planned departure from `--dep` through `--dep` plus MIN minutes, or give `--dep-from HH:MM --dep-to HH:MM`. A window is 1 to 180 minutes on one date. Without it, `--dep` stays the exact minute.
+
+- The tool never guesses which train you boarded. One departure in the window gives exactly the `check` of that departure; so does one you confirmed with `log confirm --dep HH:MM`.
+- Several departures: `check` exits 2 with `ambiguous_window` and lists each one in `error.candidates`, with its trains, planned arrival and a delay only where that departure's own check is definite. Rerun with the `--dep` you took.
+- `scan` lists the departures of each date in `candidates`. A date with several and none confirmed is `needs-choice`: no delay, no claim, not counted for the season-ticket track until you confirm the one you took.
+
+The [departure window section of the README](https://github.com/BramVR/sncb-delay#departure-window) documents every field.
+
 ### deadlines
 
 `sncb-delay deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged] [--format json|ics]` lists every claim window from the travel log, soonest first, with the days left, and prints `sncb-delay/deadlines@1`. It reads only the local log and makes no network request.
@@ -786,7 +796,6 @@ The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) do
 
 None of these exist yet. Each is an open issue on GitHub.
 
-- Planned [#10 Scan and check across a departure window, not only one planned time](https://github.com/BramVR/sncb-delay/issues/10)
 - Planned [#11 Store coverage and a prompt for delay certificates before the 7-day window closes](https://github.com/BramVR/sncb-delay/issues/11)
 - Planned [#12 A claim pack that batches confirmed forms for manual My NMBS filing](https://github.com/BramVR/sncb-delay/issues/12)
 - Planned [#13 Compensation amounts from the official journey-price and rounding rules](https://github.com/BramVR/sncb-delay/issues/13)
@@ -912,7 +921,7 @@ The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/s
 
 - `0`: success, also when actuals are unavailable.
 - `1`: usage or input error, iRail, store or station error, or `not_published`.
-- `2`: no matching departure (`no_matching_departure`) or an ambiguous one (`ambiguous_departure`).
+- `2`: no matching departure (`no_matching_departure`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
 - `3`: `claim` refused (`claim_not_eligible`).
 
 Errors print `{"error": {"code", "message"}}` on stdout. The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.
