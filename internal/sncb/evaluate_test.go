@@ -113,6 +113,25 @@ func TestEvaluateKeepsArrivalWhenFasterSearchFails(t *testing.T) {
 	}
 }
 
+// The lookback window answers with a train that arrived 6 minutes late, then the forward window fails:
+// the train already found sets the arrival, and iRail is not asked again at the next boarding.
+func TestEvaluateUsesFasterTrainFoundBeforeSearchFails(t *testing.T) {
+	down := errors.New("search down")
+	calls := 0
+	find := func(string, int64) ([]Journey, error) {
+		if calls++; calls > 1 {
+			return nil, down
+		}
+		return []Journey{journey(leg("C 1", "X", "09:50", "Z", "10:40", depArr(15, 26)))}, nil
+	}
+	ev := run(t, journey(leg("A 1", "X", "10:00", "Y", "10:30"), leg("B 1", "Y", "10:40", "Z", "11:00", arr(70))), find)
+	equal(t, minutes(ev), 6)
+	equal(t, ev.TrainsTaken, []string{"C 1"})
+	equal(t, ev.FastestAlternative.Arrival, clock("11:06"))
+	equal(t, ev.FasterSearchErr, down)
+	equal(t, calls, 2)
+}
+
 func TestEvaluatePicksEarliestCatchableAlternative(t *testing.T) {
 	planned := journey(leg("A 1", "X", "10:00", "Y", "10:30", arr(20)), leg("B 1", "Y", "10:40", "Z", "11:00"))
 	ev := run(t, planned, byStation(map[string][]Journey{"id:Y": {

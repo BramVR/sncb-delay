@@ -54,6 +54,7 @@ b6cb811ec295dc2a nostore/check-observed-only.out
 2e9de63ed2702e15 nostore/check-season-price.out
 f5f7f4b9bb2e7d0e nostore/check-via-lier-15.out
 b7113d77ac7863f9 nostore/check-yesterday-advice.out
+20fe5005706be0eb nostore/faster-found-then-irail-down.out
 19ac3060616ec0fb nostore/observed-after-repeated-hour.out
 7276f37fb4e7430f nostore/observed-before-actual-departure.out
 ab6238a995c32f05 nostore/observed-departure-minute.out

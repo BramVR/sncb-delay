@@ -1071,6 +1071,45 @@
     ]
    },
    {
+    "name": "faster-found-then-irail-down",
+    "irail": false,
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Puurs&to=Antwerpen-Berchem&date=041226&time=1710&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Puurs\",\"stationinfo\":{\"id\":\"BE.NMBS.008822715\",\"name\":\"Puurs\"},\"time\":\"1796400600\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.S322599\",\"vehicleinfo\":{\"shortname\":\"S32 2599\"}},\"arrival\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796401800\",\"delay\":\"4200\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.S322599\",\"vehicleinfo\":{\"shortname\":\"S32 2599\"}}}]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821121&date=041226&time=1640&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Puurs\",\"stationinfo\":{\"id\":\"BE.NMBS.008822715\",\"name\":\"Puurs\"},\"time\":\"1796399400\",\"delay\":\"1500\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.S322577\",\"vehicleinfo\":{\"shortname\":\"S32 2577\"}},\"arrival\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796400600\",\"delay\":\"1560\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.S322577\",\"vehicleinfo\":{\"shortname\":\"S32 2577\"}}}]}"
+     },
+     "https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821121&date=041226&time=1710&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 503,
+      "body": "Service Unavailable"
+     }
+    },
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Antwerpen-Berchem",
+     "--dep",
+     "17:10",
+     "--price",
+     "14.50"
+    ]
+   },
+   {
+    "name": "claim-faster-found-then-irail-down-forced",
+    "args": [
+     "claim",
+     "--force"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"rulesVersion\": 2,\n  \"query\": {\n    \"date\": \"2026-12-04\",\n    \"from\": \"Puurs\",\n    \"to\": \"Antwerpen-Berchem\",\n    \"dep\": \"17:10\",\n    \"ticket\": \"single\",\n    \"priceEur\": 14.5,\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail\",\n    \"departure\": \"2026-12-04T17:10:00+01:00\",\n    \"arrival\": \"2026-12-04T17:30:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"S32 2599\",\n        \"vehicleId\": \"BE.NMBS.S322599\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T17:10:00+01:00\",\n          \"delay\": 0,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:30:00+01:00\",\n          \"delay\": 70,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"irail\",\n        \"url\": \"https://api.irail.be/v1/connections/?from=Puurs&to=Antwerpen-Berchem&date=041226&time=1710&timesel=departure&results=6&format=json&lang=nl\"\n      },\n      {\n        \"kind\": \"irail\",\n        \"url\": \"https://api.irail.be/v1/connections/?from=BE.NMBS.008822715&to=BE.NMBS.008821121&date=041226&time=1640&timesel=departure&results=6&format=json&lang=nl\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"irail\",\n        \"result\": \"realtime present\"\n      },\n      {\n        \"source\": \"irail alternatives from BE.NMBS.008822715 at 16:40\",\n        \"result\": \"realtime present\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": \"2026-12-04T17:36:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 6,\n  \"delaySeconds\": 360,\n  \"certainty\": {\n    \"definite\": false,\n    \"reasons\": [\n      \"iRail failed (iRail request failed (HTTP 503): Service Unavailable) during the search for a faster alternative, so a train arriving sooner cannot be ruled out\"\n    ],\n    \"nextSteps\": [\n      \"Rerun when iRail is reachable.\"\n    ]\n  },\n  \"missedConnections\": [],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"S32 2577\",\n        \"vehicleId\": \"BE.NMBS.S322577\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008822715\",\n            \"name\": \"Puurs\"\n          },\n          \"planned\": \"2026-12-04T16:50:00+01:00\",\n          \"delay\": 25,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-04T17:10:00+01:00\",\n          \"delay\": 26,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-04T17:36:00+01:00\",\n    \"assumedOnTime\": []\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"S32 2577\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"single\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": false,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-04\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\",\n        \"amountEur\": 0\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    }\n  ],\n  \"notes\": []\n}\n"
+   },
+   {
     "name": "observed-over-12h",
     "irail": false,
     "served": {
