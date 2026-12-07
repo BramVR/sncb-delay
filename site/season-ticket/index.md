@@ -122,9 +122,9 @@ Run against recorded iRail responses and a slice of Infrabel's official October 
 2. Record each trip you took with `log confirm`, and each one you did not with `log skip`.
 3. Run `tally`. It counts confirmed trips whose scan is definite with 30 minutes or more, and says how many more are `needed`.
 
-- An outward and a return trip (same day or across midnight) with less than 2 hours between the outward arrival and the return departure are listed in `excluded`, with the gap and the official wording. The page does not say which of the two is excluded, so you decide for your claim; tally leaves both out. A return late by less than 30 minutes is not flagged, but NMBS may still apply the rule to it.
+- An outward and a return trip (same day or across midnight) with less than 2 hours between the outward arrival and the return departure are listed in `excluded`, with the gap and the official wording. The page does not say which of the two is excluded, so you decide for your claim; tally leaves both out, also while the other trip is unconfirmed or has no definite result. A return late by less than 30 minutes is not flagged, but NMBS may still apply the rule to it.
 - Scanned delays you have not confirmed, and trips without a definite result, are listed apart. They never count, but they can still change the answer.
-- Once 10 count within 6 months, `filingWindows` gives the dates to file between and the days left, the soonest closing first.
+- Once 10 count within 6 months, `filingWindows` gives the dates to file between and the days left, the soonest closing first. Each window's delays are settled, so answers about other trips never invalidate it.
 
 It never files: you enter the claim in My NMBS yourself. The [tally section of the README](https://github.com/BramVR/sncb-delay#tally) documents every field.
 
