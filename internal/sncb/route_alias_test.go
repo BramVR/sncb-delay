@@ -1065,29 +1065,57 @@ func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
 }
 
 // A profile may name one route twice, as a station's Dutch and French names at one minute. scan
-// --profile then scans its trip once, under the first of the two legs, the leg log show, deadlines
-// and tally give it: one day and one claim, not two (review round 7).
+// --profile then lists its trip once, under the first of the two legs, the leg log show, deadlines
+// and tally give it: one day and one claim, not two (review round 7). So too when the first ingest
+// installs the station list while a leg is scanned, during that leg's iRail request (review round 8).
 func TestScanProfileListsATripOfTwoLegsOnce(t *testing.T) {
-	d := autumnDeps(t)
-	mustRun(t, onRoute(autumnNL, "log", "confirm", "--date", autumnDate), d, 0)
+	legs := map[string]route{"nl": autumnNL, "fr": autumnFR}
 	for _, order := range [][2]string{{"nl", "fr"}, {"fr", "nl"}} {
-		name := order[0] + "-first"
-		args := []string{"profile", "add", "--name", name, "--ticket", "flex"}
-		for _, leg := range order {
-			args = onRoute(map[string]route{"nl": autumnNL, "fr": autumnFR}[leg], append(args, "--leg", leg)...)
-		}
-		mustRun(t, args, d, 0)
-		doc := mustRun(t, []string{"scan", "--profile", name, "--since", autumnDate, "--until", autumnDate}, d, 0)
-		var listed []string
-		for _, l := range doc["legs"].([]any) {
-			leg := l.(map[string]any)
-			for _, c := range leg["scan"].(map[string]any)["claims"].([]any) {
-				claim := c.(map[string]any)
-				listed = append(listed, fmt.Sprint(leg["leg"], " ", claim["date"], " ", claim["log"]))
-			}
-		}
-		if want := []string{order[0] + " " + autumnDate + " confirmed"}; len(doc["legs"].([]any)) != 1 || !reflect.DeepEqual(listed, want) {
-			t.Errorf("scan --profile %s: want one leg with the claim %v, got %d legs with %v", name, want, len(doc["legs"].([]any)), listed)
+		// during is the leg whose request the list arrives in; "" is a store that holds it from the start.
+		for _, during := range []string{"", order[0], order[1]} {
+			t.Run(order[0]+" first, list during "+during, func(t *testing.T) {
+				d := autumnDeps(t)
+				// The first leg reads the log when it is scanned: with no list yet, the French name is
+				// not the station the trip was confirmed under.
+				status := "confirmed"
+				if during != "" {
+					dropCatalog(t, d)
+					if order[0] == "fr" && during == "nl" {
+						status = "unlogged"
+					}
+					irail, request, arrived := d.Fetch, "&to="+legs[during].to+"&", false
+					d.Fetch = func(u string, headers map[string]string) (*Response, error) {
+						if !arrived && strings.Contains(u, request) {
+							arrived = true
+							listed := d
+							points := "@infrabel/points.json"
+							listed.Fetch = fixtureFetch(t, map[string]Served{pointsURL: {200, &points}}, true, nil)
+							mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, listed, 0)
+						}
+						return irail(u, headers)
+					}
+				}
+				mustRun(t, onRoute(autumnNL, "log", "confirm", "--date", autumnDate), d, 0)
+				args := []string{"profile", "add", "--name", "p", "--ticket", "flex"}
+				for _, leg := range order {
+					args = onRoute(legs[leg], append(args, "--leg", leg)...)
+				}
+				mustRun(t, args, d, 0)
+				doc := mustRun(t, []string{"scan", "--profile", "p", "--since", autumnDate, "--until", autumnDate}, d, 0)
+				var listed []string
+				for _, leg := range legEntries(t, doc) {
+					for _, c := range leg["scan"].(map[string]any)["claims"].([]any) {
+						claim := c.(map[string]any)
+						listed = append(listed, fmt.Sprint(leg["leg"], " ", claim["date"], " ", claim["log"]))
+					}
+				}
+				if want := []string{order[0] + " " + autumnDate + " " + status}; len(legEntries(t, doc)) != 1 || !reflect.DeepEqual(listed, want) {
+					t.Errorf("want one leg with the claim %v, got %d legs with %v", want, len(legEntries(t, doc)), listed)
+				}
+				if _, err := os.Stat(pointsPath(d.StoreDir)); err != nil {
+					t.Errorf("the station list never arrived: %v", err)
+				}
+			})
 		}
 	}
 }
