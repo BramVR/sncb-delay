@@ -153,6 +153,22 @@ func (d *Day) missingDepartures(ptcar int) []departure {
 	return d.gaps[ptcar]
 }
 
+// lastOfficial is run r's latest official time before its departure at stop i, that stop's arrival
+// included, or math.MinInt64 when it has none. A missing departure is never estimated and a train may
+// be early, so this is the only lower bound the data gives, whatever the planned time says.
+func (d *Day) lastOfficial(r, i int) int64 {
+	last := int64(math.MinInt64)
+	for k, s := range d.data.Trains[r].Stops[:i+1] {
+		if s.PlannedArr != noTime && s.ActualArr != noTime {
+			last = max(last, s.ActualArr)
+		}
+		if k < i && s.PlannedDep != noTime && s.ActualDep != noTime {
+			last = max(last, s.ActualDep)
+		}
+	}
+	return last
+}
+
 func (d *Day) unusable(r, i int, arrival bool) string {
 	run := d.data.Trains[r]
 	s := run.Stops[i]
@@ -374,7 +390,8 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 	}
 	at := float64(atMs) / 1000
 	for _, g := range d.missingDepartures(*from) {
-		if float64(g.time) <= at+alternativeWindowS {
+		// Not the planned time: a train planned just past the window may have left inside it.
+		if float64(d.lastOfficial(g.run, g.stop)) <= at+alternativeWindowS {
 			skipped.add(d.unusable(g.run, g.stop, false))
 		}
 	}
