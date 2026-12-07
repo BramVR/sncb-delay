@@ -1,3 +1,4 @@
 node_modules/
 sncb-delay.db
 sncb-delay.db-*
+internal/sncb/testdata/fuzz/

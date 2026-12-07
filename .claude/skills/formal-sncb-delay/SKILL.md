@@ -19,11 +19,12 @@ Run it after any change to a file or function in the coverage record below, and 
 go test -tags formal ./internal/sncb -run Formal -count=1   # everything, about 5 s
 go test ./internal/sncb -run Formal                        # the passing checks only; CI runs these in go test ./...
 go test -tags formal ./internal/sncb -run '^$' -fuzz FuzzFormalNetwork -fuzztime 60s   # explore more networks
+go run ./.claude/skills/formal-sncb-delay/mutate            # prove the checks can still fail, about 1 min; CI runs it
 ```
 
 Expected at sync commit: every test passes except the three in `formal_findings_test.go`: the open findings `TestFormalGapPastSixHours` and `TestFormalGapAtWindowEdge`, and the hardening probe `TestFormalClaimNeverBelowSixty`. Those live behind the `formal` build tag so CI stays green. Fix one in product code and its test passes. Then move it into the plain files. Use Go 1.24.13 or later for the 1.24 line: Go 1.24.0 on Darwin can crash in its allocator on this suite.
 
-Fuzzing writes any failing input to `internal/sncb/testdata/fuzz/FuzzFormalNetwork/`. Do not commit that file: plain `go test` runs it as a seed and CI goes red. Cut it down to an explicit network in `formal_findings_test.go` (see `TestFormalGapAtWindowEdge`) and delete the corpus file.
+Fuzzing writes any failing input to `internal/sncb/testdata/fuzz/FuzzFormalNetwork/`, which `.gitignore` keeps out of commits: plain `go test` would run it as a seed and go red. Cut it down to an explicit network in `formal_findings_test.go` (see `TestFormalGapAtWindowEdge`) and delete the corpus file.
 
 ## Properties
 
@@ -53,25 +54,23 @@ Each in one sentence, with the harm it guards against.
 Each failure prints the input in the code's words: the document fields, or the synthetic network as `train (relation, operator): station{arr planned[actual] dep planned[actual]}` with `-` for a missing official time, plus the plan and what came out against what the oracle wanted.
 
 - Real bug: the output breaks a sentence in README / CHANGELOG / `skills/sncb-delay/SKILL.md`. Report it with that input. Do not weaken the oracle to pass.
-- Modeling error: the oracle asks for something no doc promises, or it reads the code instead of the docs. Caught while building this: the legacy window also starts at an earlier evidence time (README says "or its earliest time if earlier"). The gap oracle once carried each train's last known delay into a missing time: one guess, which passed a skipped departure that a different feasible time would have used, and boarded a train after it was officially at its next stop. It now takes every completion between the train's neighbouring official times. An oracle that borrows a constant from the code, as `maxTransfers` once did, cannot catch a change to it. Keep oracle constants (`windowS`, `horizonX`, `maxTrainsX`, `maxCandidatesX`, `repeatedFrom`) written out.
+- Modeling error: the oracle asks for something no doc promises, or it reads the code instead of the docs. Caught while building this: the legacy window also starts at an earlier evidence time (README says "or its earliest time if earlier"). The gap oracle once carried each train's last known delay into a missing time: one guess, which passed a skipped departure that a different feasible time would have used, and boarded a train after it was officially at its next stop. It now takes every completion between the train's neighbouring official times. An oracle that borrows a constant from the code, as `maxTransfers` once did, cannot catch a change to it. `TestFormalOraclesWriteConstantsOut` fails when any `formal_*_test.go` names a package-level constant or variable of the product code, except representation names such as `noTime`; write the documented value out instead (`windowS`, `horizonX`, `maxTrainsX`, `maxCandidatesX`, `repeatedFrom`).
 - Intended behavior change: update README/CHANGELOG first, then the oracle to match the new sentence, in the same change.
 
 ## Prove it can still fail
 
-After you change a check, break the code it guards on a scratch copy and confirm the check fails, then restore the copy (never `git checkout` someone's work). These 41 scratch mutations were all caught by the plain checks at sync commit:
+`go run ./.claude/skills/formal-sncb-delay/mutate [-run REGEXP] [-p N]` is the proof. `mutations.json` beside this file is the list: each entry names the property, a file, an `old` anchor that must occur exactly once, its `new` replacement, and `expect`, the regexp of the plain Formal test that must fail. Per mutation the tool copies the module to a temp dir, applies it there, and runs `go test ./internal/sncb -run Formal -count=1` without the `formal` tag. It first checks that the unmutated tree passes.
 
-- `cli.go`: drop `!c.definite`, `!c.reached`; treat `rulesVersion >= 1` as current; drop `min(start, t)` in the legacy window; loosen the 12 h rule; a bare `forced` warning; a refusal that omits `certainty.reasons`; in `tripInstants` ignore both alternatives, alternative legs, missed connections, planned legs, or evidence boarding times. Add an invented reason ("ticket was invalidated") to every refusal and forced warning; keep only the first `certainty.reasons` entry in `parseCheck`, or join only the first in `runClaim`; have `touchesRepeatedHour` recognize only the first instance of the repeated hour, or only the second (`TestFormalClaimGate`).
-- `evaluate.go`: `math.Round` for `math.Floor` (`TestFormalDelayRounding`). Use `fromIso(first.From.Planned)` for the `min(...)` origin; make `<= bestArrival` a tie; drop the `stays` preference; let a later reroute candidate win ties; guess the unknown planned arrival (`if depth == 0` to `if false`).
-- `check.go`: `< nearThresholdS`, `minutes > longDelayMinutes` (`TestFormalDelayRounding`).
-- `infrabel.go`: drop the operator test in `domesticTicketValid`.
-- `history.go`: latest departure first among equal arrivals; `departs` falls back to `PlannedDep`; drop `skipped.add` in `rideOn`; ignore `minTransfer`; window 4 h; `maxTransfers = 1`. Report no origin gap planned before the ready time, no transfer gap planned before the arrival, or no missing arrival planned after the best arrival; report a fake skipped stop on every search; report a missing departure at a train's last stop (drop `i < len(run.Stops)-1` in `missingDepartures`); `maxAlternatives` 8, or no cap; return the first of two equally timed first trains twice.
-- `check.go` `certaintyOf`: drop the skipped-stop branch (`TestFormalSkippedStopReachesCertainty`).
+- `CAUGHT`: the run failed and `expect` is among the failing tests.
+- `MISSED`: the run passed, or only other tests failed. The check cannot fail the way it claims; strengthen it.
+- `BUILD ERROR`: the mutation does not compile, so it proves nothing. Fix the mutation.
+- `STALE ANCHOR`: the covered code changed. Recheck the property named in the error, then re-anchor the mutation.
 
-The checks at `8a335d3` missed 12 of these: the missing-arrival gap, both `certaintyOf` / fake-gap mutations, both cap mutations, and all seven `cli.go` warning and `tripInstants` mutations. The checks at `839b8af` missed 4: the invented reason, the first-reason-only `parseCheck`, the first-instance-only window, and the last-stop departure (only the golden suite caught that one). One oracle mutation is guarded too: narrowing `fillFeasible` to drop missing arrivals planned past the 6 h cutoff fails `TestFormalGapBounds`.
+Any verdict but `CAUGHT` exits 1, and CI runs the tool in the `formal-mutations` job. A new property or a stronger check ships with its mutations in the same change. The list exists because PR #26 took four review rounds to find checks that could not fail (12 of 35 mutations missed at its first head), and the hand-kept harness behind it was rewritten in scratchpads each time.
 
 ## Coverage record
 
-Sync commit: `280787b` (origin/main). At that commit these checks describe the code below. When any of it changes after the sync commit, recheck the matching property, rerun the mutations for it, and only then move the sync commit to the new one.
+Sync commit: `f9c2845` (origin/main). At that commit these checks describe the code below. A change to a mutated line fails the `formal-mutations` job with a stale anchor. Any other change to the code below still needs a recheck: confirm the matching property's oracle still follows the docs, add a mutation for new behavior, rerun the tool, and only then move the sync commit to the new one.
 
 - Claim gate: `internal/sncb/cli.go` `runClaim` (refusal and `warning` text and how reasons are joined), `parseCheck` (`certainty.reasons`), `savedCheck.certaintyOf`, `tripInstants`, `touchesRepeatedHour`. `internal/sncb/time.go` `inRepeatedHour`, `repeatedHour`. `internal/sncb/check.go` `rulesVersion`.
 - Rounding and bands: `internal/sncb/evaluate.go` `evaluate` (`DelaySeconds`, `DelayMinutes`), `late`. `internal/sncb/rules.go` `compensation`, `tracks`, `ticketTracks`. `internal/sncb/check.go` `nearThreshold`, `nearThresholdS`, `band`, `certaintyOf` (`fasterIfOnTime` band rule).
