@@ -202,7 +202,8 @@ func TestSaveScansKeepsResults(t *testing.T) {
 	}
 }
 
-// A check result that is not definite never replaces a definite one; every other rescan replaces (#42).
+// A rescan that is not a definite delay (not definite, or timetable-only with no delay) never replaces a
+// definite delay; every other rescan replaces (#42).
 func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 	const date = "2026-10-06"
 	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200))}
