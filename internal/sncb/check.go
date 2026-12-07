@@ -272,6 +272,7 @@ type measured struct {
 	fasterIfOnTime              *Alternative
 	unusable                    []string
 	observed                    *observation
+	fasterSearchFailure         string
 }
 
 type observation struct{ arrival, label string }
@@ -313,6 +314,10 @@ func certaintyOf(m measured) Certainty {
 	if len(m.unusable) > 0 {
 		reasons = append(reasons, "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: "+strings.Join(m.unusable, "; "))
 		steps.add(certificateStep)
+	}
+	if m.fasterSearchFailure != "" {
+		reasons = append(reasons, fmt.Sprintf("iRail failed (%s) during the search for a faster alternative, so a train arriving sooner cannot be ruled out", m.fasterSearchFailure))
+		steps.add("Rerun when iRail is reachable.")
 	}
 	// A typed wall time in the repeated autumn hour names two instants an hour apart; check had to pick
 	// one. Only one that decided the arrival counts. iRail and stored times are instants and need no such rule.
@@ -586,6 +591,14 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if err != nil {
 		return nil, err
 	}
+	fasterSearchFailure := ""
+	if ev.FasterSearchErr != nil {
+		ce, ok := asCliError(ev.FasterSearchErr, "irail_error")
+		if !ok {
+			return nil, ev.FasterSearchErr
+		}
+		fasterSearchFailure = ce.Message
+	}
 
 	if day == nil {
 		for _, r := range responses {
@@ -691,7 +704,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
 		deciding = &observation{*observedArrival, q.manual.Label}
 	}
-	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding})
+	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

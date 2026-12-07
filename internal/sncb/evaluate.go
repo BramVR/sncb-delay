@@ -65,6 +65,9 @@ type Evaluation struct {
 	TrainsTaken        []string
 	UnknownActuals     []string
 	NoAlternativeFrom  *StationRef
+	// FasterSearchErr: a lookup in the search for a faster alternative failed. The arrival is the best the
+	// search found before that, so a faster one is not ruled out. The caller decides whether it is fatal.
+	FasterSearchErr error
 }
 
 const (
@@ -354,6 +357,7 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		return Evaluation{}, err
 	}
 	var unverified *trip
+	var fasterSearchErr error
 	// An HH:MM observation is some instant in that minute: an alternative arriving any time in it explains
 	// the observation, so the cutoff for adopting one is the minute's last ms, not HH:MM:00.
 	var observedCutoff *int64
@@ -361,7 +365,18 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		observedCutoff = ptr(*observed + minuteMs - 1)
 	}
 	if baseline, _ := combine(t.arrival, observedCutoff); baseline != nil && *baseline > plannedArrival {
-		if t, unverified, err = fasterFromBoardings(planned, t, *baseline, w); err != nil {
+		// The walk above already gave an arrival (or the observation did), so a failed lookup costs only the
+		// proof that nothing faster ran. A faster train found before it still sets the arrival, and a source
+		// that just failed is not asked again.
+		tolerant := walk{func(stationID string, readyAt int64) ([]Journey, error) {
+			if fasterSearchErr != nil {
+				return nil, nil
+			}
+			found, err := find(stationID, readyAt)
+			fasterSearchErr = err
+			return found, nil
+		}, minTransfer}
+		if t, unverified, err = fasterFromBoardings(planned, t, *baseline, tolerant); err != nil {
 			return Evaluation{}, err
 		}
 	}
@@ -373,6 +388,7 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		TrainsTaken:       []string{},
 		UnknownActuals:    t.unknown,
 		NoAlternativeFrom: t.stranded,
+		FasterSearchErr:   fasterSearchErr,
 	}
 	if actual != nil {
 		ev.ActualArrival = ptr(toIso(*actual))

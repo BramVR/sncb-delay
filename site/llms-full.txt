@@ -1221,7 +1221,8 @@ Every check carries `certainty`: `{ "definite", "reasons", "nextSteps" }`. It sa
 
 - the itinerary was derived from Infrabel data because the iRail timetable was unavailable (`planned.basis: "infrabel-planned"`): a canceled train is invisible there;
 - the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`), or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30 to 59, 60+);
-- the alternative search skipped a stop that has a planned time but no official one.
+- the alternative search skipped a stop that has a planned time but no official one;
+- iRail failed during the search for a faster alternative, on a date with no cached Infrabel data: a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept, and the next step is to rerun when iRail answers.
 
 `claim` refuses (exit 3) for three reasons: the actual arrival is unknown, the delay is below 60 minutes, or the check is not definite. `--force` prints the values anyway with a warning listing every reason. `scan` reports a date that is not definite as `unknown`.
 
