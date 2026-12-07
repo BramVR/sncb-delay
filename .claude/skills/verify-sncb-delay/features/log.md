@@ -33,4 +33,4 @@ Preconditions:
 - `sncb.sh` sets `SNCB_DELAY_STORE`, so `scan`, `log` and `claim` share the run's store. Outside it, `claim` needs the same `--store` as `scan` and `log`, or it reads another log.
 - With iRail blocked, scan dates that fall back to "planned itinerary unknown" get no check result. Scan records only dates with a result, so `log show` reports `check: null` for those dates, and an unlogged one does not make `claim` refuse.
 - Read results from the evidence file (`tail -n +4`): `sncb.sh` prints the evidence path on stdout first.
-- Without `points.json` (no `seed-points`), routes match by name ignoring case and spacing only, and a second name of a station is another trip until the catalog is there.
+- Without `points.json` (no `seed-points`), a name not yet pinned matches by name ignoring case and spacing only, so a second name of a station is another trip until the catalog is there. Names already pinned keep their station after `points.json` is removed.
