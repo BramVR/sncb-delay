@@ -67,7 +67,7 @@ Removes the run's binary, store and home. Evidence under `$VERIFY_RUN/evidence` 
 ## Helpers
 
 - [`sncb.sh`](sncb.sh): `build | doctor | replay [-group RE] | scenarios [RE] | seed-points | offline ARGS... | live ARGS... | store | clean`. `offline` and `live` pass the binary's exit code through.
-- [`replay/main.go`](replay/main.go): the replay, standard library only, run by `sncb.sh replay` and `sncb.sh scenarios`. Go skips dot directories, so `go vet ./...` and `go test ./...` never build it; run `gofmt -l .` after editing it.
+- [`replay/main.go`](replay/main.go): the replay, standard library only, run by `sncb.sh replay` and `sncb.sh scenarios`. `judge` decides each verdict; [`replay/verdict_test.go`](replay/verdict_test.go) holds a row for every hole a review found. Go skips dot directories, so `./...` never builds it: CI's `verify-skill` job vets and tests it by path, shellchecks `sncb.sh`, and runs `build`, `doctor` and `replay` (red on any `DIFF`). Locally: `go test ./.claude/skills/verify-sncb-delay/replay`.
 - `seed-points` writes the store's `points.json` as the golden `cached` group recorded it, so `ingest --file` runs without downloading Infrabel's operational points. `replay` seeds the same file itself.
 
 ## Maintenance
