@@ -24,10 +24,10 @@ var pinRules = flag.Bool("pin-rules", false, "rewrite testdata/rules-pins.txt fo
 const rulesPinsPath = "testdata/rules-pins.txt"
 
 // What claim reads from a check@1 document: every field parseCheck and tripInstants (cli.go) look at,
-// whole. Left out: free-text notes and the iRail source bookkeeping, which claim never reads.
+// whole, rulesVersion included (a different value sends claim down the legacy rules). Left out: free-text notes and the iRail source bookkeeping, which claim never reads.
 func claimView(doc map[string]any) any {
 	view := map[string]any{}
-	for _, k := range []string{"query", "planned", "compensation", "certainty", "actualArrival", "delayMinutes",
+	for _, k := range []string{"rulesVersion", "query", "planned", "compensation", "certainty", "actualArrival", "delayMinutes",
 		"delaySeconds", "trainsTaken", "missedConnections", "fastestAlternative", "fasterIfOnTime"} {
 		view[k] = doc[k]
 	}
