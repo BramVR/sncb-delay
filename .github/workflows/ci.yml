@@ -27,22 +27,12 @@ jobs:
   # The verify-sncb-delay replay sits under a dot dir, which ./... skips: vet and test it by path, then
   # replay every golden scenario through the built binary with the network blocked (exit 1 on any DIFF).
   verify-skill:
-  # Each mutation in .claude/skills/formal-sncb-delay/mutations.json breaks covered code on a scratch copy;
-  # a plain formal check must fail on it. Red on a check that can no longer fail or a stale anchor.
-  formal-mutations:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-<<<<<<< HEAD
-      - run: go vet ./.claude/skills/formal-sncb-delay/mutate
-      - run: go run ./.claude/skills/formal-sncb-delay/mutate
-
-  # The site's examples, rule numbers, install text and Markdown twins are generated from Go CLI runs
-  # (go run ./scripts/site-run) and the README; this fails on any drift.
-=======
       - run: go vet ./.claude/skills/verify-sncb-delay/replay
       - run: go test ./.claude/skills/verify-sncb-delay/replay
       - run: shellcheck .claude/skills/verify-sncb-delay/sncb.sh
@@ -53,9 +43,20 @@ jobs:
           .claude/skills/verify-sncb-delay/sncb.sh doctor
           .claude/skills/verify-sncb-delay/sncb.sh replay
 
-  # The site's examples, rule numbers, install text and Markdown twins are generated from real CLI runs
-  # (the TypeScript reference, byte-identical to Go) and the README; this fails on any drift.
->>>>>>> dd40404 (ci: vet, test and run the verify-sncb-delay replay; shellcheck sncb.sh)
+  # Each mutation in .claude/skills/formal-sncb-delay/mutations.json breaks covered code on a scratch copy;
+  # a plain formal check must fail on it. Red on a check that can no longer fail or a stale anchor.
+  formal-mutations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: go vet ./.claude/skills/formal-sncb-delay/mutate
+      - run: go run ./.claude/skills/formal-sncb-delay/mutate
+
+  # The site's examples, rule numbers, install text and Markdown twins are generated from Go CLI runs
+  # (go run ./scripts/site-run) and the README; this fails on any drift.
   site:
     runs-on: ubuntu-latest
     steps:
