@@ -85,6 +85,7 @@ The examples in this README use one sample route, Puurs to Turnhout, the route t
 
 Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex`, run on 2026-12-06 with nothing cached (golden `check-no-realtime.out`). iRail has no realtime for that date any more, so the tool says so instead of reporting 0 minutes:
 
+<!-- golden: nostore/check-no-realtime.out -->
 ```json
 {
   "schema": "sncb-delay/check@1",
@@ -380,6 +381,7 @@ Reads a check result (stdin by default) and prints the values to paste into the 
 
 Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --delay "S32 2567=25" --delay "IC 4239=0" | sncb-delay claim --format text` (golden `claim-text.out`):
 
+<!-- golden: nostore/claim-text.out -->
 ```text
 My NMBS compensation form values (this tool never logs in or submits):
 travelDate: 2026-12-04
@@ -401,6 +403,7 @@ submit: manual: log in to My NMBS and paste these values
 
 The check above without actuals is refused (golden `claim-unknown-arrival.out`, exit 3):
 
+<!-- golden: nostore/claim-unknown-arrival.out -->
 ```json
 {
   "error": {
