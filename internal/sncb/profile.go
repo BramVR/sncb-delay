@@ -430,20 +430,28 @@ func tripScan(legs []legScan, logged func(route, string) logStatus, ctx *checkCo
 }
 
 // mergeDates is what several scans of one trip found, date by date, the later scan last; they cover
-// the same dates. A scan that listed no departure on a date adds nothing to one that did, and of two
-// that listed none the later counts.
+// the same dates. A scan that listed no departure on a date adds nothing to one that did. Where none
+// listed one, a scan that could not check counts over one that found no departure, whichever came
+// first: the date is unknown, not without a departure. Of two alike the later counts.
 func mergeDates(scans [][]scannedDate) []scannedDate {
 	merged := slices.Clone(scans[0])
 	for _, later := range scans[1:] {
 		for i, b := range later {
-			if a := merged[i]; len(a.cands) == 0 {
-				merged[i] = b
-			} else if len(b.cands) > 0 {
+			a := merged[i]
+			switch {
+			case len(a.cands) > 0 && len(b.cands) > 0:
 				merged[i] = scannedDate{date: a.date, windowChecks: mergeChecks(a.windowChecks, b.windowChecks)}
+			case len(a.cands) == 0 && (len(b.cands) > 0 || b.unchecked() || !a.unchecked()):
+				merged[i] = b
 			}
 		}
 	}
 	return merged
+}
+
+// unchecked says the date lists no departure because the check failed, not because none was found.
+func (d scannedDate) unchecked() bool {
+	return d.none != nil && d.none.Code != "no_matching_departure"
 }
 
 // mergeChecks lists each departure a or the later b lists, once: with the check that ranks higher,
