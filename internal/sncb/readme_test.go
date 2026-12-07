@@ -10,15 +10,17 @@ import (
 )
 
 // A README example that shows a golden's output sits right under a marker line naming it,
-// <!-- golden: GROUP/NAME.out --> (a path under testdata/golden), and the prose before it cites it
-// ("golden `NAME.out`"). The test parses only the block after each marker, so a fence elsewhere,
-// nested in a list item or not, can never hide or shift a cited block (#40). The block must be
-// that golden's stdout, byte for byte, so a behavior change that rewrites the golden with -update
-// also fails here until the README shows the new output.
+// <!-- golden: GROUP/NAME.out --> (a path under testdata/golden), and the paragraph right above
+// the marker cites it ("golden `NAME.out`"). The test parses only the block after each marker, so
+// a fence elsewhere, nested in a list item or not, can never hide or shift a cited block (#40).
+// The block must be that golden's stdout, byte for byte, so a behavior change that rewrites the
+// golden with -update also fails here until the README shows the new output.
 var (
-	goldenMarker  = regexp.MustCompile(`^<!-- golden: ([\w.-]+/[\w.-]+\.out) -->$`)
-	goldenMention = regexp.MustCompile("golden\\s+`([\\w.-]+\\.out)`")
-	exitMention   = regexp.MustCompile(`\bexit (\d+)\b`)
+	goldenMarker     = regexp.MustCompile(`^<!-- golden: ([\w.-]+/[\w.-]+\.out) -->$`)
+	goldenMarkerLike = regexp.MustCompile(`(?i)<!--\s*golden`)
+	// Any run of backticks or prose whitespace (a wrapped line, a no-break space) still cites.
+	goldenMention = regexp.MustCompile("golden[\\s\\p{Zs}]+`+ ?([\\w.-]+\\.out) ?`+")
+	exitMention   = regexp.MustCompile(`\bexit[\s\p{Zs}]+(\d+)\b`)
 )
 
 func TestReadmeExamplesMatchGoldens(t *testing.T) {
@@ -27,16 +29,21 @@ func TestReadmeExamplesMatchGoldens(t *testing.T) {
 	}
 }
 
-// checkGoldenCitations pairs each prose citation with the next marker and compares the marked
-// block with the golden's stdout. It reports a citation with no marker, a marker with no citation
-// or no block under it, a malformed marker, an exit code the prose gets wrong, and drift.
+// checkGoldenCitations binds each marker to the citation in the paragraph right above it and
+// compares the marked block with the golden's stdout. It reports a citation no marker claims, a
+// marker with no citation or no block under it, a malformed marker, an exit code the paragraph
+// gets wrong, and drift.
 func checkGoldenCitations(doc, goldenDir string) []error {
 	raw, err := os.ReadFile(doc)
 	if err != nil {
 		return []error{err}
 	}
-	text := string(raw)
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	lines := strings.Split(text, "\n")
+	lineStart := make([]int, len(lines)+1) // lineStart[len(lines)] is one past the end
+	for i, line := range lines {
+		lineStart[i+1] = lineStart[i] + len(line) + 1
+	}
 	name := filepath.Base(doc)
 	lineAt := func(offset int) int { return strings.Count(text[:offset], "\n") + 1 }
 	var errs []error
@@ -46,11 +53,10 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 
 	// A citation may wrap across lines, so match it on the whole text.
 	mentions := goldenMention.FindAllStringSubmatchIndex(text, -1)
-	offset, checked := 0, 0
+	claimed := make([]bool, len(mentions))
+	checked := 0
 	for i, line := range lines {
-		lineStart := offset
-		offset += len(line) + 1
-		if !strings.Contains(line, "<!-- golden") {
+		if !goldenMarkerLike.MatchString(line) {
 			continue
 		}
 		m := goldenMarker.FindStringSubmatch(line)
@@ -59,22 +65,29 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 			continue
 		}
 		path := m[1]
-		// The citation for this marker is the one right before it, after any earlier marker.
-		var cites [][]int
-		for len(mentions) > 0 && mentions[0][0] < lineStart {
-			cites = append(cites, mentions[0])
-			mentions = mentions[1:]
+		// The paragraph right above the marker: the nearest run of non-blank lines.
+		pEnd := i
+		for pEnd > 0 && strings.TrimSpace(lines[pEnd-1]) == "" {
+			pEnd--
 		}
-		for _, c := range cites[:max(len(cites)-1, 0)] {
-			fail(lineAt(c[0]), "cites golden %s with no marker; put <!-- golden: GROUP/%s --> on the line right before its block", text[c[2]:c[3]], text[c[2]:c[3]])
+		pStart := pEnd
+		for pStart > 0 && strings.TrimSpace(lines[pStart-1]) != "" {
+			pStart--
 		}
-		if len(cites) == 0 {
-			fail(i+1, "marker %s has no citation before it; say (golden `%s`) in the prose that introduces the block", path, filepath.Base(path))
+		var cites []int
+		for k, c := range mentions {
+			if c[0] >= lineStart[pStart] && c[1] <= lineStart[pEnd] {
+				cites = append(cites, k)
+				claimed[k] = true
+			}
+		}
+		if len(cites) != 1 {
+			fail(i+1, "marker %s: the paragraph right above it must cite exactly one golden, (golden `%s`), found %d", path, filepath.Base(path), len(cites))
 			continue
 		}
-		cite := cites[len(cites)-1]
+		cite := mentions[cites[0]]
 		if cited := text[cite[2]:cite[3]]; cited != filepath.Base(path) {
-			fail(i+1, "marker names %s, the prose before it cites golden %s", path, cited)
+			fail(i+1, "marker names %s, the paragraph above it cites golden %s", path, cited)
 			continue
 		}
 		f, ok := fence{}, false
@@ -104,13 +117,15 @@ func checkGoldenCitations(doc, goldenDir string) []error {
 			fail(i+2, "the block under this marker is not %s; paste its stdout (after the %q line) into %s\n%s",
 				path, exit, name, firstDiff(stdout, block))
 		}
-		if e := exitMention.FindStringSubmatch(text[cite[0]:lineStart]); e != nil && "exit "+e[1] != exit {
-			fail(lineAt(cite[0]), "says exit %s, %s records %q", e[1], path, exit)
+		if e := exitMention.FindStringSubmatch(text[lineStart[pStart]:lineStart[pEnd]]); e != nil && "exit "+e[1] != exit {
+			fail(pStart+1, "says exit %s, %s records %q", e[1], path, exit)
 		}
 		checked++
 	}
-	for _, c := range mentions {
-		fail(lineAt(c[0]), "cites golden %s with no marker; put <!-- golden: GROUP/%s --> on the line right before its block", text[c[2]:c[3]], text[c[2]:c[3]])
+	for k, c := range mentions {
+		if !claimed[k] {
+			fail(lineAt(c[0]), "cites golden %s with no marker; put <!-- golden: GROUP/%s --> on the line right before its block", text[c[2]:c[3]], text[c[2]:c[3]])
+		}
 	}
 	if checked == 0 && len(errs) == 0 {
 		errs = append(errs, fmt.Errorf("%s: no golden marker; a cited example sits under <!-- golden: GROUP/NAME.out -->", name))
@@ -136,14 +151,24 @@ func TestGoldenCitationFailures(t *testing.T) {
 		// margin; a whole-file fence scan never saw it close and skipped the cited block's drift.
 		{"nested fence before drift", "- Run:\n\n  ```sh\n  cmd\n    ```\n\n" + cited + "<!-- golden: g/x.out -->\n```text\na\nc\n```\n", "is not g/x.out"},
 		{"citation, no marker", cited + "```text\na\nb\n```\n", "cites golden x.out with no marker"},
-		{"marker, no citation", "<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "has no citation"},
+		{"marker, no citation", "<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
 		{"marker, no block", cited + "<!-- golden: g/x.out -->\n\n```text\na\nb\n```\n", "next line must open a fenced block"},
 		{"block never closed", cited + "<!-- golden: g/x.out -->\n```text\na\nb\n", "never closed"},
 		{"malformed marker", cited + "  <!-- golden: g/x.out -->\n```text\na\nb\n```\n", "malformed golden marker"},
-		{"marker names another golden", "Refused (golden `y.out`):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "prose before it cites golden y.out"},
+		{"marker names another golden", "Refused (golden `y.out`):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "paragraph above it cites golden y.out"},
 		{"missing golden", "Refused (golden `z.out`):\n\n<!-- golden: g/z.out -->\n```text\na\n```\n", "marker names g/z.out"},
 		{"wrong exit", "Refused (golden `x.out`, exit 0):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "says exit 0"},
 		{"no marker at all", "Nothing cited here.\n", "no golden marker"},
+		{"crlf", strings.ReplaceAll(cited+"<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "\n", "\r\n"), ""},
+		{"exit before citation", "Refused (exit 0, golden `x.out`):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "says exit 0"},
+		{"exit wraps", "Refused, exit\n0 (golden `x.out`):\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "says exit 0"},
+		{"double backticks, no marker", "Refused (golden ``x.out``):\n\n```text\na\nb\n```\n", "cites golden x.out with no marker"},
+		{"no-break space, no marker", "Refused (golden\u00a0`x.out`):\n\n```text\na\nb\n```\n", "cites golden x.out with no marker"},
+		{"marker-like comment", cited + "<!-- golden: g/x.out -->\n```text\na\nb\n```\n\n<!--  golden: g/x.out -->\n", "malformed golden marker"},
+		{"two citations, one paragraph", "Refused (golden `x.out`), also golden `x.out`:\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 2"},
+		// Review of #40: a later marker under its own heading must not claim an earlier citation
+		// whose drifted block has no marker.
+		{"later marker claims earlier citation", cited + "```text\na\nc\n```\n\n### Reference copy\n\n<!-- golden: g/x.out -->\n```text\na\nb\n```\n", "found 0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := filepath.Join(dir, "DOC.md")
