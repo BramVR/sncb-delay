@@ -124,7 +124,7 @@ func TestFormalCertaintyBands(t *testing.T) {
 	plannedArr := brusselsToEpochSeconds(synDate, "10:00:00") * 1000
 	for dm := int64(-2); dm <= 125; dm++ {
 		for off := int64(-120); off <= dm*60+59; off++ {
-			m := measured{date: synDate, basis: "irail-timetable", plannedArrival: toIso(plannedArr),
+			m := measured{date: synDate, basis: "irail-timetable", plannedArrival: toIso(plannedArr), firstTrain: "IC 1", booked: "IC 1",
 				actualArrival: ptr(toIso(plannedArr + dm*60_000)), delayMinutes: ptr(int(dm)),
 				fasterIfOnTime: &Alternative{Arrival: toIso(plannedArr + off*1000), AssumedOnTime: []string{"L 9999"}}}
 			c := certaintyOf(m)

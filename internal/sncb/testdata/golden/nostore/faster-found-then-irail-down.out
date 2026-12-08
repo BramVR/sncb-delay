@@ -72,9 +72,11 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
+      "no booked first train named: the plan starts on S32 2599, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
       "iRail failed (iRail request failed (HTTP 503): Service Unavailable) during the search for a faster alternative, so a train arriving sooner cannot be ruled out"
     ],
     "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-04 --from Puurs --to Antwerpen-Berchem --dep 17:10 --train FIRSTTRAIN` and rerun.",
       "Rerun when iRail is reachable."
     ]
   },

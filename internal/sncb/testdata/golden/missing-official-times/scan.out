@@ -24,8 +24,8 @@ exit 0
     "dates": 5,
     "delayed": 0,
     "delayed60": 0,
-    "ok": 1,
-    "unknown": 4,
+    "ok": 0,
+    "unknown": 5,
     "noDeparture": 0,
     "log": {
       "confirmed": 0,
@@ -61,46 +61,40 @@ exit 0
       "weekday": "tue",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: IC 9002 at Boechout (planned arrival 10:10:00, no official time)",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
+      "reason": "no booked first train named: the plan starts on IC 9001, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: IC 9002 at Boechout (planned arrival 10:10:00, no official time)",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 10:00 --train FIRSTTRAIN` and rerun. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
     {
       "date": "2026-12-02",
       "weekday": "wed",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: IC 9006 at Boechout (planned arrival 10:18:00, no official time)",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
+      "reason": "no booked first train named: the plan starts on IC 9001, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: IC 9006 at Boechout (planned arrival 10:18:00, no official time)",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-02 --from Antwerpen-Berchem --to Lier --dep 10:00 --train FIRSTTRAIN` and rerun. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
     {
       "date": "2026-12-03",
       "weekday": "thu",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: L 9002 at Lier (planned arrival 10:30:00, no official time)",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
+      "reason": "no booked first train named: the plan starts on IC 9001, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: L 9002 at Lier (planned arrival 10:30:00, no official time)",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-03 --from Antwerpen-Berchem --to Lier --dep 10:00 --train FIRSTTRAIN` and rerun. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
     {
       "date": "2026-12-04",
       "weekday": "fri",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: L 9002 at Antwerpen-Berchem (planned departure 10:05:00, no official time)",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
+      "reason": "no booked first train named: the plan starts on IC 9001, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: L 9002 at Antwerpen-Berchem (planned departure 10:05:00, no official time)",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-04 --from Antwerpen-Berchem --to Lier --dep 10:00 --train FIRSTTRAIN` and rerun. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     },
     {
       "date": "2026-12-05",
       "weekday": "sat",
-      "delayMinutes": 15,
-      "delaySeconds": 900,
-      "plannedArrival": "10:15",
-      "actualArrival": "10:30",
-      "trainsTaken": [
-        "L 9010"
-      ],
-      "basis": "irail-timetable",
-      "status": "ok",
-      "log": "unlogged"
+      "status": "unknown",
+      "log": "unlogged",
+      "reason": "no booked first train named: the plan starts on IC 9001, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-05 --from Antwerpen-Berchem --to Lier --dep 10:00 --train FIRSTTRAIN` and rerun."
     }
   ],
   "attribution": [

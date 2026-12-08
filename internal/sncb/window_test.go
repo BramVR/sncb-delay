@@ -212,8 +212,9 @@ func TestWindowScanNeedsAChoiceUntilConfirmed(t *testing.T) {
 	if _, has := plain["days"].([]any)[0].(map[string]any)["candidates"]; has || plain["summary"].(map[string]any)["needsChoice"] != nil {
 		t.Fatalf("scan without a window lists candidates: %v", plain)
 	}
-	if !slices.Equal(claimDates(plain), []any{"2026-10-07"}) {
-		t.Fatalf("the 17:06 train ran 60 min late on 2026-10-07: %v", plain["claims"])
+	// The 17:06 train ran 60 min late on 2026-10-07, but no day names the booked first train: no claim.
+	if day := daysByDate(t, plain)["2026-10-07"]; len(claimDates(plain)) != 0 || day["status"] != "unknown" || !strings.HasPrefix(day["reason"].(string), "no booked first train named") {
+		t.Fatalf("unnamed: %v, claims %v", day, plain["claims"])
 	}
 
 	doc := mustRun(t, scanOctober("--dep", "17:06", "--window", "30"), d, 0)
@@ -239,8 +240,8 @@ func TestWindowScanNeedsAChoiceUntilConfirmed(t *testing.T) {
 		t.Errorf("single departure:\n%v\n%v", single, at1736)
 	}
 
-	// The traveller took the 17:06 on 2026-10-07: the day and its claim are that train's.
-	mustRun(t, append(append([]string{"log", "confirm", "--date", "2026-10-07"}, octTrip...), "--dep", "17:06"), d, 0)
+	// The traveller took the 17:06 on 2026-10-07, booked on S32 2567: the day and its claim are that train's.
+	mustRun(t, append(append([]string{"log", "confirm", "--date", "2026-10-07", "--train", "S32 2567"}, octTrip...), "--dep", "17:06"), d, 0)
 	doc = mustRun(t, scanOctober("--dep", "17:06", "--window", "30"), d, 0)
 	day := daysByDate(t, doc)["2026-10-07"]
 	if day["status"] != "delayed" || day["delayMinutes"] != 60.0 || day["log"] != "confirmed" || !slices.Equal(claimDates(doc), []any{"2026-10-07"}) {
@@ -270,7 +271,8 @@ func equalJSON(a, b any) bool {
 
 func TestWindowAnchorsOnEachProfileLeg(t *testing.T) {
 	d := octDeps(t, nil)
-	mustRun(t, append([]string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home"}, append(octTrip, "--dep", "17:06")...), d, 0)
+	// The leg's train names the window's 17:06 departure, the leg's own --dep, and no later one.
+	mustRun(t, append([]string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home"}, append(octTrip, "--dep", "17:06", "--train", "S32 2567")...), d, 0)
 	doc := mustRun(t, []string{"check", "--profile", "commute", "--date", "2026-10-15", "--window", "60"}, d, 2)
 	leg := doc["legs"].([]any)[0].(map[string]any)
 	if e, _ := leg["error"].(map[string]any); e["code"] != "ambiguous_window" || e["window"].(map[string]any)["to"] != "18:06" {
@@ -280,6 +282,11 @@ func TestWindowAnchorsOnEachProfileLeg(t *testing.T) {
 	day := scanned["legs"].([]any)[0].(map[string]any)["scan"].(map[string]any)["days"].([]any)[0].(map[string]any)
 	if day["status"] != "ok" || !slices.Equal(departuresOf(candidatesOf(t, day["candidates"])), []any{"17:06"}) {
 		t.Errorf("scan --profile --window: %v", day)
+	}
+	wide := mustRun(t, []string{"scan", "--profile", "commute", "--since", "2026-10-15", "--until", "2026-10-15", "--window", "60"}, d, 0)
+	cands := candidatesOf(t, wide["legs"].([]any)[0].(map[string]any)["scan"].(map[string]any)["days"].([]any)[0].(map[string]any)["candidates"])
+	if len(cands) < 2 || cands[0]["status"] != "ok" || cands[1]["status"] != "unknown" || !strings.HasPrefix(cands[1]["reason"].(string), "no booked first train named") {
+		t.Errorf("scan --profile --window 60: %v", cands)
 	}
 	if doc := mustRun(t, []string{"check", "--profile", "commute", "--window", "181"}, d, 1); errorCode(doc) != "usage" {
 		t.Errorf("--window 181: %v", doc)

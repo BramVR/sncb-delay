@@ -7,6 +7,8 @@ exit 0
     "from": "Puurs",
     "to": "Antwerpen-Berchem",
     "dep": "17:10",
+    "train": "S32 2599",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
     "offline": true
@@ -118,6 +120,7 @@ exit 0
     }
   ],
   "notes": [
-    "Actual arrival delay unknown for: S32 2599."
+    "Actual arrival delay unknown for: S32 2599.",
+    "Planned on S32 2599, the train --train names: of the connections departing at 17:10, the earliest planned arrival that starts on it."
   ]
 }

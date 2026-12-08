@@ -753,7 +753,7 @@ func (s storedScan) id() tripID { return tripID{s.date, s.route} }
 // planned on a named booked first train by rules that need one (check's rulesVersion 4), which the trip's
 // log entry has not changed since (staleTrain). Any other scan settles nothing until rescanned.
 func (s storedScan) settled(entry storedTrip) bool {
-	return s.definite && s.delayMinutes != nil && s.rulesVersion >= trainRulesVersion &&
+	return s.definite && s.delayMinutes != nil && s.rulesVersion >= trainRulesVersion && s.train != "" &&
 		staleTrain(&entry.logEntry, s.train, s.trainSource) == ""
 }
 

@@ -123,7 +123,8 @@ func extraNamed(name string) *claimExtra {
 type claimDoc struct {
 	trip         claimTrip
 	rulesVersion *int
-	certainty    *bool // nil: no certainty field
+	train        *string // query.train; nil: absent
+	certainty    *bool   // nil: no certainty field
 	basis        *string
 	offset       *int64
 	extra        *claimExtra // nil: none
@@ -155,6 +156,9 @@ func (c claimDoc) json() string {
 	}
 	if c.rulesVersion != nil {
 		doc["rulesVersion"] = *c.rulesVersion
+	}
+	if c.train != nil {
+		doc["query"].(map[string]any)["train"] = *c.train
 	}
 	if c.certainty != nil {
 		reasons := []any{}
@@ -207,8 +211,8 @@ func (r claimReason) matches(listed string) bool {
 
 // Oracle for claim, from README "claim": exit 1 invalid_check for a rulesVersion without certainty;
 // else eligible iff the arrival is known, the 60-minute track is reached and the check is definite, where
-// a rulesVersion 2+ document is definite as its certainty says and an older one by the legacy rules, and
-// none below 4 is definite.
+// a rulesVersion 2+ document is definite as its certainty says and an older one by the legacy rules, none
+// below 4 is definite, and none at 4 without a booked first train (query.train).
 // gate and uncertain are every reason the refusal and the forced warning list, and nothing else.
 func (c claimDoc) oracle() (eligible, invalid bool, gate, uncertain []claimReason) {
 	if c.rulesVersion != nil && c.certainty == nil {
@@ -256,9 +260,13 @@ func (c claimDoc) oracle() (eligible, invalid bool, gate, uncertain []claimReaso
 	if touches {
 		uncertain = append(uncertain, claimReason{quote: "computed before the clock-change fix; rerun check"})
 	}
-	// README: a document below version 4 was planned before check saw every train leaving --dep.
-	if c.rulesVersion == nil || *c.rulesVersion < 4 {
+	// README: a document below version 4 was planned before check planned on the booked first train; one
+	// at 4 that says it is definite without naming that train was edited.
+	switch {
+	case c.rulesVersion == nil || *c.rulesVersion < 4:
 		uncertain = append(uncertain, claimReason{quote: "the plan may not be the traveller's train; rerun check"})
+	case c.train == nil && c.certainty != nil && *c.certainty:
+		uncertain = append(uncertain, claimReason{quote: "names no booked first train (query.train); rerun check with --train FIRSTTRAIN"})
 	}
 	return reached && len(uncertain) == 0, false, gate, uncertain
 }
@@ -334,14 +342,20 @@ func claimDocs() []claimDoc {
 	var docs []claimDoc
 	for _, trip := range claimTrips {
 		for _, rv := range []*int{nil, ptr(1), ptr(2), ptr(3), ptr(4)} {
-			for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
-				for _, basis := range []*string{nil, ptr("irail"), ptr("irail-timetable"), ptr("infrabel-planned")} {
-					for _, off := range claimOffsets {
-						docs = append(docs,
-							claimDoc{trip, rv, cert, basis, off, nil, 0},
-							claimDoc{trip, rv, cert, basis, off, extraNamed("label in the hour"), 0},
-							claimDoc{trip, rv, cert, basis, off, extraNamed("evidence alighting actual"), 0},
-							claimDoc{trip, rv, cert, basis, off, extraNamed("evidence alighting actual"), 1})
+			trains := []*string{nil}
+			if rv != nil && *rv == 4 {
+				trains = append(trains, ptr("IC 1"))
+			}
+			for _, train := range trains {
+				for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
+					for _, basis := range []*string{nil, ptr("irail"), ptr("irail-timetable"), ptr("infrabel-planned")} {
+						for _, off := range claimOffsets {
+							docs = append(docs,
+								claimDoc{trip, rv, train, cert, basis, off, nil, 0},
+								claimDoc{trip, rv, train, cert, basis, off, extraNamed("label in the hour"), 0},
+								claimDoc{trip, rv, train, cert, basis, off, extraNamed("evidence alighting actual"), 0},
+								claimDoc{trip, rv, train, cert, basis, off, extraNamed("evidence alighting actual"), 1})
+						}
 					}
 				}
 			}
@@ -355,7 +369,7 @@ func claimDocs() []claimDoc {
 				for _, rv := range []*int{nil, ptr(1), ptr(2)} {
 					for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
 						for _, off := range []*int64{nil, ptr(int64(3600)), ptr(int64(12*3600 + 1))} {
-							docs = append(docs, claimDoc{trip, rv, cert, nil, off, extra, instance})
+							docs = append(docs, claimDoc{trip, rv, nil, cert, nil, off, extra, instance})
 						}
 					}
 				}
@@ -377,8 +391,8 @@ func claimDeps(t *testing.T, doc string) Deps {
 	}
 }
 
-// Every combination of the fields claim judges (6 trips x 5 rulesVersions x 3 certainties x 4 bases x 8
-// arrivals x 4 extras), then each timestamp field alone in each instance of the repeated hour, with and
+// Every combination of the fields claim judges (6 trips x 5 rulesVersions, version 4 with and without
+// query.train, x 3 certainties x 4 bases x 8 arrivals x 4 extras), then each timestamp field alone in each instance of the repeated hour, with and
 // without --force, through the real CLI: refused with exit 3 claim_not_eligible unless eligible; --force
 // prints with a warning exactly when not eligible; both list exactly the reasons that apply.
 func TestFormalClaimGate(t *testing.T) {
@@ -443,7 +457,7 @@ func TestFormalClaimNeverBelowSixty(t *testing.T) {
 	for _, delay := range []any{nil, 59, 60} {
 		for _, reached := range []any{nil, false, true} {
 			doc := map[string]any{}
-			if err := json.Unmarshal([]byte(claimDoc{trip: trip, rulesVersion: ptr(4), certainty: ptr(true), offset: ptr(int64(3600))}.json()), &doc); err != nil {
+			if err := json.Unmarshal([]byte(claimDoc{trip: trip, rulesVersion: ptr(4), train: ptr("IC 1"), certainty: ptr(true), offset: ptr(int64(3600))}.json()), &doc); err != nil {
 				t.Fatal(err)
 			}
 			doc["delayMinutes"] = delay
@@ -508,5 +522,5 @@ func (c claimDoc) describe() string {
 	if c.extra != nil {
 		extra = c.extra.name + " in the repeated hour at " + []string{"+02:00", "+01:00"}[c.instance]
 	}
-	return fmt.Sprintf("trip %q, rulesVersion %s, certainty.definite %s, basis %s, arrival offset %s, extra %s", c.trip.name, f(c.rulesVersion), f(c.certainty), f(c.basis), f(c.offset), extra)
+	return fmt.Sprintf("trip %q, rulesVersion %s, query.train %s, certainty.definite %s, basis %s, arrival offset %s, extra %s", c.trip.name, f(c.rulesVersion), f(c.train), f(c.certainty), f(c.basis), f(c.offset), extra)
 }

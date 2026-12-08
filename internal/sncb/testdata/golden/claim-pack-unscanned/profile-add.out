@@ -11,7 +11,8 @@ exit 0
         "id": "home",
         "from": "Puurs",
         "to": "Turnhout",
-        "dep": "17:06"
+        "dep": "17:06",
+        "train": "S32 2567"
       }
     ]
   }

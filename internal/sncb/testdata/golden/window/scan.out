@@ -73,9 +73,9 @@ exit 0
             "IC 4238"
           ],
           "plannedArrival": "18:38",
-          "status": "ok",
-          "delayMinutes": 1,
-          "log": "unlogged"
+          "status": "unknown",
+          "log": "unlogged",
+          "reason": "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
         },
         {
           "departure": "17:36",
@@ -86,7 +86,7 @@ exit 0
           "plannedArrival": "19:38",
           "status": "unknown",
           "log": "unlogged",
-          "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 0 min against it, not proof)"
+          "reason": "no booked first train named: the plan starts on S32 2367, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 0 min against it, not proof)"
         }
       ]
     },
@@ -105,9 +105,9 @@ exit 0
             "IC 4238"
           ],
           "plannedArrival": "18:38",
-          "status": "delayed",
-          "delayMinutes": 59,
-          "log": "unlogged"
+          "status": "unknown",
+          "log": "unlogged",
+          "reason": "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
         },
         {
           "departure": "17:36",
@@ -118,7 +118,7 @@ exit 0
           "plannedArrival": "19:38",
           "status": "unknown",
           "log": "unlogged",
-          "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured -1 min against it, not proof)"
+          "reason": "no booked first train named: the plan starts on S32 2367, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured -1 min against it, not proof)"
         }
       ]
     },
@@ -137,9 +137,9 @@ exit 0
             "IC 4238"
           ],
           "plannedArrival": "18:38",
-          "status": "delayed",
-          "delayMinutes": 60,
-          "log": "unlogged"
+          "status": "unknown",
+          "log": "unlogged",
+          "reason": "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
         },
         {
           "departure": "17:36",
@@ -150,7 +150,7 @@ exit 0
           "plannedArrival": "19:38",
           "status": "unknown",
           "log": "unlogged",
-          "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 0 min against it, not proof)"
+          "reason": "no booked first train named: the plan starts on S32 2367, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 0 min against it, not proof)"
         }
       ]
     },
@@ -159,8 +159,8 @@ exit 0
       "weekday": "sat",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "the actual arrival is unknown: no catchable alternative found from Antwerpen-Berchem in the Infrabel data for 2026-10-10",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM.",
+      "reason": "no booked first train named: the plan starts on S32 2367, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the actual arrival is unknown: no catchable alternative found from Antwerpen-Berchem in the Infrabel data for 2026-10-10",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-10-10 --from Puurs --to Turnhout --dep 17:36 --train FIRSTTRAIN` and rerun. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM.",
       "candidates": [
         {
           "departure": "17:36",
@@ -174,7 +174,7 @@ exit 0
           "plannedArrival": "21:54",
           "status": "unknown",
           "log": "unlogged",
-          "reason": "the actual arrival is unknown: no catchable alternative found from Antwerpen-Berchem in the Infrabel data for 2026-10-10"
+          "reason": "no booked first train named: the plan starts on S32 2367, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the actual arrival is unknown: no catchable alternative found from Antwerpen-Berchem in the Infrabel data for 2026-10-10"
         }
       ]
     },

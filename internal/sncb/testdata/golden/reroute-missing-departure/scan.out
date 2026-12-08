@@ -61,8 +61,8 @@ exit 0
       "weekday": "wed",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: S32 2364 at Antwerpen-Zuid (planned departure 15:07:00, no official time)",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
+      "reason": "no booked first train named: the plan starts on IC 3035, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the alternative search skipped stops with a planned time but no official one, so a faster route through them cannot be ruled out: S32 2364 at Antwerpen-Zuid (planned departure 15:07:00, no official time)",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-09-16 --from Veurne --to Antwerpen-Berchem --dep 13:01 --train FIRSTTRAIN` and rerun. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals."
     }
   ],
   "attribution": [

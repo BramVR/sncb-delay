@@ -86,9 +86,13 @@ exit 0
   "delayMinutes": 2,
   "delaySeconds": 149,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "no booked first train named: the plan starts on IC 2810, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
+    ],
+    "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-09-09 --from Gent-Sint-Pieters --to Brussel-Noord --dep 11:41 --train FIRSTTRAIN` and rerun."
+    ]
   },
   "missedConnections": [],
   "fastestAlternative": null,

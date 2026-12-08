@@ -68,8 +68,9 @@ type ActualsStatus struct {
 
 // rulesVersion says which rules computed a check@1 document. 2: the store reads actual times in the
 // repeated autumn hour as missing. 3: a flex ticket gets the frequent-delays track. 4: the plan starts on
-// the booked first train the traveller names (query.train, named by query.trainSource), and claim holds
-// that train against the travel log now (claimRefusal). Documents without it predate 2.
+// the booked first train the traveller names (query.train, named by query.trainSource), without which no
+// result is definite, and claim holds that train against the travel log now (claimRefusal). Documents
+// without it predate 2.
 const rulesVersion = 4
 
 // certaintyRulesVersion is the first rulesVersion whose certainty claim trusts as computed, save the
@@ -444,6 +445,9 @@ type measured struct {
 	unusable                    []string
 	observed                    *observation
 	fasterSearchFailure         string
+	// firstTrain is the plan's first train; booked the booked first train the traveller named when the plan
+	// starts on it, "" otherwise; confirm the log command that names one for the trip.
+	firstTrain, booked, confirm string
 }
 
 // computed is the arrival of the trains taken by their own times, nil when they have none.
@@ -456,6 +460,12 @@ type observation struct {
 func certaintyOf(m measured) Certainty {
 	reasons := []string{}
 	steps := newSet()
+	// Only the first train on the traveller's ticket says which train leaving --dep was theirs (#57): a
+	// reply can leave a train out, so no count of the trains leaving that minute settles it, one included.
+	if m.booked == "" {
+		reasons = append(reasons, fmt.Sprintf("no booked first train named: the plan starts on %s, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket", m.firstTrain))
+		steps.add(fmt.Sprintf("Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `%s --train FIRSTTRAIN` and rerun.", m.confirm))
+	}
 	// No actual arrival, no proof of any delay.
 	switch {
 	case m.actualArrival != nil:
@@ -945,7 +955,12 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
 		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
 	}
-	out.Certainty = certaintyOf(measured{q.date, plan.basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
+	booked := ""
+	if train.name != "" && startsOn(plan.journey, train.name) {
+		booked = train.name
+	}
+	out.Certainty = certaintyOf(measured{q.date, plan.basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure,
+		first.Train, booked, logCommand("confirm", q.date, route{q.from, q.to, q.dep}, ctx.storeFlag)})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

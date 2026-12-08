@@ -268,8 +268,8 @@ func TestUncertainRescanKeepsADefiniteResult(t *testing.T) {
 	maps.Copy(served, goldenStepNamed(t, "check-antoing").Served)
 	d.Fetch = fixtureFetch(t, served, false, nil)
 	mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, d, 0)
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-09-04", "--train", "L 4881"}, trip...), d, 0)
 	mustRun(t, scanDay, d, 0)
-	mustRun(t, append([]string{"log", "confirm", "--date", "2026-09-04"}, trip...), d, 0)
 	read := func() []map[string]any {
 		return []map[string]any{
 			mustRun(t, []string{"log", "show"}, d, 0),

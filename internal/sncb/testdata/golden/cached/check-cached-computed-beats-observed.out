@@ -134,9 +134,13 @@ exit 0
   "delayMinutes": 2,
   "delaySeconds": 120,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
+    ],
+    "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-10-15 --from Puurs --to Turnhout --dep 17:06 --train FIRSTTRAIN` and rerun."
+    ]
   },
   "missedConnections": [],
   "fastestAlternative": null,

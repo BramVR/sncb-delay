@@ -20,21 +20,21 @@ exit 0
   "caveat": "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming.",
   "summary": {
     "dates": 5,
-    "delayed": 2,
+    "delayed": 1,
     "delayed60": 1,
-    "ok": 1,
-    "unknown": 1,
+    "ok": 0,
+    "unknown": 3,
     "noDeparture": 1,
     "log": {
-      "confirmed": 0,
+      "confirmed": 1,
       "skipped": 0,
-      "unlogged": 5
+      "unlogged": 4
     }
   },
   "claims": [
     {
       "date": "2026-10-07",
-      "log": "unlogged",
+      "log": "confirmed",
       "deadlinePassed": false,
       "actualArrival": "2026-10-07T19:38:24+02:00",
       "delaySeconds": 3624,
@@ -99,7 +99,8 @@ exit 0
       "notes": [
         "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
         "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
-        "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+        "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+        "Planned on S32 2567, the train the travel log (log confirm --train) names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
       ]
     }
   ],
@@ -108,14 +109,13 @@ exit 0
     "thresholdMinutes": 30,
     "requiredDelays": 10,
     "windowMonths": 6,
-    "count": 2,
+    "count": 1,
     "dates": [
-      "2026-10-06",
       "2026-10-07"
     ],
     "bestWindow": {
-      "count": 2,
-      "first": "2026-10-06"
+      "count": 1,
+      "first": "2026-10-07"
     },
     "reached": false,
     "conditions": [
@@ -131,33 +131,18 @@ exit 0
     {
       "date": "2026-10-05",
       "weekday": "mon",
-      "delayMinutes": 1,
-      "delaySeconds": 70,
-      "plannedArrival": "18:38",
-      "actualArrival": "18:39",
-      "trainsTaken": [
-        "S32 2567",
-        "IC 4238"
-      ],
-      "basis": "irail-timetable",
-      "status": "ok",
-      "log": "unlogged"
+      "status": "unknown",
+      "log": "unlogged",
+      "reason": "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-10-05 --from Puurs --to Turnhout --dep 17:06 --train FIRSTTRAIN` and rerun."
     },
     {
       "date": "2026-10-06",
       "weekday": "tue",
-      "delayMinutes": 59,
-      "delaySeconds": 3588,
-      "plannedArrival": "18:38",
-      "actualArrival": "19:37",
-      "trainsTaken": [
-        "S32 2367",
-        "IC 4239"
-      ],
-      "basis": "irail-timetable",
-      "status": "delayed",
+      "status": "unknown",
       "log": "unlogged",
-      "reached60": false
+      "reason": "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06 --train FIRSTTRAIN` and rerun."
     },
     {
       "date": "2026-10-07",
@@ -172,7 +157,7 @@ exit 0
       ],
       "basis": "irail-timetable",
       "status": "delayed",
-      "log": "unlogged",
+      "log": "confirmed",
       "reached60": true
     },
     {

@@ -7,6 +7,8 @@ exit 0
     "from": "Puurs",
     "to": "Antwerpen-Berchem",
     "dep": "01:40",
+    "train": "S32 2599",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
     "offline": false
@@ -131,5 +133,7 @@ exit 0
       "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
     }
   ],
-  "notes": []
+  "notes": [
+    "Planned on S32 2599, the train --train names: of the connections departing at 01:40, the earliest planned arrival that starts on it."
+  ]
 }

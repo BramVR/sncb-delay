@@ -94,7 +94,7 @@ For a traveller who missed the usual train or does not know the exact time, `--w
 
 The examples in this README use one sample route, Puurs to Turnhout, the route the test fixtures were recorded on. Any route works.
 
-Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex`, run on 2026-12-06 with nothing cached (golden `check-no-realtime.out`). iRail has no realtime for that date any more, so the tool says so instead of reporting 0 minutes:
+Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --train "S32 2567"`, run on 2026-12-06 with nothing cached (golden `check-no-realtime.out`). iRail has no realtime for that date any more, so the tool says so instead of reporting 0 minutes:
 
 <!-- golden: nostore/check-no-realtime.out -->
 ```json
@@ -106,6 +106,8 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
     "from": "Puurs",
     "to": "Turnhout",
     "dep": "17:06",
+    "train": "S32 2567",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
     "offline": false
@@ -237,7 +239,8 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
   "notes": [
     "Actual arrival delay unknown for: S32 2567.",
     "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
-    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed.",
+    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
   ]
 }
 ```
@@ -441,7 +444,7 @@ A saved check measured the train it planned on: `query.train`, named by `--train
 
 `claim` trusts iRail's reply to match the stations queried, as `scan` does: it reads the log entry of the route its check queried. Not supported: a station list that gives an existing name to another station, after which a claim can read that name as the new station (see [travel log](#travel-log)).
 
-Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --delay "S32 2567=25" --delay "IC 4239=0" | sncb-delay claim --format text` (golden `claim-text.out`):
+Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --train "S32 2567" --delay "S32 2567=25" --delay "IC 4239=0" | sncb-delay claim --format text` (golden `claim-text.out`):
 
 <!-- golden: nostore/claim-text.out -->
 ```text
@@ -503,7 +506,7 @@ Puts every claim of a period in one document for filing by hand (`sncb-delay/cla
 
 `--format text` prints the same as sections of `key: value` lines, each form exactly as `claim --format text` prints it. Exit 0 whenever the pack is built, with forms or without.
 
-Real output of `sncb-delay claim pack --profile commute --since 2026-10-01 --until 2026-10-31 --format text` on the recorded October 2026 data, with a season profile on Puurs → Turnhout 17:06, a scan of 5 to 12 October and 7 and 12 October confirmed (golden `pack-text.out`):
+Real output of `sncb-delay claim pack --profile commute --since 2026-10-01 --until 2026-10-31 --format text` on the recorded October 2026 data, with a season profile on Puurs → Turnhout 17:06 whose leg names its first train S32 2567 (`--train`), a scan of 5 to 12 October and 7 and 12 October confirmed (golden `pack-text.out`):
 
 <!-- golden: claim-pack/pack-text.out -->
 ```text

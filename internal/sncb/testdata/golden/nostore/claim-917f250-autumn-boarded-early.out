@@ -2,14 +2,14 @@ exit 3
 {
   "error": {
     "code": "claim_not_eligible",
-    "message": "not claiming: the result is not definite: the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check; the saved check predates rulesVersion 4, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check; pass --force to print the values anyway",
+    "message": "not claiming: the result is not definite: the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check; the saved check predates rulesVersion 4, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check; pass --force to print the values anyway",
     "actualArrival": "2026-10-25T04:30:00+01:00",
     "delayMinutes": 60,
     "certainty": {
       "definite": false,
       "reasons": [
         "the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check",
-        "the saved check predates rulesVersion 4, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check"
+        "the saved check predates rulesVersion 4, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check"
       ]
     }
   }

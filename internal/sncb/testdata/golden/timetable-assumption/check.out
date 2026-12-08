@@ -101,9 +101,11 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
+      "no booked first train named: the plan starts on IC 9101, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
       "the computed arrival (11:20) assumes L 9104 ran on time: no actual time for them on 2026-12-05"
     ],
     "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-05 --from Antwerpen-Berchem --to Turnhout --dep 10:00 --train FIRSTTRAIN` and rerun.",
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for L 9104."
     ]
   },

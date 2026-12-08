@@ -462,6 +462,7 @@ type savedCheck struct {
 	departure    string
 	arrival      string
 	actual       *string
+	train        string // query.train: the booked first train check planned on, "" for none
 }
 
 var isoInstant = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$`)
@@ -514,16 +515,21 @@ func touchesRepeatedHour(fromMs, toMs int64) bool {
 }
 
 // certaintyOf: a document is judged as check computed it, plus what its rules could not see. Before
-// rulesVersion 4 check planned on the earliest arrival among the trains leaving --dep and never said
-// another left then, and no document shows it reliably: a reroute's origin may be spelled another way
-// (Anvers-Berchem), and a train arriving with the plan, or one not in the reply, leaves no trace. So no
-// such document is definite until check reruns; claim --force still overrides.
+// rulesVersion 4 check planned on the earliest arrival among the trains leaving --dep, and nothing in the
+// document says which train the traveller was booked on. From 4 on only a check planned on a named booked
+// first train (query.train) is definite, so an edited one without it is not. Either way claim --force
+// still overrides.
 func (s savedCheck) certaintyOf() (any, bool, []string) {
 	certainty, definite, reasons := s.legacyCertainty()
-	if s.rulesVersion != nil && *s.rulesVersion >= trainRulesVersion {
+	why := fmt.Sprintf("the saved check predates rulesVersion %d, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check", trainRulesVersion)
+	switch {
+	case s.rulesVersion == nil || *s.rulesVersion < trainRulesVersion:
+	case s.train == "" && definite:
+		why = "the saved check names no booked first train (query.train); rerun check with --train FIRSTTRAIN"
+	default:
 		return certainty, definite, reasons
 	}
-	added := append(slices.Clone(reasons), fmt.Sprintf("the saved check predates rulesVersion %d, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check", trainRulesVersion))
+	added := append(slices.Clone(reasons), why)
 	return Obj{{"definite", false}, {"reasons", added}}, false, added
 }
 
@@ -768,6 +774,7 @@ func parseCheck(text string) (claimable, error) {
 			c.claimDeadline, _ = field(t, "claimDeadline")
 		}
 	}
+	saved.train = c.train
 	c.certainty, c.definite, c.reasons = saved.certaintyOf()
 	return c, nil
 }

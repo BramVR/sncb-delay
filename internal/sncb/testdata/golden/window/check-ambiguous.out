@@ -15,9 +15,9 @@ exit 2
           "IC 4238"
         ],
         "plannedArrival": "18:38",
-        "status": "ok",
-        "delayMinutes": 0,
-        "log": "unlogged"
+        "status": "unknown",
+        "log": "unlogged",
+        "reason": "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
       },
       {
         "departure": "17:36",
@@ -28,7 +28,7 @@ exit 2
         "plannedArrival": "19:38",
         "status": "unknown",
         "log": "unlogged",
-        "reason": "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 2 min against it, not proof)"
+        "reason": "no booked first train named: the plan starts on S32 2367, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 2 min against it, not proof)"
       },
       {
         "departure": "18:06",
@@ -37,9 +37,9 @@ exit 2
           "IC 4239"
         ],
         "plannedArrival": "19:38",
-        "status": "ok",
-        "delayMinutes": 2,
-        "log": "unlogged"
+        "status": "unknown",
+        "log": "unlogged",
+        "reason": "no booked first train named: the plan starts on S32 2568, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
       }
     ],
     "nextSteps": [

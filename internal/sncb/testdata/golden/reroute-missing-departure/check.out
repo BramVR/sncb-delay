@@ -7,6 +7,8 @@ exit 0
     "from": "Veurne",
     "to": "Antwerpen-Berchem",
     "dep": "13:01",
+    "train": "IC 3035",
+    "trainSource": "flag",
     "ticket": "single",
     "minTransfer": 12,
     "offline": false
@@ -131,6 +133,7 @@ exit 0
     }
   ],
   "notes": [
-    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv)."
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv).",
+    "Planned on IC 3035, the train --train names: of the connections departing at 13:01, the earliest planned arrival that starts on it."
   ]
 }

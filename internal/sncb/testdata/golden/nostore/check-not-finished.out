@@ -125,9 +125,11 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
+      "no booked first train named: the plan starts on S32 2559, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
       "the journey has not finished yet (forecast arrival 11:57)"
     ],
     "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-06 --from Puurs --to Turnhout --dep 09:06 --train FIRSTTRAIN` and rerun.",
       "Rerun after arrival."
     ]
   },

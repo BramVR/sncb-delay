@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
-  "warning": "forced: the result is not definite: the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check; the saved check predates rulesVersion 4, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check",
+  "warning": "forced: the result is not definite: the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check; the saved check predates rulesVersion 4, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check",
   "form": {
     "travelDate": "2026-10-25",
     "from": "Hove",

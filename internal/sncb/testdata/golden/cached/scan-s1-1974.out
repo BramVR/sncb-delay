@@ -61,8 +61,8 @@ exit 0
       "weekday": "sun",
       "status": "unknown",
       "log": "unlogged",
-      "reason": "the actual arrival is unknown: no usable actual time for S1 1974 in the Infrabel data for 2026-10-25",
-      "nextStep": "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+      "reason": "no booked first train named: the plan starts on S1 1974, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket; the actual arrival is unknown: no usable actual time for S1 1974 in the Infrabel data for 2026-10-25",
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-10-25 --from Hove --to Antwerpen-Centraal --dep 01:47 --train FIRSTTRAIN` and rerun. Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
     }
   ],
   "attribution": [

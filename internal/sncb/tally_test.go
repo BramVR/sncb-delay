@@ -85,18 +85,19 @@ func tally(t *testing.T, d Deps, extra ...string) map[string]any {
 	return mustRun(t, append(append([]string{"tally"}, corridorA...), extra...), d, 0)
 }
 
-// Acceptance 1 and 2 on the recorded October 2026 data: Puurs → Turnhout 17:06 is definite on
-// 2026-10-05 (1 min), 10-06 (59 min, arrival 19:37:48) and 10-07 (60 min, 19:38:24). The return
+// Acceptance 1 and 2 on the recorded October 2026 data: Puurs → Turnhout 17:06, logged with its first
+// train S32 2567, is definite on 2026-10-05 (1 min), 10-06 (59 min, arrival 19:37:48) and 10-07 (60 min,
+// 19:38:24). The return
 // Turnhout → Puurs 19:21 has no recorded iRail answer and no direct train in the Infrabel slice, so
 // every scan date is unknown, saved as not definite. No 30+ minute return delay exists in the fixtures.
 func TestTallyRealCorridorBothDirections(t *testing.T) {
 	d := octoberDeps(t)
-	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
-	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, backTrip...), d, 0)
 	for _, date := range []string{"2026-10-05", "2026-10-06", "2026-10-07"} {
-		mustRun(t, append([]string{"log", "confirm", "--date", date}, fixtureTrip...), d, 0)
+		mustRun(t, append([]string{"log", "confirm", "--date", date, "--train", "S32 2567"}, fixtureTrip...), d, 0)
 		mustRun(t, append([]string{"log", "confirm", "--date", date}, backTrip...), d, 0)
 	}
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, backTrip...), d, 0)
 	doc := tally(t, d, "--since", "2026-10-01", "--until", "2026-10-31")
 	// Each outward arrives after its confirmed 19:21 return was due, and follows the previous day's
 	// 19:21, whose arrival is unknown. Those returns were never scanned, so each pair is unsettled and
