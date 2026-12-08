@@ -200,6 +200,33 @@ func TestPackSkipsUnconfirmedAndUncertain(t *testing.T) {
 	}
 }
 
+// A confirmed trip whose log names a train neither planned nor taken in the check gets no form: the
+// log or the check is wrong. A logged train in either list, spelt in any case or spacing, keeps it.
+func TestPackLoggedTrain(t *testing.T) {
+	d := depsAt(t, packDeps(t, nil), "2026-11-20T09:00:00+01:00")
+	pack := func(train string) map[string]any {
+		mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-07", "--train", train}, fixtureTrip...), d, 0)
+		return mustRun(t, []string{"claim", "pack", "--since", "2026-10-01"}, d, 0)
+	}
+	want := claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "single"}, fixtureTrip...))
+	for _, train := range []string{"IC 4238", "ic  4238", "S32 2367"} { // planned; planned, other spelling; taken
+		if doc := pack(train); !reflect.DeepEqual(doc["occasional"], []any{want}) || len(listOf(t, doc, "skipped")) != 0 {
+			t.Errorf("train %q: %v", train, doc)
+		}
+	}
+	doc := pack("IC 9999")
+	skipped := listOf(t, doc, "skipped")
+	if len(doc["occasional"].([]any)) != 0 || len(skipped) != 1 || skipped[0]["date"] != "2026-10-07" ||
+		!reflect.DeepEqual(skipped[0]["reasons"], []any{"the travel log names train IC 9999, which is neither in the check's planned trains (S32 2567 -> IC 4238) nor in its trains taken (S32 2367 -> IC 4239)"}) ||
+		skipped[0]["nextStep"] != "rerun `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket single` and compare its trains with the one taken; if the log names the wrong train, run `sncb-delay log confirm --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train TRAIN` with the train taken, then rerun claim pack" {
+		t.Errorf("logged IC 9999: %v", doc)
+	}
+	// claim on its own does not read the logged train.
+	if got := claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "single"}, fixtureTrip...)); !reflect.DeepEqual(got, want) {
+		t.Errorf("claim: %v", got)
+	}
+}
+
 // Acceptance 4: the pack calls iRail only through check, never belgiantrain.be, and runs no check
 // for a trip whose 3-month claim deadline has passed.
 func TestPackRequests(t *testing.T) {
