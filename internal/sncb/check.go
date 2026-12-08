@@ -340,12 +340,13 @@ func carries(j Journey, train string) bool {
 // startsOn reports whether j's first train is train.
 func startsOn(j Journey, train string) bool { return trainKey(j.Legs[0].Train) == trainKey(train) }
 
-// ownID is a train's identity within its source: iRail's vehicle id, Infrabel's type and number
-// (iRail's IC 1001 and L 1001 are two trains).
+// ownID is a train's identity within its source: iRail's vehicle id (iRail's IC 1001 and L 1001 are two
+// trains), Infrabel's run number, the one key of a day's runs. Never a label: the day labels a run as
+// the plan's iRail label once the plan names it (S1 1001), as its own relation before (S 1001).
 func ownID(l Leg) string {
 	switch {
 	case strings.HasPrefix(l.VehicleID, "infrabel:"):
-		return "infrabel " + trainKey(l.Train)
+		return "infrabel " + strings.TrimPrefix(l.VehicleID, "infrabel:")
 	case l.VehicleID != "":
 		return "irail " + l.VehicleID
 	}
