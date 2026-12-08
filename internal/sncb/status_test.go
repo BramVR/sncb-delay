@@ -226,6 +226,45 @@ func TestStatusDefiniteScanSettlesOnlyAnUnnamedTrain(t *testing.T) {
 	}
 }
 
+// A scan saved before #51 could be definite with no measured delay: it settles nothing.
+func TestStatusLegacyDefiniteScanWithoutDelaySettlesNothing(t *testing.T) {
+	d := statusDeps(t)
+	mustRun(t, []string{"log", "confirm", "--date", "2026-12-04", "--from", outward.from, "--to", outward.to, "--dep", outward.dep}, d, 0)
+	l, err := openLog(d.StoreDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.saveScans(outward, scanAttempts{checked: []scanRecord{{"2026-12-04", nil, true, false, nil, nil}}}, "2026-12-06T08:00:00.000Z"); err != nil {
+		t.Fatal(err)
+	}
+	l.close()
+	if got := certificateKeys(listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow")); !reflect.DeepEqual(got, []string{"2026-12-04 Alpha>Beta"}) {
+		t.Errorf("certificateWindow: %v", got)
+	}
+}
+
+// On a stored day, a named train's first step settles it only by a definite check that took that train.
+func TestStatusNamedTrainNeedsItsOwnDefiniteCheck(t *testing.T) {
+	d := statusDeps(t)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "single",
+		"--leg", "out", "--from", outward.from, "--to", outward.to, "--dep", outward.dep}, d, 0)
+	mustRun(t, []string{"log", "confirm", "--date", "2026-12-02", "--profile", "commute", "--train", "IC 2309"}, d, 0)
+	writeStatusDay(t, d, "2026-12-02", d1Dataset)
+	for _, it := range listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow") {
+		step := toStrings(it["nextSteps"])[0]
+		switch it["date"] {
+		case "2026-12-02":
+			if step != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single` first: if it is definite and its trainsTaken include IC 2309, no certificate is needed." {
+				t.Errorf("named train: %s", step)
+			}
+		case "2026-12-03":
+			if strings.Contains(step, "trainsTaken") {
+				t.Errorf("unnamed trip: %s", step)
+			}
+		}
+	}
+}
+
 // statusFixture: a weekday profile with two legs, a weekend trip outside it, and the travel log
 // entries and scans that rule trips in or out of the certificate window.
 func statusFixture(t *testing.T) Deps {

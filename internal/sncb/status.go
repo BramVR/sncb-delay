@@ -240,7 +240,8 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 			continue
 		}
 		t := add(s.date, s.key, s.route)
-		t.scanned, t.definite = true, s.definite
+		// A scan saved before #51 could be definite with no measured delay; that proves nothing.
+		t.scanned, t.definite = true, s.definite && s.delayMinutes != nil
 	}
 	return trips, nil
 }
@@ -310,15 +311,20 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		if t.price != nil {
 			command += " --price " + numString(*t.price)
 		}
+		// A named train is settled only by a definite check that took it, never by any definite check.
+		settles := "it is definite"
+		if len(it.Trains) > 0 {
+			settles += " and its trainsTaken include " + train
+		}
 		switch {
 		case unmatched:
-			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` first: if it is definite and its trainsTaken include %s, no certificate is needed.", command, storeArg, train))
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` first: if %s, no certificate is needed.", command, storeArg, settles))
 		case day.State == dayPresent:
 			scanHint := ""
-			if it.Profile != "" {
+			if it.Profile != "" && len(it.Trains) == 0 {
 				scanHint = " (or scan the profile)"
 			}
-			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s`%s first: if it is definite, no certificate is needed.", command, storeArg, scanHint))
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s`%s first: if %s, no certificate is needed.", command, storeArg, scanHint, settles))
 		case len(it.Trains) == 0:
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` to read the planned train numbers (or take them from your ticket or journey planner if check fails).", command, storeArg))
 		}
