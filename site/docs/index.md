@@ -77,7 +77,7 @@ Excerpt: a few top-level fields of the output
 ```json
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-10-07",
     "from": "Puurs",
@@ -367,7 +367,7 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                    (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
-                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
@@ -955,7 +955,7 @@ The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/s
 
 - `0`: success, also when actuals are unavailable.
 - `1`: usage or input error, iRail, store or station error, or `not_published`.
-- `2`: no matching departure (`no_matching_departure`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
+- `2`: no matching departure (`no_matching_departure`), a named train that does not leave then and was not taken (`no_matching_train`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
 - `3`: `claim` refused (`claim_not_eligible`).
 
 Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines). The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.

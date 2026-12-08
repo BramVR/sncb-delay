@@ -291,7 +291,7 @@ go run . --help            # or run without building
         <summary>Full check output for 2026-10-07</summary>
         <pre tabindex="0" aria-label="Full check output" data-lang="json" data-example="check-2026-10-07">{
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-10-07",
     "from": "Puurs",
@@ -578,7 +578,7 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                    (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
-                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
@@ -1153,7 +1153,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <ul>
         <li><code>0</code>: success, also when actuals are unavailable.</li>
         <li><code>1</code>: usage or input error, iRail, store or station error, or <code>not_published</code>.</li>
-        <li><code>2</code>: no matching departure (<code>no_matching_departure</code>), an ambiguous one (<code>ambiguous_departure</code>), or several in a departure window (<code>ambiguous_window</code>).</li>
+        <li><code>2</code>: no matching departure (<code>no_matching_departure</code>), a named train that does not leave then and was not taken (<code>no_matching_train</code>), an ambiguous one (<code>ambiguous_departure</code>), or several in a departure window (<code>ambiguous_window</code>).</li>
         <li><code>3</code>: <code>claim</code> refused (<code>claim_not_eligible</code>).</li>
       </ul>
       <p>Errors print <code>{"error": {"code", "message"}}</code> on stdout (a <code>claim --format text</code> refusal prints the same as text lines). The <a href="../agents/">page for AI agents</a> lists the schemas, the error codes and the rules an agent must follow.</p>

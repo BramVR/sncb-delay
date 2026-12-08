@@ -8,7 +8,7 @@
 - `claim-text`: `--format text` prints the same values as `key: value` lines (lists joined ` -> `, null `unknown`, `WARNING: forced: ...` when forced). A refusal prints as text too, still exit 3: `error: claim_not_eligible`, `message:`, one `reason:` per `certainty.reasons` and one `nextStep:` per `certainty.nextSteps`, and `log:` when the travel log refused. Other errors print JSON in either format.
 - `claim-refused`: below 60, unknown arrival, or not definite (its message lists `certainty.reasons`): exit 3.
 - `claim-force`: `--force` prints the values anyway with a warning.
-- `claim-legacy`: documents saved by older versions (no `rulesVersion`, no `certainty`, `infrabel-planned` basis, a window touching the autumn repeated hour, an arrival more than 12 h from the plan) are judged by the rules in `CHANGELOG.md`.
+- `claim-legacy`: documents saved by older versions (no `rulesVersion`, no `certainty`, `infrabel-planned` basis, a window touching the autumn repeated hour, an arrival more than 12 h from the plan, below `rulesVersion` 4 a `fastestAlternative` leaving the planned origin in the planned departure minute on another train) are judged by the rules in `CHANGELOG.md`.
 - `claim-log`: a skipped trip, or an unlogged trip that a scan covered, exits 3 with `error.log` and the `log` command to run; a check no scan covered claims as before. The entry is looked up by the check's `query` route; with `points.json` in the store any name of one Infrabel point finds it. See [log](log.md).
 - `claim-input-errors`: not JSON, an error result or not a check `invalid_check`, missing file `input_error`, bad `--format` `usage`, unreadable travel log `store_error`: exit 1.
 

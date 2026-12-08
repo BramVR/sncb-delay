@@ -34,7 +34,7 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                    (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
-                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
@@ -113,8 +113,8 @@ Every top-level field of each schema. The build checks these lists against the r
 | Field | Meaning |
 | --- | --- |
 | `schema` | `"sncb-delay/check@1"` |
-| `rulesVersion` | Integer, currently 3: the rules that computed the document. `claim` trusts the `certainty` of version 2 and later. Older documents have none and are judged by the legacy rules. |
-| `query` | The trip as asked: date, stations, departure, ticket, minimum transfer, offline flag. |
+| `rulesVersion` | Integer, currently 4: the rules that computed the document. `claim` trusts the `certainty` of version 2 and later, and below 4 adds one rule for a reroute onto another train leaving the planned minute. Older documents have none and are judged by the legacy rules. |
+| `query` | The trip as asked: date, stations, departure, the traveller's train (`train`, from `--train` or the travel log, only when named), ticket, minimum transfer, offline flag. |
 | `planned` | The planned itinerary and its legs; `basis` is `irail`, `irail-timetable` or `infrabel-planned`. |
 | `actuals` | Whether actual times are available, their sources, what was tried, and the official evidence per train. |
 | `actualArrival` | When the traveller arrived, or `null` when unknown. |
@@ -217,6 +217,7 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
 | Code | Exit | What to do |
 | --- | --- | --- |
 | `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
+| `no_matching_train` | 2 | The named train (`--train` or `log confirm --train`) neither leaves at `--dep` nor is among the trains taken. Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
 | `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
 | `ambiguous_window` | 2 | Several departures in the window and none confirmed: show `error.candidates` and ask which one the traveller boarded. Never pick one. |
 | `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |
