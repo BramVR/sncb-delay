@@ -184,6 +184,22 @@ func TestNamedTransferSharedByAnotherFirstTrain(t *testing.T) {
 	}
 }
 
+// Finding 7: --train names a train on no connection leaving --dep, and the search for alternatives
+// failed, so nothing shows it was not a reroute: an iRail failure, not no_matching_train.
+func TestNamedTrainWithFailedRerouteSearch(t *testing.T) {
+	ic1001 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720)
+	d := ttIrail(ttDeps(t), func(from string) []any {
+		if from == ttTrip.from {
+			return []any{ttConnection(ic1001)}
+		}
+		return nil
+	})
+	code, doc, _ := ttCheck(t, d, ttTrip, "--train", "IC 1002")
+	if code != 1 || errorCode(doc) != "irail_error" || !strings.Contains(errorMessage(doc), "check cannot tell whether it was a reroute") {
+		t.Errorf("exit %d %v", code, doc)
+	}
+}
+
 // Finding 6: Infrabel's plan of a minute keeps main's choices. One run leaving Berchem at 02:03 at both
 // autumn offsets is ambiguous; a direct train and a transfer both due 08:30 plan on the direct one,
 // the combined search's pick.

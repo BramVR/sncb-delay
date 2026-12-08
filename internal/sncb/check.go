@@ -209,6 +209,14 @@ func noMatchingTrain(q checkQuery, train namedTrain, departing []Journey, taken 
 	return e
 }
 
+// trainUnresolved: the named train is on no connection leaving --dep, and a search that could not finish
+// left open whether the traveller was rerouted onto it.
+func trainUnresolved(q checkQuery, train namedTrain, code, why, step string) *CliError {
+	return cliError(code,
+		fmt.Sprintf("no connection from %s to %s departing at %s on %s includes %s, the train %s names, and %s, so check cannot tell whether it was a reroute", q.from, q.to, q.dep, q.date, train.name, train.source, why),
+		KV{"train", train.name}, KV{"nextSteps", []string{step}})
+}
+
 func noMatch(q checkQuery, nearest []Journey) *CliError {
 	e := cliError("no_matching_departure", fmt.Sprintf("no connection from %s to %s departs at %s on %s", q.from, q.to, q.dep, q.date), KV{"nearest", nearestList(nearest)})
 	e.Exit = 2
@@ -845,9 +853,15 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		fasterSearchFailure = ce.Message
 	}
 	if takenOnly && !slices.ContainsFunc(ev.TrainsTaken, func(t string) bool { return trainKey(t) == trainKey(train.name) }) {
+		switch {
 		// Infrabel's planned times lack a canceled train, so without iRail the named one may be it.
-		if irailFailure != "" {
+		case irailFailure != "":
 			return nil, itineraryUnknown(q, train.name, irailFailure, day.nearest(fromPtcar, toPtcar, depMs, minTransfer))
+		// A search that failed or skipped stops proves no absence: the named train may be a reroute it missed.
+		case fasterSearchFailure != "":
+			return nil, trainUnresolved(q, train, "irail_error", fmt.Sprintf("iRail failed (%s) during the search for alternatives", fasterSearchFailure), "Rerun when iRail is reachable.")
+		case unusable.size() > 0:
+			return nil, trainUnresolved(q, train, "itinerary_unknown", "the alternative search skipped stops with a planned time but no official one ("+strings.Join(unusable.values(), "; ")+")", certificateStep)
 		}
 		return nil, noMatchingTrain(q, train, departing, ev.TrainsTaken, ctx.storeFlag)
 	}
