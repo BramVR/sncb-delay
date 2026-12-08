@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // status reads the store and the travel log, never the network, and never writes or creates either.
@@ -33,7 +35,7 @@ type coverageDay struct {
 
 // dayCoverage is the one place that decides a past day's state in the store.
 func dayCoverage(dir, date, today string) (coverageDay, error) {
-	dataset, err := storedHeader(dir, date)
+	dataset, err := storedDataset(dir, date)
 	if err != nil {
 		return coverageDay{}, err
 	}
@@ -47,6 +49,36 @@ func dayCoverage(dir, date, today string) (coverageDay, error) {
 		return coverageDay{Date: date, State: dayMissing}, nil
 	}
 	return coverageDay{Date: date, State: dayNotYetPublished, ExpectedPublication: expected}, nil
+}
+
+// coverageDays decides each date's state. Each day file is decoded in full, as check reads it, so a day
+// check would refuse is never present; the files are independent, so several decode at once (a full
+// day is about 2.4 MB of JSON).
+func coverageDays(dir string, dates []string, today string) ([]coverageDay, error) {
+	days := make([]coverageDay, len(dates))
+	errs := make([]error, len(dates))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(runtime.NumCPU(), 8, max(len(dates), 1)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				days[i], errs[i] = dayCoverage(dir, dates[i], today)
+			}
+		}()
+	}
+	for i := range dates {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	for _, err := range errs { // the earliest date's error, as a sequential read would report
+		if err != nil {
+			return nil, err
+		}
+	}
+	return days, nil
 }
 
 type ingestSuggestion struct {
@@ -217,7 +249,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		it.DaysLeft = daysFrom(today, it.LastDay)
 		it.CertificateURL = delayCertificateURL
 		it.FieldsToEnter = certificateFields{Date: it.Date}
-		train := "the train check names"
+		train := "the train check names (or your ticket or journey planner shows)"
 		if len(it.Trains) > 0 {
 			it.FieldsToEnter.Train, train = &it.Trains[0], it.Trains[0]
 		}
@@ -329,13 +361,16 @@ func runStatus(args []string, d Deps) (any, error) {
 	}
 
 	yesterday := addDays(today, -1)
-	byDate := map[string]coverageDay{}
+	var dates []string
 	for date := since; date <= min(until, yesterday); date = addDays(date, 1) {
-		day, err := dayCoverage(store, date, today)
-		if err != nil {
-			return nil, err
-		}
-		r.Coverage, byDate[date] = append(r.Coverage, day), day
+		dates = append(dates, date)
+	}
+	if r.Coverage, err = coverageDays(store, dates, today); err != nil {
+		return nil, err
+	}
+	byDate := map[string]coverageDay{}
+	for _, day := range r.Coverage {
+		byDate[day.Date] = day
 		switch {
 		case day.Dataset == "monthly":
 			r.Summary.Monthly++

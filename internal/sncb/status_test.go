@@ -149,6 +149,37 @@ func TestStatusCoverage(t *testing.T) {
 	}
 }
 
+// A day file whose header reads fine but whose trains do not is no data: check refuses it, so status
+// shows the day missing and suggests the ingest that replaces it.
+func TestStatusMalformedTrainsAreMissing(t *testing.T) {
+	d := statusDeps(t)
+	writeStatusDay(t, d, "2026-12-07", d1Dataset)
+	gz, _ := os.ReadFile(dayPath(d.StoreDir, "2026-12-07"))
+	text, _ := gunzip(gz)
+	broken := bytes.Replace(text, []byte(`"trains":[]`), []byte(`"trains":[42]`), 1)
+	if bytes.Equal(broken, text) {
+		t.Fatalf("no trains field to break in %s", text)
+	}
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	w.Write(broken)
+	w.Close()
+	os.WriteFile(dayPath(d.StoreDir, "2026-12-07"), out.Bytes(), 0o644)
+	mustRun(t, []string{"log", "confirm", "--date", "2026-12-07", "--from", outward.from, "--to", outward.to, "--dep", outward.dep}, d, 0)
+
+	doc := mustRun(t, []string{"status", "--since", "2026-12-07"}, d, 0)
+	if c := coverageOf(t, doc)["2026-12-07"]; c["state"] != "missing" {
+		t.Errorf("malformed day: %v", c)
+	}
+	if got := commands(t, doc); !reflect.DeepEqual(got, []string{"sncb-delay ingest --yesterday"}) {
+		t.Errorf("suggestedIngest: %v", got)
+	}
+	items := listOf(t, doc, "certificateWindow")
+	if len(items) != 1 || !strings.Contains(strings.Join(toStrings(items[0]["nextSteps"]), "\n"), "ticket or journey planner") {
+		t.Errorf("certificateWindow: %v", items)
+	}
+}
+
 // statusFixture: a weekday profile with two legs, a weekend trip outside it, and the travel log
 // entries and scans that rule trips in or out of the certificate window.
 func statusFixture(t *testing.T) Deps {

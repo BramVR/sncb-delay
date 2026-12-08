@@ -259,33 +259,6 @@ func storedDataset(dir, date string) (string, error) {
 	return "", nil
 }
 
-// storedHeader is storedDataset for a command that only lists days (status), four times faster on a
-// full day: it checks the gzip and the JSON and reads the header, but not each train's shape, which
-// a reader of the day still checks.
-func storedHeader(dir, date string) (string, error) {
-	gz, err := readOptional(dayPath(dir, date))
-	if err != nil || gz == nil {
-		return "", err
-	}
-	text, err := gunzip(gz)
-	if err != nil {
-		return "", nil
-	}
-	var h struct {
-		Schema     string          `json:"schema"`
-		Date       string          `json:"date"`
-		Dataset    *string         `json:"dataset"`
-		URL        *string         `json:"url"`
-		IngestedAt *string         `json:"ingestedAt"`
-		Trains     json.RawMessage `json:"trains"`
-	}
-	if json.Unmarshal(text, &h) != nil || h.Schema != daySchema || h.Date != date || h.Dataset == nil || h.URL == nil ||
-		h.IngestedAt == nil || len(h.Trains) == 0 || h.Trains[0] != '[' {
-		return "", nil
-	}
-	return *h.Dataset, nil
-}
-
 func gunzip(gz []byte) ([]byte, error) {
 	r, err := gzip.NewReader(bytes.NewReader(gz))
 	if err != nil {
