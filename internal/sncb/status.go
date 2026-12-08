@@ -209,7 +209,14 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 	if l == nil {
 		return trips, nil
 	}
-	inScope := func(id string) bool { _, ok := legs[id]; return legs == nil || ok }
+	// --profile scopes logged and scanned trips by its legs' directed station pairs: a window scan
+	// can confirm another departure on a leg, and that trip is still the profile's (labelled only on
+	// an exact match).
+	pairs := map[string]bool{}
+	for id := range legs {
+		pairs[stationPair(id)] = true
+	}
+	inScope := func(id string) bool { return legs == nil || pairs[stationPair(id)] }
 	entries, err := l.entries(from, to)
 	if err != nil {
 		return nil, err
@@ -236,6 +243,14 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 		t.scanned, t.definite = true, s.definite
 	}
 	return trips, nil
+}
+
+// stationPair is a route id without its departure.
+func stationPair(id string) string {
+	if i := strings.LastIndex(id, "\x1f"); i >= 0 {
+		return id[:i]
+	}
+	return id
 }
 
 // certificateItems keeps the trips a certificate can still help: not skipped and no definite check in
@@ -289,7 +304,11 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		}
 		switch {
 		case day.State == dayPresent:
-			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` (or scan the profile) first: if it is definite, no certificate is needed.", command, storeArg))
+			scanHint := ""
+			if it.Profile != "" {
+				scanHint = " (or scan the profile)"
+			}
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s`%s first: if it is definite, no certificate is needed.", command, storeArg, scanHint))
 		case len(it.Trains) == 0:
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` to read the planned train numbers (or take them from your ticket or journey planner if check fails).", command, storeArg))
 		}

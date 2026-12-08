@@ -180,6 +180,30 @@ func TestStatusMalformedTrainsAreMissing(t *testing.T) {
 	}
 }
 
+// --profile keeps a trip confirmed at another departure on one of its legs (a window scan finds those),
+// labelled only when the minute matches; the reverse direction and other pairs stay out.
+func TestStatusProfileKeepsAlternateDepartures(t *testing.T) {
+	d := statusDeps(t)
+	mustRun(t, []string{"profile", "add", "--name", "solo", "--ticket", "single", "--weekdays", "sat",
+		"--leg", "out", "--from", outward.from, "--to", outward.to, "--dep", outward.dep}, d, 0)
+	for _, r := range []route{{"Alpha", "Beta", "09:06"}, {"Beta", "Alpha", "09:06"}, weekend} {
+		mustRun(t, []string{"log", "confirm", "--date", "2026-12-04", "--from", r.from, "--to", r.to, "--dep", r.dep}, d, 0)
+	}
+	writeStatusDay(t, d, "2026-12-04", d1Dataset)
+	items := listOf(t, mustRun(t, []string{"status", "--profile", "solo"}, d, 0), "certificateWindow")
+	if got, want := certificateKeys(items), []string{"2026-12-04 Alpha>Beta", "2026-12-05 Alpha>Beta"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("certificateWindow: %v, want %v", got, want)
+	}
+	alternate, leg := items[0], items[1]
+	if _, labelled := alternate["profile"]; labelled || alternate["dep"] != "09:06" || alternate["log"] != "confirmed" || leg["leg"] != "out" {
+		t.Errorf("alternate %v, leg %v", alternate, leg)
+	}
+	// Not a profile trip, so no "scan the profile" on its stored day.
+	if step := toStrings(alternate["nextSteps"])[0]; strings.Contains(step, "scan the profile") || !strings.Contains(step, "--dep 09:06") {
+		t.Errorf("alternate first step: %s", step)
+	}
+}
+
 // statusFixture: a weekday profile with two legs, a weekend trip outside it, and the travel log
 // entries and scans that rule trips in or out of the certificate window.
 func statusFixture(t *testing.T) Deps {
