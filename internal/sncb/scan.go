@@ -343,7 +343,17 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 	for _, d := range dates {
 		var day ScanDay
 		for i := range d.cands {
-			d.cands[i].log = logged(route{q.From, q.To, d.cands[i].dep}, d.date).Status
+			c := &d.cands[i]
+			r := route{q.From, q.To, c.dep}
+			entry := logged(r, d.date)
+			c.log = entry.Status
+			// Before any candidate is projected, counted or resolved: a check of a train the log no longer
+			// names settles nothing.
+			if c.check != nil {
+				if moved := trainMoved(c.check, entry); moved != "" {
+					c.check, c.err = nil, cliError("train_moved", moved, KV{"nextSteps", []string{"rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}})
+				}
+			}
 		}
 		resolved := resolveWindow(d.windowChecks)
 		if q.Window == nil && len(d.cands) == 1 {
@@ -361,12 +371,7 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 			day.Log = resolved.log
 		default:
 			c := resolved.check
-			r := route{q.From, q.To, resolved.dep}
 			day = classify(d.date, c)
-			if moved := trainMoved(c, logged(r, d.date)); moved != "" {
-				day = ScanDay{Date: d.date, Weekday: weekdayOf(d.date), Status: "unknown", Reason: moved,
-					NextStep: "rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}
-			}
 			day.Log = resolved.log
 			if day.Status == "delayed" && *day.Reached60 {
 				form := claimForm(c.claimable())

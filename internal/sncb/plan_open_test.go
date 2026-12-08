@@ -183,3 +183,29 @@ func TestOtherOffsetSeenLaterKeepsTheResultOpen(t *testing.T) {
 		t.Errorf("both in the reply: exit %d %v", code, doc)
 	}
 }
+
+// Finding 8: the travel log moves from IC 1001 to IC 1002 while a window scan runs. The window's
+// candidate, checked on IC 1001, is shown unknown like the day, not delayed.
+func TestWindowCandidateOfAChangedLogIsNotSettled(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttDeps(t, ic1001, ic1002)
+	confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+	mustRun(t, append(confirm, "--train", "IC 1001"), d, 0)
+	changed := false
+	d = ttIrailAt(d, func(_, at string) []any {
+		if at > "0800" {
+			return []any{}
+		}
+		if !changed && at == "0800" {
+			changed = true
+			mustRun(t, append(confirm, "--train", "IC 1002"), d, 0)
+		}
+		return []any{ttConnection(ic1001), ttConnection(ic1002)}
+	})
+	scan := mustRun(t, []string{"scan", "--from", ttTrip.from, "--to", ttTrip.to, "--dep-from", "07:59", "--dep-to", "08:00", "--since", ttDate, "--until", ttDate}, d, 0)
+	day := listOf(t, scan, "days")[0]
+	candidate := day["candidates"].([]any)[0].(map[string]any)
+	if day["status"] != "unknown" || candidate["status"] != "unknown" || !strings.Contains(candidate["reason"].(string), "the log changed while scan ran") {
+		t.Errorf("day %v", day)
+	}
+}
