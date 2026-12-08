@@ -160,10 +160,6 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 				continue
 			}
 			for _, leg := range p.Legs {
-				// The spring-forward hour never happens, so no train left then and check rejects it.
-				if len(brusselsInstants(date, leg.Dep)) == 0 {
-					continue
-				}
 				r := route{leg.From, leg.To, leg.Dep}
 				// A leg that reads as an earlier one's route is that trip, under the earlier label.
 				if t := add(date, ids.routeID(r), r); t.item.Profile == "" {
@@ -211,7 +207,9 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 	items := []certificateItem{}
 	for _, t := range trips {
 		day := coverage[t.item.Date]
-		if t.item.Log == logSkipped || t.definite {
+		// The spring-forward hour never happens, so no train left then and check rejects the time,
+		// whichever source (profile, log confirm, scan) named it.
+		if t.item.Log == logSkipped || t.definite || len(brusselsInstants(t.item.Date, t.item.Dep)) == 0 {
 			continue
 		}
 		it := t.item
@@ -249,7 +247,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		case day.State == dayPresent:
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` (or scan the profile) first: if it is definite, no certificate is needed.", command, storeArg))
 		case len(it.Trains) == 0:
-			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` to read the planned train numbers.", command, storeArg))
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` to read the planned train numbers (or take them from your ticket or journey planner if check fails).", command, storeArg))
 		}
 		it.NextSteps = append(it.NextSteps,
 			fmt.Sprintf("Get the delay certificate at %s for %s, %s, by about %s.", delayCertificateURL, it.Date, train, it.LastDay),
@@ -313,13 +311,7 @@ func runStatus(args []string, d Deps) (any, error) {
 		return nil, usageError("status spans at most %d days", maxScanDays)
 	}
 	store, storeFlag := d.store(f.str("store")), f.str("store")
-	storeArg := ""
-	if storeFlag != nil {
-		storeArg = " --store " + shellQuote(*storeFlag)
-		if strings.HasPrefix(*storeFlag, "-") {
-			storeArg = " --store=" + shellQuote(*storeFlag)
-		}
-	}
+	storeArg := storeOption(storeFlag)
 	r := statusReport{Schema: statusSchema, Today: today, Since: since, Until: until, Coverage: []coverageDay{}}
 	var profiles []profile
 	if f.str("profile") != nil {

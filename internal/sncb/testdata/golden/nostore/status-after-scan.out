@@ -83,7 +83,7 @@ exit 0
       },
       "reason": "no official actuals for 2026-12-03 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); its check in the travel log is not definite",
       "nextSteps": [
-        "Run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06` to read the planned train numbers.",
+        "Run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06` to read the planned train numbers (or take them from your ticket or journey planner if check fails).",
         "Get the delay certificate at https://www.belgiantrain.be/nl/support/customer-service/delay-certificate for 2026-12-03, the train check names, by about 2026-12-10.",
         "Then run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values."
       ]
@@ -104,7 +104,7 @@ exit 0
       },
       "reason": "no official actuals for 2026-12-04 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); its check in the travel log is not definite",
       "nextSteps": [
-        "Run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06` to read the planned train numbers.",
+        "Run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06` to read the planned train numbers (or take them from your ticket or journey planner if check fails).",
         "Get the delay certificate at https://www.belgiantrain.be/nl/support/customer-service/delay-certificate for 2026-12-04, the train check names, by about 2026-12-11.",
         "Then run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values."
       ]

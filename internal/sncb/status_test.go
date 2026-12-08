@@ -211,7 +211,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 		t.Errorf("unlogged leg: %v", unknown)
 	}
 	if steps := toStrings(unknown["nextSteps"]); len(steps) != 3 ||
-		steps[0] != "Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers." {
+		steps[0] != "Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers (or take them from your ticket or journey planner if check fails)." {
 		t.Errorf("unlogged leg steps: %v", steps)
 	}
 	if r := unknown["reason"]; r != "no official actuals for 2026-12-01 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); no check of this trip in the travel log" {
@@ -279,7 +279,7 @@ func TestStatusText(t *testing.T) {
 		"certificateUrl: " + delayCertificateURL,
 		"certificate: 2026-12-05 Gamma -> Delta 10:15",
 		"train: unknown",
-		"nextStep: Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers.",
+		"nextStep: Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers (or take them from your ticket or journey planner if check fails).",
 	} {
 		if !slices.Contains(strings.Split(text, "\n"), line) {
 			t.Errorf("missing line %q in\n%s", line, text)
@@ -297,6 +297,9 @@ func TestStatusSkipsSpringForwardHour(t *testing.T) {
 	mustRun(t, []string{"profile", "add", "--name", "night", "--ticket", "single", "--weekdays", "sun",
 		"--leg", "gap", "--from", "Alpha", "--to", "Beta", "--dep", "02:30",
 		"--leg", "after", "--from", "Alpha", "--to", "Beta", "--dep", "03:30"}, d, 0)
+	// A logged or scanned trip at that time is just as impossible.
+	mustRun(t, []string{"log", "confirm", "--date", "2027-03-28", "--from", "Gamma", "--to", "Delta", "--dep", "02:15"}, d, 0)
+	seedLog(t, d, route{"Epsilon", "Zeta", "02:45"}, logUnlogged, 0, false, "2027-03-28")
 	var got []string
 	for _, it := range listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow") {
 		got = append(got, it["date"].(string)+" "+it["dep"].(string))
@@ -318,6 +321,9 @@ func TestStatusDashStorePath(t *testing.T) {
 	}
 	if len(cmds) == 0 {
 		t.Fatal("no suggested commands")
+	}
+	if e := mustRun(t, []string{"status", "--store=-archive", "--profile", "nobody"}, d, 1); !strings.HasSuffix(e["error"].(map[string]any)["nextStep"].(string), " --store=-archive") {
+		t.Errorf("profile hint: %v", e)
 	}
 	if _, err := os.Stat("-archive"); !os.IsNotExist(err) {
 		t.Fatalf("status created the store: %v", err)
