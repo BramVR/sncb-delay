@@ -186,7 +186,14 @@ func judge(s step, want, raw, got, early, note, today string) (string, string) {
 	if early == "BLOCKED" {
 		return early, note
 	}
-	wantN, gotN := maskToday(normalize(want), goldenNow[:10]), maskToday(normalize(got), today)
+	pinned := goldenNow
+	if s.Now != "" {
+		pinned = s.Now
+	}
+	clock, err := time.Parse(time.RFC3339, pinned)
+	check(err)
+	wantN := maskLoggedAt(maskToday(normalize(want), goldenNow[:10]), func(at time.Time) bool { return at.Equal(clock) })
+	gotN := maskLoggedAt(maskToday(normalize(got), today), func(at time.Time) bool { return at.In(brussels()).Format("2006-01-02") == today })
 	switch {
 	case wantN == gotN:
 		return "PASS", ""
@@ -280,8 +287,8 @@ var (
 )
 
 // normalize masks what differs only because the golden run used a fixed clock and a fixture fetcher:
-// an ingest timestamp in day files and a travel-log entry's loggedAt, each a real instant in the
-// stored format, and the text of the iRail failure.
+// an ingest timestamp in day files, a real instant in the stored format, and the text of the iRail
+// failure. maskLoggedAt masks a travel-log entry's loggedAt.
 func normalize(out string) string {
 	// Doubling every "<" first means a mask (always a single "<") never equals output that printed the
 	// mask's text literally.
@@ -291,12 +298,6 @@ func normalize(out string) string {
 			return m
 		}
 		return `"ingestedAt":"<now>"`
-	})
-	out = loggedAt.ReplaceAllStringFunc(out, func(m string) string {
-		if _, err := time.Parse("2006-01-02T15:04:05.000Z", loggedAt.FindStringSubmatch(m)[1]); err != nil {
-			return m
-		}
-		return `"loggedAt": "<now>"`
 	})
 	out = goldenIrail.ReplaceAllString(out, "<iRail unreachable>")
 	return strings.ReplaceAll(out, proxyRefused, "<iRail unreachable>")
@@ -308,6 +309,19 @@ func normalize(out string) string {
 func maskToday(out, date string) string {
 	out = strings.ReplaceAll(out, `"today": "`+date+`"`, `"today": "<today>"`)
 	return strings.ReplaceAll(out, "\ntoday: "+date+"\n", "\ntoday: <today>\n")
+}
+
+// maskLoggedAt masks a travel-log entry's loggedAt only when clock says the run's clock stamped it:
+// for the golden output, the step's pinned instant; for the binary's, an instant on the replay's date in
+// Brussels. Like maskToday, a stamp from anywhere else (a trip date, the epoch) stays visible.
+func maskLoggedAt(out string, clock func(time.Time) bool) string {
+	return loggedAt.ReplaceAllStringFunc(out, func(m string) string {
+		at, err := time.Parse("2006-01-02T15:04:05.000Z", loggedAt.FindStringSubmatch(m)[1])
+		if err != nil || !clock(at) {
+			return m
+		}
+		return `"loggedAt": "<now>"`
+	})
 }
 
 // The clock every golden step without "now" ran at (golden_test.go goldenNow).

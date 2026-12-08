@@ -20,12 +20,13 @@ const (
 // Every row is a hole a review of the replay found, or a verdict that must stay. got is built from the
 // real golden output, so a row breaks when the replay's masks stop fitting the goldens.
 var verdicts = []struct {
-	name  string
-	step  string // group/step in scenarios.json
-	got   func(want string) string
-	early string // runStep's verdict
-	today string
-	want  string
+	name   string
+	step   string                   // group/step in scenarios.json
+	golden func(want string) string // the golden output as another run recorded it; nil: as on disk
+	got    func(want string) string
+	early  string // runStep's verdict
+	today  string
+	want   string
 }{
 	// A step that never fetches cannot be NEEDS-HTTP, whatever the binary now prints.
 	{name: "scan-inverted runs the scan and exits 0", step: "nostore/scan-inverted", got: func(string) string {
@@ -54,6 +55,14 @@ var verdicts = []struct {
 	{name: "suggested --month alone moved", step: "cached/check-no-day-advice", got: replace("ingest --month 2026-12", "ingest --month 2026-11"), today: later, want: "DIFF"},
 
 	{name: "loggedAt not a timestamp", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("not-a-timestamp"), want: "DIFF"},
+	// The binary's loggedAt is masked only on the replay's date in Brussels, the golden's only at its
+	// pinned clock: a trip-date or epoch stamp on either side is a bug, not clock noise.
+	{name: "loggedAt on the trip date", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("2026-10-07T17:21:00.000Z"), want: "DIFF"},
+	{name: "loggedAt at the epoch", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("1970-01-01T00:00:00.000Z"), want: "DIFF"},
+	{name: "golden loggedAt on the trip date", step: "claim-pack-unscanned/log-confirm-return", golden: loggedAtAs("2026-10-07T17:21:00.000Z"),
+		got: loggedAtAs("2026-12-07T10:17:11.123Z"), want: "DIFF"},
+	{name: "golden loggedAt at the epoch", step: "claim-pack-unscanned/log-confirm-return", golden: loggedAtAs("1970-01-01T00:00:00.000Z"),
+		got: loggedAtAs("2026-12-07T10:17:11.123Z"), want: "DIFF"},
 	{name: "today other than the replay's date", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "2026-11-30"`), today: later, want: "DIFF"},
 	{name: "text today other than the replay's date", step: "claim-pack-unscanned/pack-text", got: replace("\ntoday: 2026-12-06\n", "\ntoday: 2026-11-30\n"), today: later, want: "DIFF"},
 
@@ -72,6 +81,7 @@ var verdicts = []struct {
 	{name: "identical", step: "nostore/help", got: func(want string) string { return want }, want: "PASS"},
 	{name: "ingestedAt at another instant", step: "ticket-validity/store", got: ingestedAtAs("2026-12-07T00:17:11.123Z"), want: "PASS"},
 	{name: "loggedAt at another instant", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("2026-12-07T10:17:11.123Z"), want: "PASS"},
+	{name: "loggedAt on the replay's date in Brussels, the day before in UTC", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("2026-12-06T23:30:00.000Z"), want: "PASS"},
 	{name: "today the replay's date", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "`+later+`"`), today: later, want: "PASS"},
 	{name: "text today the replay's date", step: "claim-pack-unscanned/pack-text", got: replace("\ntoday: 2026-12-06\n", "\ntoday: "+later+"\n"), today: later, want: "PASS"},
 	{name: "iRail failure worded by the dead proxy", step: "cached/scan-october", got: func(want string) string {
@@ -109,6 +119,9 @@ func TestJudge(t *testing.T) {
 			}
 			want := string(text)
 			got := row.got(want)
+			if row.golden != nil {
+				want = row.golden(want)
+			}
 			if got == want && row.want != "PASS" && row.early == "" {
 				t.Fatalf("got equals the golden: %s no longer fits it", row.step)
 			}
