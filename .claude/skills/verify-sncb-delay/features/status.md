@@ -27,5 +27,6 @@ Preconditions: doctor passes. Routes come from `$S scenarios`.
 
 - `today` is the binary's real clock in Europe/Brussels: `coverage`, the certificate window and `daysLeft` move with the run date. Today is never in `coverage`.
 - `lastDay` is the date plus 7 days, an estimate; the certificate page decides.
-- `status` decodes each day file in full, as `check` does, so a day file with a malformed train is `missing`, like an unreadable one.
+- `status` decodes each day file in full, as `check` does, so a day file with a malformed train is `missing`, like one that is not gzip, not JSON or an older schema. A file the system cannot open (permissions, a directory in its place) stops `status` with `store_error`.
+- Today is never in the certificate window either, a confirmed trip included: tomorrow's `ingest --yesterday` covers it, and it appears then with 6 days left.
 - An unlogged scanned trip shows the names scan was given, normalized, so lowercase (as in `deadlines`).
