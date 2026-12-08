@@ -282,12 +282,22 @@ func tallyCorridor(f flags, store string, ids stationIDs) (corridor, *profile, m
 	if err != nil {
 		return corridor{}, nil, nil, err
 	}
+	c, legs, err := profileCorridor(p, ids, f.str("store"))
+	if err != nil {
+		return corridor{}, nil, nil, err
+	}
+	return c, &p, legs, nil
+}
+
+// profileCorridor is the one corridor a profile's legs run on, with each leg's id by routeID. It
+// refuses a ticket without the frequent-delays track and legs on more than one station pair.
+func profileCorridor(p profile, ids stationIDs, storeFlag *string) (corridor, map[string]string, error) {
 	if !hasFrequentTrack(p.Ticket) {
 		next := "sncb-delay deadlines --profile " + p.Name
-		if f.str("store") != nil {
-			next += " --store " + shellQuote(*f.str("store"))
+		if storeFlag != nil {
+			next += " --store " + shellQuote(*storeFlag)
 		}
-		return corridor{}, nil, nil, cliError("track_not_applicable",
+		return corridor{}, nil, cliError("track_not_applicable",
 			fmt.Sprintf("profile %s has a %s ticket; the frequent-delays track is for season tickets only (standard, Flex or Half-Time), so only the 60-minute track applies", p.Name, p.Ticket),
 			KV{"nextStep", next})
 	}
@@ -299,10 +309,10 @@ func tallyCorridor(f flags, store string, ids stationIDs) (corridor, *profile, m
 		}
 	}
 	if len(pairs) > 0 {
-		return corridor{}, nil, nil, usageError("profile %s has legs on more than one station pair (%s and %s); run tally --from STATION --to STATION for one",
+		return corridor{}, nil, usageError("profile %s has legs on more than one station pair (%s and %s); run tally --from STATION --to STATION for one",
 			p.Name, c.from+" – "+c.to, strings.Join(pairs, ", "))
 	}
-	return c, &p, ids.legs(p), nil
+	return c, ids.legs(p), nil
 }
 
 // corridorTrips lists the corridor's scanned trips and its confirmed trips never scanned, in date
@@ -367,6 +377,40 @@ func runTally(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	r, err := computeTally(l, c, legs, since, until, today, storeFlag)
+	if err != nil {
+		return nil, err
+	}
+	doc := Obj{{"schema", tallySchema}, {"store", store}}
+	if p != nil {
+		doc = append(doc, KV{"profile", p.Name})
+	}
+	doc = append(doc, KV{"today", today}, KV{"since", since}, KV{"until", until},
+		KV{"route", Obj{{"from", c.from}, {"to", c.to}}},
+		KV{"bestWindow", Obj{{"first", r.best.First}, {"last", r.last}, {"count", r.best.Count}, {"reached", r.reached}}})
+	if r.best.Count < frequentCount {
+		doc = append(doc, KV{"needed", frequentCount - r.best.Count})
+	}
+	return append(doc, KV{"filingWindows", r.windows}, KV{"qualifying", r.qualifying}, KV{"excluded", r.excluded},
+		KV{"unloggedDelayed", r.unlogged}, KV{"unknown", r.unknown},
+		KV{"conditions", tracks[trackFrequent].conditions}, KV{"source", compensationURLNL}, KV{"note", tallyNote}), nil
+}
+
+// tallyResult is what tally finds on one corridor: best is the densest 6 months of counted trips
+// (last its last date, nil without one), reached nil while unsettled trips could still make 10.
+type tallyResult struct {
+	best       bestWindowOut
+	last       any
+	reached    *bool
+	windows    []tallyWindow
+	qualifying []tallyTrip
+	excluded   []tallyPair
+	unlogged   []tallyFollowUp
+	unknown    []tallyFollowUp
+}
+
+// computeTally counts the corridor's frequent delays dated since through until.
+func computeTally(l *travelLog, c corridor, legs map[string]string, since, until, today string, storeFlag *string) (tallyResult, error) {
 	// A day either side of the range, so a pair across a range boundary is seen.
 	after := addDays(until, 1)
 	if len(after) > len(until) {
@@ -374,7 +418,7 @@ func runTally(args []string, d Deps) (any, error) {
 	}
 	trips, err := corridorTrips(l, c, legs, addDays(since, -1), after)
 	if err != nil {
-		return nil, err
+		return tallyResult{}, err
 	}
 
 	var pool []tallyTrip
@@ -414,30 +458,15 @@ func runTally(args []string, d Deps) (any, error) {
 	}
 
 	dates := tripDates(qualifying)
-	known := bestWindow(dates)
-	var reached *bool
+	r := tallyResult{best: bestWindow(dates), windows: filingWindows(qualifying, today), qualifying: qualifying, excluded: excluded, unlogged: unlogged, unknown: unknown}
 	switch {
-	case known.Count >= frequentCount:
-		reached = ptr(true)
+	case r.best.Count >= frequentCount:
+		r.reached = ptr(true)
 	case bestWindow(possible).Count < frequentCount:
-		reached = ptr(false)
+		r.reached = ptr(false)
 	}
-	var last any
-	if known.First != nil {
-		last = windowLast(dates, *known.First)
+	if r.best.First != nil {
+		r.last = windowLast(dates, *r.best.First)
 	}
-	window := Obj{{"first", known.First}, {"last", last}, {"count", known.Count}, {"reached", reached}}
-
-	doc := Obj{{"schema", tallySchema}, {"store", store}}
-	if p != nil {
-		doc = append(doc, KV{"profile", p.Name})
-	}
-	doc = append(doc, KV{"today", today}, KV{"since", since}, KV{"until", until},
-		KV{"route", Obj{{"from", c.from}, {"to", c.to}}}, KV{"bestWindow", window})
-	if known.Count < frequentCount {
-		doc = append(doc, KV{"needed", frequentCount - known.Count})
-	}
-	return append(doc, KV{"filingWindows", filingWindows(qualifying, today)}, KV{"qualifying", qualifying}, KV{"excluded", excluded},
-		KV{"unloggedDelayed", unlogged}, KV{"unknown", unknown},
-		KV{"conditions", tracks[trackFrequent].conditions}, KV{"source", compensationURLNL}, KV{"note", tallyNote}), nil
+	return r, nil
 }
