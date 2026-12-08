@@ -65,7 +65,8 @@ exit 0
       "Run `sncb-delay ingest --month 2026-10` to load official Infrabel actuals for this date, then rerun.",
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM.",
       "Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `sncb-delay log confirm --date 2026-10-25 --from Brussel-Noord --to Brussel-Centraal --dep 02:03 --train FIRSTTRAIN` and rerun."
-    ]
+    ],
+    "planOpen": true
   },
   "missedConnections": [],
   "fastestAlternative": null,

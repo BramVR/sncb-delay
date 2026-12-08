@@ -92,7 +92,8 @@ exit 0
     ],
     "nextSteps": [
       "Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train FIRSTTRAIN` and rerun."
-    ]
+    ],
+    "planOpen": true
   },
   "missedConnections": [
     {

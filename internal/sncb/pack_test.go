@@ -299,14 +299,22 @@ func TestPackLoggedTrain(t *testing.T) {
 		t.Fatalf("check: exit %d\n%s", code, saved.String())
 	}
 	want := claimFormOf(t, d, checkArgs[1:])
-	for _, train := range []string{"IC 4238", "ic  4238", "IC4238", "S32 2367"} { // planned; planned, other spellings; taken
+	for _, train := range []string{"IC 4238", "ic  4238", "IC4238"} { // planned; planned, other spellings
 		if doc := pack(train); !reflect.DeepEqual(doc["occasional"], []any{want}) || len(listOf(t, doc, "skipped")) != 0 {
 			t.Errorf("train %q: %v", train, doc)
 		}
 	}
-	// check plans on the logged train: one neither leaving 17:06 nor taken is no trip of this check's.
-	doc := pack("IC 9999")
+	// S32 2367 is only among the trains taken: a reroute and a booked transfer look alike, and neither says
+	// which train leaving 17:06 the traveller was booked on, so the pack lists the trip, not a form. The
+	// log names the booked train: log confirm --train S32 2567 or IC 4238.
+	doc := pack("S32 2367")
 	skipped := listOf(t, doc, "skipped")
+	if len(doc["occasional"].([]any)) != 0 || len(skipped) != 1 || !reasonsContain(skipped[0]["reasons"], "S32 2367, the train the travel log (log confirm --train) names, is among the trains taken") {
+		t.Errorf("logged S32 2367: %v", doc)
+	}
+	// check plans on the logged train: one neither leaving 17:06 nor taken is no trip of this check's.
+	doc = pack("IC 9999")
+	skipped = listOf(t, doc, "skipped")
 	if len(doc["occasional"].([]any)) != 0 || len(skipped) != 1 || skipped[0]["date"] != "2026-10-07" ||
 		!reflect.DeepEqual(skipped[0]["reasons"], []any{"no connection from Puurs to Turnhout departing at 17:06 on 2026-10-07 includes IC 9999, the train the travel log (log confirm --train) names, nor do the trains taken (S32 2367, IC 4239); leaving then: S32 2567 + IC 4238"}) ||
 		skipped[0]["nextStep"] != "rerun `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket single` and follow its advice" {
@@ -385,4 +393,10 @@ func mustText(t *testing.T, d Deps, args ...string) string {
 		t.Fatalf("%v: exit %d\n%s", args, code, out.String())
 	}
 	return out.String()
+}
+
+// reasonsContain reports whether some reason in a decoded JSON list contains part.
+func reasonsContain(list any, part string) bool {
+	items, _ := list.([]any)
+	return slices.ContainsFunc(items, func(r any) bool { s, _ := r.(string); return strings.Contains(s, part) })
 }

@@ -129,7 +129,9 @@ func claimOf(t *testing.T, d Deps, saved string, more ...string) int {
 
 // Finding 1: iRail's reply for 08:00 lists only IC 1001, and the reroute search finds IC 1002 leaving
 // Berchem at 08:00 too, due 08:40. The 62 minutes measured against IC 1001's 08:30 are not the
-// traveller's if they were booked on IC 1002; named, IC 1002 is the plan: 52 against its 08:40.
+// traveller's if they were booked on IC 1002. Named, IC 1002 is no plan either: check plans on the
+// reply for 08:00, so a train only a later reply lists leaves the result open, with the certificate as
+// the way out, not a rerun that would name it again.
 func TestRivalFoundOnlyByTheRerouteSearch(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3780), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	reply := func(from string) []any {
@@ -156,8 +158,11 @@ func TestRivalFoundOnlyByTheRerouteSearch(t *testing.T) {
 		}
 	}
 	code, doc, _ := ttCheck(t, ttIrail(ttDeps(t), reply), ttTrip, "--train", "IC 1002")
-	if definite, reasons := certaintyOfDoc(doc); code != 0 || !definite || doc["delayMinutes"] != 52.0 || !slices.Equal(plannedTrains(doc), []string{"IC 1002"}) {
-		t.Errorf("irail --train IC 1002: exit %d, plan %v, delay %v, definite %v %q", code, plannedTrains(doc), doc["delayMinutes"], definite, reasons)
+	definite, reasons := certaintyOfDoc(doc)
+	if code != 0 || definite || !slices.Equal(plannedTrains(doc), []string{"IC 1001"}) ||
+		!strings.Contains(reasons, "a connection with IC 1002, the train --train names, leaves Antwerpen-Berchem at 08:00 in a reply check got after it planned") ||
+		strings.Contains(fmt.Sprint(doc["certainty"].(map[string]any)["nextSteps"]), "--train") {
+		t.Errorf("irail --train IC 1002: exit %d, plan %v, definite %v %q, certainty %v", code, plannedTrains(doc), definite, reasons, doc["certainty"])
 	}
 }
 
@@ -176,7 +181,9 @@ func plannedTrains(doc map[string]any) []string {
 // lists IC 1002 leaving Berchem at 08:00 too, due 08:40, and IC 1003 at 08:10, which wins the reroute
 // (09:31). A train any reply lists counts, not only the reroute that won: 61 against IC 1001 is not
 // definite, on a cached day (Infrabel's planned times list IC 1002) or not, so neither claim nor scan
-// takes it. Named, IC 1002 is the plan: 51 against its 08:40, since IC 1003 still beat it.
+// takes it. Named, IC 1002 is the plan only where a source check plans from lists it, Infrabel's
+// planned times on the cached day (51 against its 08:40, not proof); elsewhere the plan stays IC 1001,
+// open.
 func TestRivalInARerouteReplyThatDoesNotWin(t *testing.T) {
 	ic1001 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3780)
 	ic1002 := ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
@@ -208,68 +215,49 @@ func TestRivalInARerouteReplyThatDoesNotWin(t *testing.T) {
 		}
 		code, doc, _ = ttCheck(t, d, ttTrip, "--train", "IC 1002")
 		definite, reasons = certaintyOfDoc(doc)
-		if code != 0 || doc["delayMinutes"] != 51.0 || definite == cached || doc["planned"].(map[string]any)["basis"] != basis || !slices.Equal(plannedTrains(doc), []string{"IC 1002"}) {
+		plan, delay := []string{"IC 1001"}, 61.0
+		if cached {
+			plan, delay = []string{"IC 1002"}, 51.0
+		}
+		if code != 0 || doc["delayMinutes"] != delay || definite || doc["planned"].(map[string]any)["basis"] != basis || !slices.Equal(plannedTrains(doc), plan) {
 			t.Errorf("cached %v --train IC 1002: exit %d, plan %v, delay %v, definite %v %q", cached, code, plannedTrains(doc), doc["delayMinutes"], definite, reasons)
 		}
 	}
 }
 
-// Round 3, finding 3: --train IC 1002 names a train only the search for alternatives lists leaving
-// Berchem at 08:00, due 08:30 like IC 1001. The plan is IC 1002: the delay is the same, but the claim
-// form names the traveller's train.
-func TestNamedTrainOnlyInARerouteReplyIsThePlan(t *testing.T) {
-	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3780), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720)
-	d := ttIrail(ttDeps(t), func(from string) []any {
-		if from == ttTrip.from {
-			return []any{ttConnection(ic1001)}
-		}
-		return []any{ttConnection(ic1002)}
-	})
-	code, doc, raw := ttCheck(t, d, ttTrip, "--train", "IC 1002")
-	if definite, reasons := certaintyOfDoc(doc); code != 0 || !definite || doc["delayMinutes"] != 62.0 || !slices.Equal(plannedTrains(doc), []string{"IC 1002"}) {
-		t.Fatalf("exit %d, plan %v, delay %v, definite %v %q", code, plannedTrains(doc), doc["delayMinutes"], definite, reasons)
-	}
-	d.ReadInput = func(string) (string, error) { return raw, nil }
-	code, claim := runCLI(t, []string{"claim"}, d)
-	if form, _ := claim["form"].(map[string]any); code != 0 || fmt.Sprint(form["trains"]) != "[IC 1002]" {
-		t.Errorf("claim: exit %d %v", code, claim)
-	}
-}
-
-// Round 3, finding 3: a named train no connection leaving --dep carries has no planned itinerary of its
-// own. One the traveller was rerouted onto names their trip only when one first train leaves then; with
-// two, check refuses rather than plan on either, also when they tie on their planned arrival, where
-// both measure the same delay but the claim form could name a train the traveller was not booked on.
-func TestNamedRerouteTrainHasNoPlan(t *testing.T) {
+// Round 4, finding 4: a named train among the trains taken but on no connection leaving 08:00 may be a
+// reroute or a booked transfer; neither says which first train the traveller was booked on. So the
+// result is open, also with one train leaving then, and the next step asks for the booked first train,
+// not the same name again. One the traveller did not take is no_matching_train.
+func TestNamedTrainOnlyAmongTheTrainsTaken(t *testing.T) {
 	ic1001, ic1004 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3780), ttLeg("IC 1004", ttTrip.from, ttTrip.to, "08:00", "08:30", 3780)
 	ic1003 := ttLeg("IC 1003", ttTrip.from, ttTrip.to, "08:10", "08:45", 2760)
-	d := ttIrail(ttDeps(t), func(from string) []any {
-		if from == ttTrip.from {
-			return []any{ttConnection(ic1001), ttConnection(ic1004)}
+	for _, leaving := range [][]any{{ttConnection(ic1001), ttConnection(ic1004)}, {ttConnection(ic1001)}} {
+		d := ttIrail(ttDeps(t), func(from string) []any {
+			if from == ttTrip.from {
+				return leaving
+			}
+			return []any{ttConnection(ic1003)}
+		})
+		code, doc, raw := ttCheck(t, d, ttTrip, "--train", "IC 1003")
+		definite, reasons := certaintyOfDoc(doc)
+		steps := fmt.Sprint(doc["certainty"].(map[string]any)["nextSteps"])
+		if code != 0 || definite || doc["certainty"].(map[string]any)["planOpen"] != true ||
+			!strings.Contains(reasons, "IC 1003, the train --train names, is among the trains taken (IC 1003) but not on the plan") ||
+			!strings.Contains(steps, "--train naming the first train you were booked on") {
+			t.Errorf("%d leaving 08:00: exit %d, definite %v %q, steps %s", len(leaving), code, definite, reasons, steps)
 		}
-		return []any{ttConnection(ic1003)}
-	})
-	code, doc, _ := ttCheck(t, d, ttTrip, "--train", "IC 1003")
-	e, _ := doc["error"].(map[string]any)
-	steps := fmt.Sprint(e["nextSteps"])
-	if code != 2 || errorCode(doc) != "no_matching_train" || !strings.Contains(errorMessage(doc), "IC 1003 is among the trains taken") ||
-		!strings.Contains(steps, "--train naming the train you were booked on") {
-		t.Errorf("exit %d %v", code, doc)
-	}
-	alone := ttIrail(ttDeps(t), func(from string) []any {
-		if from == ttTrip.from {
-			return []any{ttConnection(ic1001)}
+		if got := claimOf(t, d, raw); got != 3 {
+			t.Errorf("%d leaving 08:00: claim exit %d, want 3", len(leaving), got)
 		}
-		return []any{ttConnection(ic1003)}
-	})
-	code, doc, _ = ttCheck(t, alone, ttTrip, "--train", "IC 1003")
-	if definite, reasons := certaintyOfDoc(doc); code != 0 || !definite || doc["delayMinutes"] != 61.0 || !slices.Equal(plannedTrains(doc), []string{"IC 1001"}) {
-		t.Errorf("IC 1001 alone at 08:00: exit %d, plan %v, delay %v, definite %v %q", code, plannedTrains(doc), doc["delayMinutes"], definite, reasons)
+		if code, doc, _ := ttCheck(t, d, ttTrip, "--train", "IC 9999"); code != 2 || errorCode(doc) != "no_matching_train" {
+			t.Errorf("%d leaving 08:00, IC 9999: exit %d %v", len(leaving), code, doc)
+		}
 	}
 }
 
 // Finding 2: two 08:00 itineraries with different first trains both carry IC 2001, due 08:45 and
-// 08:55. Naming IC 2001 does not tell them apart; naming the first train does.
+// 08:55. Naming IC 2001, a later train, does not tell them apart; naming the first train does.
 func TestNamedTransferSharedByAnotherFirstTrain(t *testing.T) {
 	a, b := ttLeg("IC 1001", ttTrip.from, "Lier", "08:00", "08:10", 0), ttLeg("IC 1002", ttTrip.from, "Lier", "08:00", "08:11", 0)
 	mid := ttLeg("IC 2001", "Lier", "Herentals", "08:15", "08:30", 0)
@@ -286,7 +274,8 @@ func TestNamedTransferSharedByAnotherFirstTrain(t *testing.T) {
 	r := route{ttTrip.from, "Turnhout", "08:00"}
 	code, doc, _ := ttCheck(t, d, r, "--train", "IC 2001")
 	definite, reasons := certaintyOfDoc(doc)
-	if code != 0 || definite || !strings.Contains(reasons, "another connection with IC 2001 leaves Antwerpen-Berchem at 08:00 too: IC 1002 + IC 2001 + IC 3002 (planned arrival 08:55)") {
+	if code != 0 || definite || !strings.Contains(reasons, "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 + IC 2001 + IC 3002 (planned arrival 08:55)") ||
+		!strings.Contains(reasons, "IC 2001, the train --train names, is a later train of the plan") {
 		t.Errorf("--train IC 2001: exit %d, definite %v, reasons %q", code, definite, reasons)
 	}
 	code, doc, _ = ttCheck(t, d, r, "--train", "IC 1002")
