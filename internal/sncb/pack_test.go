@@ -50,6 +50,18 @@ func claimFormOf(t *testing.T, d Deps, checkArgs []string) any {
 	return mustRun(t, []string{"claim"}, d, 0)["form"]
 }
 
+// claimTextOf is claim --format text's form lines on check's output for the trip.
+func claimTextOf(t *testing.T, d Deps, checkArgs []string) string {
+	t.Helper()
+	var check bytes.Buffer
+	if code := Main(append([]string{"check"}, checkArgs...), d, &check); code != 0 {
+		t.Fatalf("check %v: exit %d\n%s", checkArgs, code, check.String())
+	}
+	d.ReadInput = func(string) (string, error) { return check.String(), nil }
+	lines := strings.Split(strings.TrimSuffix(mustText(t, d, "claim", "--format", "text"), "\n"), "\n")
+	return strings.Join(lines[1:len(lines)-1], "\n") // without the heading and the submit line
+}
+
 func skippedKeys(t *testing.T, doc map[string]any) []string {
 	t.Helper()
 	var out []string
@@ -78,8 +90,17 @@ func TestPackFormsMatchCheckAndClaim(t *testing.T) {
 		doc["frequentNote"] != "frequent delays count on one corridor: pass --profile NAME, or run `sncb-delay tally --from STATION --to STATION`" {
 		t.Errorf("pack: %v", doc)
 	}
-	if strings.Contains(strings.ToLower(mustText(t, d, "claim", "pack", "--ticket", "flex")), "submitted") {
-		t.Error("the pack calls something submitted")
+	// Acceptance 5: the text says the traveller submits, names no amount, and holds each form's lines
+	// exactly as claim --format text prints them.
+	text := mustText(t, d, "claim", "pack", "--ticket", "flex", "--format", "text")
+	if !strings.Contains(text, "\nsubmit: "+submit+"\n") || !strings.Contains(text, "never logs in or submits") ||
+		strings.Contains(strings.ToLower(text), "submitted") || strings.Contains(text, "EUR") || strings.Contains(strings.ToLower(text), "amount") {
+		t.Errorf("text:\n%s", text)
+	}
+	for _, trip := range [][]string{append([]string{"--date", "2026-09-04"}, antoingTrip...), append([]string{"--date", "2026-10-07"}, fixtureTrip...)} {
+		if form := claimTextOf(t, d, append(trip, "--ticket", "flex")); !strings.Contains(text, "\n"+form+"\n") {
+			t.Errorf("text lacks claim's form lines:\n%s\nin\n%s", form, text)
+		}
 	}
 
 	// The profile scopes the pack to its corridor and its ticket; its tally stays below 10.
@@ -128,6 +149,15 @@ func TestPackFrequentBundle(t *testing.T) {
 	}
 	if len(doc["occasional"].([]any)) != 0 || len(listOf(t, doc, "skipped")) != 0 {
 		t.Errorf("a 35-minute delay is no 60+ claim: %v", doc)
+	}
+	text := mustText(t, d, "claim", "pack", "--profile", "commute", "--format", "text")
+	wantLines := []string{"reached: true", "count: 10", "filingWindow: first 2026-04-01, last 2026-04-10, opens 2026-10-01, closes 2027-01-01, status open"}
+	for _, day := range dates {
+		wantLines = append(wantLines, "date: "+day+" Puurs -> Turnhout 17:06, delay 35 min")
+	}
+	wantLines = append(wantLines, "excluded (2-hour rule, paste neither): 2026-04-15 Puurs -> Turnhout 17:06 and 2026-04-15 Turnhout -> Puurs 19:21")
+	if !strings.Contains(text, "\n"+strings.Join(wantLines, "\n")+"\n") || strings.Contains(text, "date: 2026-04-15") {
+		t.Errorf("frequent text:\n%s", text)
 	}
 
 	// A ticket without the frequent-delays track, and legs on two station pairs, give a note instead.

@@ -199,8 +199,8 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	format := *f.str("format")
-	if format != "json" {
-		return nil, usageError("--format: expected json")
+	if format != "json" && format != "text" {
+		return nil, usageError("--format: expected json or text")
 	}
 	today := localDate(d.Now())
 	since, until, err := travelRange(f, addMonths(today, -9), today) // the longest a claim stays open
@@ -299,5 +299,91 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		pack.Frequent = &packFrequent{c.from, c.to, r, "sncb-delay tally --profile " + p.Name + storeOption(storeFlag)}
 	}
 	pack.Checklist = packChecklist(pack.Ticket)
+	if format == "text" {
+		return pack.text(), nil
+	}
 	return pack, nil
+}
+
+func tripLine(date string, r route) string {
+	return fmt.Sprintf("%s %s -> %s %s", date, r.from, r.to, r.dep)
+}
+
+// text is the pack as sections of key: value lines, each form exactly as claim --format text prints it.
+func (p claimPack) text() string {
+	lines := []string{"My NMBS claim pack (this tool never logs in or submits; paste each value and submit it yourself):",
+		"submit: " + submit, "store: " + oneLine(p.Store)}
+	if p.Profile != "" {
+		lines = append(lines, "profile: "+p.Profile)
+	}
+	lines = append(lines, "ticket: "+p.Ticket, "today: "+p.Today, "since: "+p.Since, "until: "+p.Until, "")
+	for i, form := range p.Occasional {
+		lines = append(lines, fmt.Sprintf("== 60+ delay form %d of %d", i+1, len(p.Occasional)))
+		lines = append(append(lines, formLines(form)...), "")
+	}
+	if len(p.Occasional) == 0 {
+		lines = append(lines, "== 60+ delay forms", "none: no confirmed, definite 60+ delay in this period", "")
+	}
+	lines = append(lines, "== frequent delays")
+	if f := p.Frequent; f == nil {
+		lines = append(lines, "note: "+oneLine(p.FrequentNote))
+	} else {
+		r := f.tally
+		reached := "unknown until the trips under unknown are settled"
+		if r.reached != nil {
+			reached = fmt.Sprint(*r.reached)
+		}
+		lines = append(lines, oneLine("route: "+f.from+" <-> "+f.to), "reached: "+reached, fmt.Sprintf("count: %d", r.best.Count))
+		if !f.reached() {
+			lines = append(lines, fmt.Sprintf("needed: %d", frequentCount-r.best.Count), "nextStep: "+oneLine(f.nextStep))
+			r = tallyResult{} // an unreached bundle lists no dates
+		}
+		for _, w := range r.windows {
+			lines = append(lines, fmt.Sprintf("filingWindow: first %s, last %s, opens %s, closes %s, status %s", w.First, w.Last, w.Opens, w.Closes, w.Status))
+			for _, t := range r.qualifying {
+				if t.Date >= w.First && t.Date <= w.Last {
+					lines = append(lines, oneLine(fmt.Sprintf("date: %s, delay %d min", tripLine(t.Date, t.route()), *t.DelayMinutes)))
+				}
+			}
+		}
+		for _, x := range r.excluded {
+			line := fmt.Sprintf("excluded (2-hour rule, paste neither): %s and %s", tripLine(x.Outward.Date, x.Outward.route()), tripLine(x.Return.Date, x.Return.route()))
+			if !x.Settled {
+				line += "; nextStep: " + x.NextStep
+			}
+			lines = append(lines, oneLine(line))
+		}
+		for _, u := range slices.Concat(r.unlogged, r.unknown) {
+			line := "notCounted: " + tripLine(u.Date, u.route())
+			if u.Reason != "" {
+				line += ": " + u.Reason
+			}
+			lines = append(lines, oneLine(line+"; nextStep: "+u.NextStep))
+		}
+	}
+	lines = append(lines, "")
+	if len(p.Skipped) > 0 {
+		lines = append(lines, "== skipped")
+		for _, s := range p.Skipped {
+			head := "skipped: " + tripLine(s.Date, route{s.From, s.To, s.Dep}) + " (log " + string(s.Log)
+			if s.Leg != "" {
+				head += ", leg " + s.Leg
+			}
+			lines = append(lines, oneLine(head+")"))
+			for _, r := range s.Reasons {
+				lines = append(lines, "reason: "+oneLine(r))
+			}
+			if s.NextStep != "" {
+				lines = append(lines, "nextStep: "+oneLine(s.NextStep))
+			}
+		}
+		lines = append(lines, "")
+	}
+	lines = append(lines, "== checklist")
+	for _, c := range p.Checklist {
+		lines = append(lines, "- "+c)
+	}
+	lines = append(lines, "", "== links", "compensationNl: "+p.Links.CompensationNL, "compensationEn: "+p.Links.CompensationEN,
+		"delayCertificate: "+p.Links.DelayCertificate, "note: "+p.Note)
+	return strings.Join(lines, "\n") + "\n"
 }

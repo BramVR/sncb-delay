@@ -4047,6 +4047,21 @@
      "--until",
      "2026-10-31"
     ]
+   },
+   {
+    "name": "pack-text",
+    "args": [
+     "claim",
+     "pack",
+     "--profile",
+     "commute",
+     "--since",
+     "2026-10-01",
+     "--until",
+     "2026-10-31",
+     "--format",
+     "text"
+    ]
    }
   ]
  }
