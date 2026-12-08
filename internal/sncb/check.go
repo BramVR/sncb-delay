@@ -301,13 +301,44 @@ func carries(j Journey, train string) bool {
 // startsOn reports whether j's first train is train.
 func startsOn(j Journey, train string) bool { return trainKey(j.Legs[0].Train) == trainKey(train) }
 
-// trainID is one train however a source labels it, by its number (iRail's S1 9501 is Infrabel's
-// S 9501), else by its name.
-func trainID(label string) string {
-	if number, ok := trainNumber(label); ok {
-		return number
+// trainIDs names the first train of each journey by the train it is. Within a source that is the
+// source's own identity: iRail's vehicle id, Infrabel's type and number (iRail's IC 1001 and L 1001 are
+// two trains). Across sources only the number compares, and only when it is one train in each source
+// that lists it: iRail's S1 9501 is Infrabel's S 9501.
+func trainIDs(journeys []Journey) func(Leg) string {
+	own := func(l Leg) string {
+		switch {
+		case strings.HasPrefix(l.VehicleID, "infrabel:"):
+			return "infrabel " + trainKey(l.Train)
+		case l.VehicleID != "":
+			return "irail " + l.VehicleID
+		}
+		return "irail " + trainKey(l.Train)
 	}
-	return trainKey(label)
+	byNumber := map[string]map[string]bool{}
+	for _, j := range journeys {
+		if n, ok := trainNumber(j.Legs[0].Train); ok {
+			if byNumber[n] == nil {
+				byNumber[n] = map[string]bool{}
+			}
+			byNumber[n][own(j.Legs[0])] = true
+		}
+	}
+	return func(l Leg) string {
+		n, ok := trainNumber(l.Train)
+		if !ok {
+			return own(l)
+		}
+		sources := map[string]bool{}
+		for id := range byNumber[n] {
+			source, _, _ := strings.Cut(id, " ")
+			if sources[source] {
+				return own(l)
+			}
+			sources[source] = true
+		}
+		return n
+	}
 }
 
 // choosePlan is the earliest planned arrival among journeys, per UTC offset, the first listed on a tie:
@@ -392,13 +423,15 @@ func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, see
 	first := plan.Legs[0]
 	origin, offset := first.From.Station, first.From.Planned[19:]
 	var leaving []sighting
+	journeys := []Journey{plan}
 	for _, s := range seen {
 		from := s.journey.Legs[0].From
 		at := fromIso(from.Planned)
 		if sameStation(from.Station, origin) && localTime(at) == q.dep && localDate(at) == q.date {
-			leaving = append(leaving, s)
+			leaving, journeys = append(leaving, s), append(journeys, s.journey)
 		}
 	}
+	trainID := trainIDs(journeys)
 	named := train.name
 	confirm := logCommand("confirm", q.date, route{q.from, q.to, q.dep}, storeFlag)
 	if named != "" && !carries(plan, named) {
@@ -429,8 +462,8 @@ func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, see
 		repeated := false
 		for _, s := range leaving {
 			j := s.journey
-			d := departure{trainID(j.Legs[0].Train), j.Legs[0].From.Planned[19:]}
-			if d == (departure{trainID(first.Train), offset}) {
+			d := departure{trainID(j.Legs[0]), j.Legs[0].From.Planned[19:]}
+			if d == (departure{trainID(first), offset}) {
 				continue
 			}
 			best, ok := earliest[d]
@@ -471,7 +504,7 @@ func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, see
 	var earlier *Journey
 	for _, s := range leaving {
 		j := s.journey
-		if s.basis != derivedBasis && trainID(j.Legs[0].Train) == trainID(first.Train) && j.Legs[0].From.Planned[19:] == offset && (named == "" || carries(j, named)) &&
+		if s.basis != derivedBasis && trainID(j.Legs[0]) == trainID(first) && j.Legs[0].From.Planned[19:] == offset && (named == "" || carries(j, named)) &&
 			fromIso(j.last().To.Planned) < fromIso(plan.last().To.Planned) && (earlier == nil || fromIso(j.last().To.Planned) < fromIso(earlier.last().To.Planned)) {
 			earlier = &j
 		}
