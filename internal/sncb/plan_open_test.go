@@ -184,6 +184,28 @@ func TestOtherOffsetSeenLaterKeepsTheResultOpen(t *testing.T) {
 	}
 }
 
+// Finding 7: a check that read IC 1001 from the travel log (query.trainSource "log") claimed against a
+// store with no travel log: nothing names IC 1001 there, so it is not definite. One given --train stands.
+func TestClaimAgainstAStoreWithoutTheTravelLog(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(ttDeps(t), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", "IC 1001"), d, 0)
+	_, logged, fromLog := ttCheck(t, d, ttTrip)
+	_, _, fromFlag := ttCheck(t, d, ttTrip, "--train", "IC 1001")
+	if definite, reasons := certaintyOfDoc(logged); !definite || logged["query"].(map[string]any)["trainSource"] != "log" {
+		t.Fatalf("logged check: definite %v %q, query %v", definite, reasons, logged["query"])
+	}
+	empty := t.TempDir()
+	d.ReadInput = func(string) (string, error) { return fromLog, nil }
+	code, doc := runCLI(t, []string{"claim", "--store", empty}, d)
+	if code != 3 || !strings.Contains(errorMessage(doc), "the check read IC 1001 from a travel log, and this store has none") {
+		t.Errorf("log-sourced check, no travel log: exit %d %v", code, doc)
+	}
+	if got := claimOf(t, d, fromFlag, "--store", empty); got != 0 {
+		t.Errorf("--train check, no travel log: claim exit %d, want 0", got)
+	}
+}
+
 // Finding 8: the travel log moves from IC 1001 to IC 1002 while a window scan runs. The window's
 // candidate, checked on IC 1001, is shown unknown like the day, not delayed.
 func TestWindowCandidateOfAChangedLogIsNotSettled(t *testing.T) {

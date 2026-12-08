@@ -862,6 +862,8 @@ func runClaim(args []string, d Deps) (any, error) {
 // planned on makes c not definite (staleTrain), so c's certainty says so too.
 func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logStatus, error) {
 	reason, status := "", logStatus("")
+	var entry *logEntry
+	hasLog := false
 	if c.trip != nil {
 		l, err := openLog(store, false)
 		if err != nil {
@@ -869,19 +871,29 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 		}
 		if l != nil {
 			defer l.close()
-			entry, err := l.trip(c.date, *c.trip)
-			if err != nil {
+			hasLog = true
+			if entry, err = l.trip(c.date, *c.trip); err != nil {
 				return nil, "", err
-			}
-			if stale := staleTrain(entry, c.train, c.trainSource); stale != "" {
-				steps, _ := field(c.certainty, "nextSteps")
-				list, _ := steps.([]any)
-				c.definite, c.reasons = false, append(slices.Clone(c.reasons), stale)
-				c.certainty = Obj{{"definite", false}, {"reasons", c.reasons}, {"nextSteps", append(slices.Clone(list), "Rerun check: it plans on the train the travel log names now.")}}
 			}
 			if reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry); err != nil {
 				return nil, "", err
 			}
+		}
+	}
+	// What the travel log says now about the train c planned on makes c not definite.
+	notDefinite := func(why, step string) {
+		steps, _ := field(c.certainty, "nextSteps")
+		list, _ := steps.([]any)
+		c.definite, c.reasons = false, append(slices.Clone(c.reasons), why)
+		c.certainty = Obj{{"definite", false}, {"reasons", c.reasons}, {"nextSteps", append(slices.Clone(list), step)}}
+	}
+	switch {
+	case !hasLog && c.trainSource == trainFromLog:
+		notDefinite(fmt.Sprintf("the check read %s from a travel log, and this store has none, so nothing names it for this trip now; rerun check", c.train),
+			"Rerun check, or claim with the --store whose travel log names the train.")
+	default:
+		if stale := staleTrain(entry, c.train, c.trainSource); stale != "" {
+			notDefinite(stale, "Rerun check: it plans on the train the travel log names now.")
 		}
 	}
 	var why []string
