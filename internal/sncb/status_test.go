@@ -336,7 +336,9 @@ func TestStatusCertificateWindow(t *testing.T) {
 		t.Errorf("unlogged leg: %v", unknown)
 	}
 	if steps := toStrings(unknown["nextSteps"]); len(steps) != 3 ||
-		steps[0] != "Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train." {
+		steps[0] != "Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train." ||
+		// The train read from the ticket gets the same plan-match condition as a logged one.
+		steps[2] != "Then run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5`; if its planned trains include the train you took (your ticket or journey planner shows it), run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof." {
 		t.Errorf("unlogged leg steps: %v", steps)
 	}
 	if r := unknown["reason"]; r != "no official actuals for 2026-12-01 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); no check of this trip in the travel log" {
@@ -348,7 +350,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 		t.Errorf("trip on a stored day: %v", r)
 	}
 	if steps := toStrings(present["nextSteps"]); len(steps) != 3 ||
-		steps[0] != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket season --price 12.5` (or scan the profile) first: if it is definite, no certificate is needed." {
+		steps[0] != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket season --price 12.5` (or scan the profile) first: if it is definite with trainsTaken equal to its planned trains (planned.legs[].train), which include the train you took (your ticket or journey planner shows it), no certificate is needed." {
 		t.Errorf("trip on a stored day steps: %v", steps)
 	}
 	weekendTrip := items[6]

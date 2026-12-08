@@ -85,7 +85,7 @@ exit 0
       "nextSteps": [
         "Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train.",
         "Get the delay certificate at https://www.belgiantrain.be/nl/support/customer-service/delay-certificate for 2026-12-03, the train you took (your ticket or journey planner shows it), by about 2026-12-10.",
-        "Then run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values."
+        "Then run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06`; if its planned trains include the train you took (your ticket or journey planner shows it), run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof."
       ]
     },
     {
@@ -106,7 +106,7 @@ exit 0
       "nextSteps": [
         "Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train.",
         "Get the delay certificate at https://www.belgiantrain.be/nl/support/customer-service/delay-certificate for 2026-12-04, the train you took (your ticket or journey planner shows it), by about 2026-12-11.",
-        "Then run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values."
+        "Then run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06`; if its planned trains include the train you took (your ticket or journey planner shows it), run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof."
       ]
     }
   ],
