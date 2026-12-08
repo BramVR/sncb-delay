@@ -461,3 +461,44 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 	confirm("--train", "IC 1001")
 	refused(unnamed, "the travel log now names IC 1001 for this trip, and the check named no train")
 }
+
+// Round 3, finding 5: the trip is scanned as Antwerpen-Berchem with IC 1001 logged (62) and as
+// Anvers-Berchem with IC 1002 logged (52), then reconfirmed with IC 1001. Once the catalog makes the
+// two spellings one trip, the scan read and kept is the one current for IC 1001, not the later one.
+func TestAliasMergeKeepsTheCurrentScan(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-05T09:00:00+01:00"), func(string) []any {
+		return []any{ttConnection(ic1001), ttConnection(ic1002)}
+	})
+	alias := route{"Anvers-Berchem", ttTrip.to, ttTrip.dep}
+	confirm := func(r route, train string) {
+		mustRun(t, append(onRoute(r, "log", "confirm", "--date", ttDate), "--train", train), d, 0)
+	}
+	scan := func(r route) { mustRun(t, onRoute(r, "scan", "--since", ttDate, "--until", ttDate), d, 0) }
+	row := func() map[string]any {
+		t.Helper()
+		entries := entriesOf(t, mustRun(t, []string{"log", "show", "--since", ttDate, "--until", ttDate}, d, 0))
+		if len(entries) != 1 {
+			t.Fatalf("entries %v", entries)
+		}
+		return entries[0]
+	}
+	confirm(ttTrip, "IC 1001")
+	scan(ttTrip)
+	d = depsAt(t, d, "2026-12-06T09:00:00+01:00")
+	confirm(alias, "IC 1002")
+	scan(alias)
+	d = depsAt(t, d, "2026-12-07T09:00:00+01:00")
+	confirm(ttTrip, "IC 1001")
+	withCatalog(t, d, fixturePoints(t))
+	for _, when := range []string{"read", "written"} {
+		if when == "written" {
+			confirm(ttTrip, "IC 1001") // reconcile merges the rows on disk
+		}
+		e := row()
+		check := e["check"].(map[string]any)
+		if e["train"] != "IC 1001" || check["delayMinutes"] != 62.0 || check["certainty"].(map[string]any)["definite"] != true {
+			t.Errorf("%s: %v", when, e)
+		}
+	}
+}
