@@ -411,7 +411,7 @@ func scanProfile(f flags, d Deps) (any, error) {
 	listed := slices.DeleteFunc(slices.Clone(p.Legs), func(leg profileLeg) bool { return trips[leg.ID] == nil })
 	head := Obj{{"schema", "sncb-delay/scan-set@1"}, {"profile", p.Name}, {"since", since}, {"until", until}}
 	return runLegs(head, "scan", listed, func(leg profileLeg) (any, error) {
-		return tripScan(trips[leg.ID], logged.entry, ctx)
+		return tripScan(trips[leg.ID], logged, ctx)
 	})
 }
 
@@ -425,7 +425,7 @@ type legScan struct {
 // tripScan is the scan of one trip, from the scans of the legs that name it. Legs that read as one
 // route (two names of a station at one minute) are one trip: it is reported once, with the first
 // leg's query, from what all of them found and what the travel log says now that all are saved.
-func tripScan(legs []legScan, logged func(route, string) logEntry, ctx *checkContext) (any, error) {
+func tripScan(legs []legScan, logged loggedTrips, ctx *checkContext) (any, error) {
 	if len(legs) == 1 {
 		return legs[0].out, legs[0].err
 	}

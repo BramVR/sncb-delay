@@ -122,14 +122,7 @@ type checkContext struct {
 	places    *Stations
 	placesErr error
 	// unlogged is what checks saw while the store had no travel log: scan, which creates one, records it.
-	unlogged []tripSightings
-}
-
-// tripSightings is what a check of one trip saw leaving its minute.
-type tripSightings struct {
-	date string
-	trip route
-	seen []sighting
+	unlogged []sighting
 }
 
 func (c *checkContext) day(date string) (*Day, error) {
@@ -183,38 +176,42 @@ func nearestList(journeys []Journey) []nearestOut {
 // message, kind for query.trainSource ("flag" for --train, "log" for the travel log).
 type namedTrain struct{ name, source, kind string }
 
-// logged is what the travel log holds for q's trip: the train the traveller names (--train, else the one
-// it confirms, log confirm --train, matched as the log matches trips) and every journey a check saw
-// leaving the trip's minute (sightings). Every check of a trip reads them here.
-func (c *checkContext) logged(q checkQuery) (namedTrain, []sighting, error) {
-	named := namedTrain{}
+// logged is the train the traveller names for q's trip: --train, else the one the travel log confirms
+// (log confirm --train, matched as the log matches trips).
+func (c *checkContext) logged(q checkQuery) (namedTrain, error) {
 	if q.train != "" {
-		named = namedTrain{q.train, "--train", trainFromFlag}
+		return namedTrain{q.train, "--train", trainFromFlag}, nil
 	}
 	l, err := c.catalog.openLog(false)
 	if err != nil || l == nil {
-		return named, nil, err
+		return namedTrain{}, err
 	}
 	defer l.close()
-	r := route{q.from, q.to, q.dep}
-	seen, err := l.seen(q.date, r)
-	if err != nil || q.train != "" {
-		return named, seen, err
-	}
-	entry, err := l.trip(q.date, r)
+	entry, err := l.trip(q.date, route{q.from, q.to, q.dep})
 	if err != nil || entry == nil || entry.Status != logConfirmed || entry.Train == "" {
-		return named, seen, err
+		return namedTrain{}, err
 	}
-	return namedTrain{entry.Train, logTrainSource, trainFromLog}, seen, nil
+	return namedTrain{entry.Train, logTrainSource, trainFromLog}, nil
+}
+
+// held is every journey the travel log holds seen leaving plan's station in its minute toward its
+// destination, whatever trip the check that saw it was given. Every check of a trip reads them here.
+func (c *checkContext) held(plan sighting) ([]sighting, error) {
+	l, err := c.catalog.openLog(false)
+	if err != nil || l == nil {
+		return nil, err
+	}
+	defer l.close()
+	return l.seen(plan)
 }
 
 // logTrainSource names the travel log as what named a train, in a message.
 const logTrainSource = "the travel log (log confirm --train)"
 
-// record adds what a check saw leaving the trip's minute to the travel log: a later reply that leaves a
+// record adds what a check saw leaving the --dep minute to the travel log: a later reply that leaves a
 // train out proves nothing, so none is ever taken away. Without a log it creates none, and keeps what it
 // saw for a scan that creates one (unlogged).
-func (c *checkContext) record(q checkQuery, seen []sighting) error {
+func (c *checkContext) record(seen []sighting) error {
 	if len(seen) == 0 {
 		return nil
 	}
@@ -222,13 +219,12 @@ func (c *checkContext) record(q checkQuery, seen []sighting) error {
 	if err != nil {
 		return err
 	}
-	trip := route{q.from, q.to, q.dep}
 	if l == nil {
-		c.unlogged = append(c.unlogged, tripSightings{q.date, trip, seen})
+		c.unlogged = append(c.unlogged, seen...)
 		return nil
 	}
 	defer l.close()
-	return l.addSightings(q.date, trip, seen, utcISO(c.now()))
+	return l.addSightings(seen, utcISO(c.now()))
 }
 
 // query.trainSource values.
@@ -413,19 +409,20 @@ type listing struct {
 	basis   string
 }
 
-// sighting is a journey seen leaving a trip's --dep minute, as the travel log keeps it (sightings) and
-// doubtPlan weighs it: its first train, and when it leaves and arrives as planned.
+// sighting is a journey seen leaving a station in a --dep minute toward a destination, as the travel log
+// keeps it (sightings) and doubtPlan weighs it: its first train, and when it leaves and arrives as planned.
 type sighting struct {
-	train     string // the first train's ownID
-	name      string // the first train as named: "IC 1001"
-	departure string // planned, ISO with offset
-	arrival   string // planned arrival at the destination, ISO with offset
-	trains    string // every train of the journey, for a message: "IC 1001 + IC 2001"
+	train     string     // the first train's ownID
+	name      string     // the first train as named: "IC 1001"
+	departure string     // planned, ISO with offset
+	arrival   string     // planned arrival at the destination, ISO with offset
+	trains    string     // every train of the journey, for a message: "IC 1001 + IC 2001"
+	from, to  StationRef // origin and destination, as the journey's source names them
 }
 
 func sightingOf(j Journey) sighting {
-	first := j.Legs[0]
-	return sighting{ownID(first), first.Train, first.From.Planned, j.last().To.Planned, strings.Join(trainsOf(j.Legs), " + ")}
+	first, last := j.Legs[0], j.last()
+	return sighting{ownID(first), first.Train, first.From.Planned, last.To.Planned, strings.Join(trainsOf(j.Legs), " + "), first.From.Station, last.To.Station}
 }
 
 func (s sighting) offset() string { return s.departure[19:] }
@@ -898,7 +895,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (out *CheckOutput, err error) {
 			return nil, err
 		}
 	}
-	train, stored, err := ctx.logged(q)
+	train, err := ctx.logged(q)
 	if err != nil {
 		return nil, err
 	}
@@ -930,7 +927,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (out *CheckOutput, err error) {
 		for _, j := range journeys {
 			sightings = append(sightings, sightingOf(j))
 		}
-		if rerr := ctx.record(q, sightings); rerr != nil {
+		if rerr := ctx.record(sightings); rerr != nil {
 			out, err = nil, rerr
 		}
 	}()
@@ -1101,6 +1098,10 @@ func checkTrip(q checkQuery, ctx *checkContext) (out *CheckOutput, err error) {
 	}
 	// The window's listing never plans: on a date the store lacks its timetable times carry no realtime.
 	leaving := leavingFrom(q, plan.journey.Legs[0].From.Station, every(), sameStation)
+	stored, err := ctx.held(sightingOf(plan.journey))
+	if err != nil {
+		return nil, err
+	}
 	open, unseen := judgePlan(q, train, plan.journey, ev.TrainsTaken, leaving, stored, ctx.storeFlag)
 	if unseen {
 		switch {
@@ -1275,7 +1276,7 @@ type claimable struct {
 	reasons                  []string
 	trip                     *route   // the query as the traveller gave it, for the travel log; nil when the document lacks it
 	train, trainSource       string   // query.train and query.trainSource: the train check planned on, and what named it
-	plan                     sighting // the plan's first train and planned times, held against the travel log's sightings
+	plan                     sighting // the plan's first train, planned times and stations, held against the travel log's sightings
 }
 
 type ClaimForm struct {

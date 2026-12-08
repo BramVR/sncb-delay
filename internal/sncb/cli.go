@@ -722,11 +722,14 @@ func parseCheck(text string) (claimable, error) {
 			c.from = from
 			// Optional: absent before rulesVersion 4. Times as check writes them, whatever the spelling.
 			vehicle, _ := str(l, "vehicleId")
+			id, _ := str(l, "from", "station", "id")
 			departure, _ := parseInstant(c.departure)
 			arrival, _ := parseInstant(c.arrival)
-			c.plan = sighting{train: ownID(Leg{Train: train, VehicleID: vehicle}), name: train, departure: toIso(departure), arrival: toIso(arrival)}
+			c.plan = sighting{train: ownID(Leg{Train: train, VehicleID: vehicle}), name: train, departure: toIso(departure), arrival: toIso(arrival), from: StationRef{id, from}}
 		}
 		c.to = to
+		id, _ := str(l, "to", "station", "id")
+		c.plan.to = StationRef{id, to}
 	}
 	c.plan.trains = strings.Join(c.trains, " + ")
 	if s, isString := actual.(string); hasActual && isString {
@@ -882,7 +885,7 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 			if entry, err = l.trip(c.date, *c.trip); err != nil {
 				return nil, "", err
 			}
-			if seen, err = l.seen(c.date, *c.trip); err != nil {
+			if seen, err = l.seen(c.plan); err != nil {
 				return nil, "", err
 			}
 			if reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry); err != nil {

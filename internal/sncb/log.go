@@ -211,41 +211,29 @@ type routeScan struct {
 	attempts scanAttempts
 }
 
-// scanLog saves what scan learned about each route and returns each route's log entry by date, by route
-// key. A scan with only no-departure days writes nothing, so it never creates the store; nor does it
-// delete anything, since a reply without the departure does not prove the train did not run. A log it
-// creates first gets what its checks saw before it existed (checkContext.unlogged).
-func scanLog(ctx *checkContext, scans []routeScan, at, since, until string) (map[string]map[string]logEntry, error) {
+// scanLog saves what scan learned about each route and returns the travel log as it reads after that,
+// for the dates scanned. A scan with only no-departure days writes nothing, so it never creates the
+// store; nor does it delete anything, since a reply without the departure does not prove the train did
+// not run. A log it creates first gets what its checks saw before it existed (checkContext.unlogged).
+func scanLog(ctx *checkContext, scans []routeScan, at, since, until string) (loggedTrips, error) {
 	create := slices.ContainsFunc(scans, func(s routeScan) bool { return len(s.attempts.checked)+len(s.attempts.unresolved) > 0 })
 	l, err := ctx.catalog.openLog(create)
 	if err != nil || l == nil {
-		return nil, err
+		return loggedTrips{ids: ctx.catalog.stations()}, err
 	}
 	defer l.close()
-	for _, s := range ctx.unlogged {
-		if err := l.addSightings(s.date, s.trip, s.seen, at); err != nil {
-			return nil, err
+	if len(ctx.unlogged) > 0 {
+		if err := l.addSightings(ctx.unlogged, at); err != nil {
+			return loggedTrips{}, err
 		}
 	}
 	ctx.unlogged = nil
-	statuses := map[string]map[string]logEntry{}
 	for _, s := range scans {
 		if err := l.saveScans(s.route, s.attempts, at); err != nil {
-			return nil, err
-		}
-		if statuses[s.route.key()], err = l.statuses(s.route, since, until); err != nil {
-			return nil, err
+			return loggedTrips{}, err
 		}
 	}
-	return statuses, nil
-}
-
-// entryOn is a route's log entry on date, unlogged when it has none.
-func entryOn(entries map[string]logEntry, date string) logEntry {
-	if e, ok := entries[date]; ok {
-		return e
-	}
-	return logEntry{Status: logUnlogged}
+	return l.loggedTrips(since, until)
 }
 
 // logCommand is the log command that records this trip, for a refusal message.

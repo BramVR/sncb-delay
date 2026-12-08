@@ -502,7 +502,7 @@ func TestLogReadsAfterCrashedWriter(t *testing.T) {
 	}
 	// A one-page cache spills the change into the database file, as a large transaction would.
 	for _, stmt := range []string{"PRAGMA cache_size = 1", "UPDATE trips SET status = 'skipped'",
-		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM trips, n"} {
+		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned (date, route, definite, reached, scanned_at) SELECT date || '-' || i, route, 0, 0, '' FROM trips, n"} {
 		if _, err := tx.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}

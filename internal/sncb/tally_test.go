@@ -59,7 +59,7 @@ func withPlan(recs []scanRecord) []scanRecord {
 	for i := range recs {
 		if recs[i].plan.departure == "" {
 			at := recs[i].date + "T08:00:00+01:00"
-			recs[i].plan = sighting{"irail BE.NMBS.IC1", "IC 1", at, at, "IC 1"}
+			recs[i].plan = sighting{train: "irail BE.NMBS.IC1", name: "IC 1", departure: at, arrival: at, trains: "IC 1"}
 		}
 	}
 	return recs

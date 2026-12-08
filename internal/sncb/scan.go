@@ -294,11 +294,11 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx, routes, utcISO(ctx.now()), q.Since, q.Until)
+	logged, err := scanLog(ctx, routes, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}
-	return scanReport(q, dates, func(r route, date string) logEntry { return entryOn(statuses[r.key()], date) }, ctx), nil
+	return scanReport(q, dates, logged, ctx), nil
 }
 
 // trainMoved: the travel log changed between the check reading the trip's train and scan reading the
@@ -322,9 +322,9 @@ func trainMoved(c *CheckOutput, entry logEntry) string {
 	return fmt.Sprintf("the travel log names %s for this trip now, but this scan's check %s: the log changed while scan ran", now, planned)
 }
 
-// doubted says why a definite check of a trip is not when held against the trip's sightings now: a
-// check running beside this one may have seen a train this one's replies left out.
-func doubted(c *CheckOutput, entry logEntry, storeFlag *string) openPlan {
+// doubted says why a definite check of a trip is not when held against what was seen leaving its plan's
+// minute now (seen): a check running beside this one may have seen a train this one's replies left out.
+func doubted(c *CheckOutput, seen func(sighting) []sighting, storeFlag *string) openPlan {
 	if !c.Certainty.Definite {
 		return openPlan{}
 	}
@@ -335,7 +335,7 @@ func doubted(c *CheckOutput, entry logEntry, storeFlag *string) openPlan {
 	}
 	r := route{c.Query.From, c.Query.To, c.Query.Dep}
 	step := fmt.Sprintf("Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `%s --train FIRSTTRAIN` and rerun.", logCommand("confirm", c.Query.Date, r, storeFlag))
-	return doubtPlan(plan, train.name, entry.seen).explain(c.Query.Date, c.Query.Dep, c.Planned.Legs[0].From.Station.Name, plan, train, step)
+	return doubtPlan(plan, train.name, seen(plan)).explain(c.Query.Date, c.Query.Dep, c.Planned.Legs[0].From.Station.Name, plan, train, step)
 }
 
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
@@ -347,9 +347,9 @@ func (q scanQuery) anchor() route {
 	return route{q.From, q.To, q.Dep}
 }
 
-// scanReport is the scan document for what the checks found on each date; logged is the travel-log
-// entry of a trip, a route on a date, as saved with the scan.
-func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) logEntry, ctx *checkContext) *scanOutput {
+// scanReport is the scan document for what the checks found on each date; logged is the travel log as
+// saved with the scan.
+func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *checkContext) *scanOutput {
 	anchor := q.anchor()
 	days := []ScanDay{}
 	claims := []scanClaim{}
@@ -361,14 +361,14 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 		for i := range d.cands {
 			c := &d.cands[i]
 			r := route{q.From, q.To, c.dep}
-			entry := logged(r, d.date)
+			entry := logged.entry(r, d.date)
 			c.log = entry.Status
 			// Before any candidate is projected, counted or resolved: a check of a train the log no longer
-			// names settles nothing, nor one whose plan the trip's sightings now leave open.
+			// names settles nothing, nor one whose plan what was seen leaving its minute now leaves open.
 			if c.check != nil {
 				if moved := trainMoved(c.check, entry); moved != "" {
 					c.check, c.err = nil, cliError("train_moved", moved, KV{"nextSteps", []string{"rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}})
-				} else if open := doubted(c.check, entry, ctx.storeFlag); len(open.reasons) > 0 {
+				} else if open := doubted(c.check, logged.held, ctx.storeFlag); len(open.reasons) > 0 {
 					c.check, c.err = nil, cliError("plan_open", strings.Join(open.reasons, "; "), KV{"nextSteps", open.steps})
 				}
 			}
@@ -381,7 +381,7 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 		switch {
 		case d.none != nil:
 			day = errorDay(d.date, d.none, ctx.now())
-			day.Log = logged(anchor, d.date).Status
+			day.Log = logged.entry(anchor, d.date).Status
 		case resolved == nil:
 			day = needsChoiceDay(q, d.date, d.windowChecks, ctx.storeFlag)
 		case resolved.err != nil:
