@@ -9,7 +9,7 @@
 - `claim-refused`: below 60, unknown arrival, or not definite (its message lists `certainty.reasons`): exit 3.
 - `claim-force`: `--force` prints the values anyway with a warning.
 - `claim-legacy`: documents saved by older versions (no `rulesVersion`, no `certainty`, `infrabel-planned` basis, a window touching the autumn repeated hour, an arrival more than 12 h from the plan, and every document below `rulesVersion` 4, "the saved check predates rulesVersion 4 ...; rerun check") are judged by the rules in `CHANGELOG.md`; `--force` still prints.
-- `claim-log`: a skipped trip, or an unlogged trip that a scan covered, exits 3 with `error.log` and the `log` command to run; a check no scan covered claims as before. The entry is looked up by the check's `query` route; with `points.json` in the store any name of one Infrabel point finds it. See [log](log.md).
+- `claim-log`: a skipped trip, or an unlogged trip that a scan covered, exits 3 with `error.log` and the `log` command to run; a check no scan covered claims as before. A saved check whose `query.train` is not the train the log confirms now (another train, one where the check named none, or none where `query.trainSource` is `log`) is not definite: exit 3, reason "the travel log now names ... / no longer names ...; rerun check", `--force` prints. The entry is looked up by the check's `query` route; with `points.json` in the store any name of one Infrabel point finds it. See [log](log.md).
 - `claim-input-errors`: not JSON, an error result or not a check `invalid_check`, missing file `input_error`, bad `--format` `usage`, unreadable travel log `store_error`: exit 1.
 
 ## How to get to it (user POV)
