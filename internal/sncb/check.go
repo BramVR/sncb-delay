@@ -559,8 +559,8 @@ func (d planDoubt) open() bool { return len(d.others) > 0 || d.earlier != nil }
 // they name. Only the named first train settles which first train they took, and nothing settles which
 // instant: another first train at the plan's instant leaves it open unless named is the plan's first
 // train, and any train at the other instant leaves it open. And the plan must be the earliest planned
-// arrival on its first train that an itinerary lists (an iRail reply, or Infrabel's planned times). More sightings only add doubt, so a reply that leaves a
-// train out settles nothing.
+// arrival on its first train that an itinerary lists (an iRail reply, or Infrabel's planned times). More
+// sightings only add doubt, so a reply that leaves a train out settles nothing.
 func doubtPlan(plan sighting, named string, seen []sighting) planDoubt {
 	trainID := trainIDs(append([]sighting{plan}, seen...))
 	settled := named != "" && trainKey(plan.name) == trainKey(named)
