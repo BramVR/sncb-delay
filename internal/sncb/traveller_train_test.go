@@ -125,6 +125,65 @@ func claimOf(t *testing.T, d Deps, saved string, more ...string) int {
 	return code
 }
 
+// Finding 1: iRail's reply for 08:00 lists only IC 1001, and the reroute search finds IC 1002 leaving
+// Berchem at 08:00 too, due 08:40. The 62 minutes measured against IC 1001's 08:30 are not the
+// traveller's if they were booked on IC 1002 (52), named or not.
+func TestRivalFoundOnlyByTheRerouteSearch(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3780), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	reply := func(from string) []any {
+		if from == ttTrip.from {
+			return []any{ttConnection(ic1001)}
+		}
+		return []any{ttConnection(ic1002)}
+	}
+	for _, c := range []struct {
+		name  string
+		deps  Deps
+		flags []string
+	}{
+		{"irail", ttIrail(ttDeps(t), reply), nil},
+		{"irail --train IC 1002", ttIrail(ttDeps(t), reply), []string{"--train", "IC 1002"}},
+		{"cached", ttIrail(ttDeps(t, ic1002), reply), nil},
+	} {
+		code, doc, raw := ttCheck(t, c.deps, ttTrip, c.flags...)
+		definite, reasons := certaintyOfDoc(doc)
+		if code != 0 || doc["delayMinutes"] != 62.0 || definite ||
+			!strings.Contains(reasons, "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40); the plan is IC 1001 (planned arrival 08:30)") {
+			t.Errorf("%s: exit %d, delay %v, reasons %q", c.name, code, doc["delayMinutes"], reasons)
+		}
+		if got := claimOf(t, c.deps, raw); got != 3 {
+			t.Errorf("%s: claim exit %d, want 3", c.name, got)
+		}
+	}
+}
+
+// Finding 2: two 08:00 itineraries with different first trains both carry IC 2001, due 08:45 and
+// 08:55. Naming IC 2001 does not tell them apart; naming the first train does.
+func TestNamedTransferSharedByAnotherFirstTrain(t *testing.T) {
+	a, b := ttLeg("IC 1001", ttTrip.from, "Lier", "08:00", "08:10", 0), ttLeg("IC 1002", ttTrip.from, "Lier", "08:00", "08:11", 0)
+	mid := ttLeg("IC 2001", "Lier", "Herentals", "08:15", "08:30", 0)
+	early, late := ttLeg("IC 3001", "Herentals", "Turnhout", "08:35", "08:45", 3720), ttLeg("IC 3002", "Herentals", "Turnhout", "08:42", "08:55", 3120)
+	d := ttIrail(ttDeps(t), func(from string) []any {
+		switch from {
+		case ttTrip.from:
+			return []any{ttConnection(a, mid, early), ttConnection(b, mid, late)}
+		case ttStations["Lier"].id:
+			return []any{ttConnection(mid, early), ttConnection(mid, late)}
+		}
+		return []any{ttConnection(early), ttConnection(late)}
+	})
+	r := route{ttTrip.from, "Turnhout", "08:00"}
+	code, doc, _ := ttCheck(t, d, r, "--train", "IC 2001")
+	definite, reasons := certaintyOfDoc(doc)
+	if code != 0 || definite || !strings.Contains(reasons, "another connection with IC 2001 leaves Antwerpen-Berchem at 08:00 too: IC 1002 + IC 2001 + IC 3002 (planned arrival 08:55)") {
+		t.Errorf("--train IC 2001: exit %d, definite %v, reasons %q", code, definite, reasons)
+	}
+	code, doc, _ = ttCheck(t, d, r, "--train", "IC 1002")
+	if definite, reasons := certaintyOfDoc(doc); code != 0 || !definite || doc["delayMinutes"] != 52.0 {
+		t.Errorf("--train IC 1002: exit %d, delay %v, definite %v %q", code, doc["delayMinutes"], definite, reasons)
+	}
+}
+
 // Finding 6: Infrabel's plan of a minute keeps main's choices. One run leaving Berchem at 02:03 at both
 // autumn offsets is ambiguous; a direct train and a transfer both due 08:30 plan on the direct one,
 // the combined search's pick.
