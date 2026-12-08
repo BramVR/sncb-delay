@@ -338,19 +338,40 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 }
 
 // planned derives itineraries from Infrabel planned times whose first train leaves `from` in the
-// Brussels wall-clock minute dep (HH:MM) on date: one per first train, the earliest planned arrival
-// riding it first, in departure order (planned times carry seconds: 11:41:00 and 11:41:24 are one
-// minute). choosePlan picks among them; on the autumn change the minute occurs at two offsets.
+// Brussels wall-clock minute dep (HH:MM) on date (planned times carry seconds: 11:41:00 and 11:41:24 are
+// one minute). Per UTC offset: first the earliest planned arrival among the trains leaving then, then the
+// earliest riding each other first train. choosePlan picks among them and keeps the first on a tie, so
+// with none named the plan is the combined search's; on the autumn change the minute occurs at two
+// offsets, and one run may leave at both.
 func (d *Day) planned(from, to int, date, dep string, minTransfer int64) []Journey {
-	out := []Journey{}
-	seen := map[int]bool{}
+	var offsets []string
+	byOffset := map[string][]departure{}
 	for _, x := range d.departures(modePlanned)[from] {
-		if localTime(x.time*1000) != dep || localDate(x.time*1000) != date || seen[x.run] {
+		if localTime(x.time*1000) != dep || localDate(x.time*1000) != date {
 			continue
 		}
-		seen[x.run] = true
-		if l := d.search([]departure{x}, to, modePlanned, minTransfer, x.time+horizonS, nil); l != nil {
+		offset := iso(x.time)[19:]
+		if _, seen := byOffset[offset]; !seen {
+			offsets = append(offsets, offset)
+		}
+		byOffset[offset] = append(byOffset[offset], x)
+	}
+	out := []Journey{}
+	for _, o := range offsets {
+		same := byOffset[o]
+		searched := map[int]bool{}
+		if l := d.search(same, to, modePlanned, minTransfer, same[0].time+horizonS, nil); l != nil {
 			out = append(out, d.journey(l, modePlanned))
+			searched[l.rides[0].run] = true
+		}
+		for _, x := range same {
+			if searched[x.run] {
+				continue
+			}
+			searched[x.run] = true
+			if l := d.search([]departure{x}, to, modePlanned, minTransfer, x.time+horizonS, nil); l != nil {
+				out = append(out, d.journey(l, modePlanned))
+			}
 		}
 	}
 	return out

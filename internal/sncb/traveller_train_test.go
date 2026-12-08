@@ -1,0 +1,157 @@
+package sncb
+
+// #57: check measures the delay against the traveller's train when several leave the --dep minute, and
+// no result is definite (nor settled for claim, scan, status or claim pack) while the plan may be
+// another train's. SYNTHETIC: the iRail replies and Infrabel days below are made up.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const ttDate = "2026-12-01"
+
+var ttStations = map[string]struct {
+	id    string
+	ptcar int
+}{
+	"Antwerpen-Berchem": {"BE.NMBS.008821121", 139},
+	"Lier":              {"BE.NMBS.008821311", 732},
+	"Herentals":         {"BE.NMBS.008821329", 549},
+	"Turnhout":          {"BE.NMBS.008821410", 1161},
+}
+
+// ttRide is one train from one station to the next, its planned times HH:MM on ttDate and its arrival
+// delay in seconds.
+type ttRide struct {
+	train, from, to, dep, arr string
+	delay                     int
+}
+
+func ttLeg(n, from, to, dep, arr string, delay int) ttRide {
+	return ttRide{n, from, to, dep, arr, delay}
+}
+
+// ttConnection is an iRail connection riding rides in turn.
+func ttConnection(rides ...ttRide) any {
+	end := func(r ttRide, station, at string, delay int) any {
+		return map[string]any{"station": station, "stationinfo": map[string]string{"id": ttStations[station].id, "name": station},
+			"time": strconv.FormatInt(brusselsToEpoch(ttDate, at)/1000, 10), "delay": strconv.Itoa(delay), "canceled": "0",
+			"vehicle": "BE.NMBS." + strings.ReplaceAll(r.train, " ", ""), "vehicleinfo": map[string]string{"shortname": r.train}}
+	}
+	first, last := rides[0], rides[len(rides)-1]
+	c := map[string]any{"departure": end(first, first.from, first.dep, 0), "arrival": end(last, last.to, last.arr, last.delay)}
+	if len(rides) > 1 {
+		var vias []any
+		for i := 1; i < len(rides); i++ {
+			vias = append(vias, map[string]any{"arrival": end(rides[i-1], rides[i-1].to, rides[i-1].arr, rides[i-1].delay), "departure": end(rides[i], rides[i].from, rides[i].dep, 0)})
+		}
+		c["vias"] = map[string]any{"via": vias}
+	}
+	return c
+}
+
+// ttIrail answers every iRail request with reply(its from), nil for a failed request.
+func ttIrail(d Deps, reply func(from string) []any) Deps {
+	d.Fetch = func(raw string, _ map[string]string) (*Response, error) {
+		u, _ := url.Parse(raw)
+		connections := reply(u.Query().Get("from"))
+		if connections == nil {
+			return nil, errors.New("synthetic iRail unavailable")
+		}
+		body, _ := json.Marshal(map[string]any{"connection": connections})
+		return &Response{200, io.NopCloser(bytes.NewReader(body))}, nil
+	}
+	return d
+}
+
+// ttDeps is a store with the catalog and, when rides are given, an Infrabel day of them on ttDate.
+func ttDeps(t *testing.T, rides ...ttRide) Deps {
+	d := depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00")
+	withCatalog(t, d, fixturePoints(t))
+	if len(rides) == 0 {
+		return d
+	}
+	var runs []TrainRun
+	for _, r := range rides {
+		dep, arr := brusselsToEpoch(ttDate, r.dep)/1000, brusselsToEpoch(ttDate, r.arr)/1000
+		number := strings.Fields(r.train)[1]
+		runs = append(runs, TrainRun{number, "IC", domesticOperator, []StopRecord{
+			{ttStations[r.from].ptcar, noTime, dep, noTime, dep},
+			{ttStations[r.to].ptcar, arr, noTime, arr + int64(r.delay), noTime}}})
+	}
+	if err := writeDay(d.StoreDir, DayData{ttDate, "Data_raw_punctuality_202612.csv", "fixture", "2026-12-06T08:00:00.000Z", runs}); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+var ttTrip = route{"Antwerpen-Berchem", "Lier", "08:00"}
+
+// ttCheck runs check on r with more flags and returns its exit code, document and raw output.
+func ttCheck(t *testing.T, d Deps, r route, more ...string) (int, map[string]any, string) {
+	t.Helper()
+	var out bytes.Buffer
+	code := Main(append(onRoute(r, "check", "--date", ttDate), more...), d, &out)
+	var doc map[string]any
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatalf("check %v: %v\n%s", more, err, out.String())
+	}
+	return code, doc, out.String()
+}
+
+func certaintyOfDoc(doc map[string]any) (bool, string) {
+	c, _ := doc["certainty"].(map[string]any)
+	definite, _ := c["definite"].(bool)
+	reasons, _ := c["reasons"].([]any)
+	var list []string
+	for _, r := range reasons {
+		list = append(list, r.(string))
+	}
+	return definite, strings.Join(list, " | ")
+}
+
+// claimOf runs claim on a saved check and returns its exit code.
+func claimOf(t *testing.T, d Deps, saved string, more ...string) int {
+	t.Helper()
+	d.ReadInput = func(string) (string, error) { return saved, nil }
+	code, _ := runCLI(t, append([]string{"claim"}, more...), d)
+	return code
+}
+
+// Finding 6: Infrabel's plan of a minute keeps main's choices. One run leaving Berchem at 02:03 at both
+// autumn offsets is ambiguous; a direct train and a transfer both due 08:30 plan on the direct one,
+// the combined search's pick.
+func TestInfrabelPlanKeepsOffsetsAndTies(t *testing.T) {
+	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00"), func(string) []any { return nil })
+	withCatalog(t, d, fixturePoints(t))
+	at := func(iso string) int64 { return epochMs(t, "2026-10-25T"+iso) / 1000 }
+	stops := []StopRecord{
+		{139, noTime, at("02:03:00+02:00"), noTime, at("02:03:00+02:00")},
+		{549, at("02:33:00+02:00"), at("02:35:00+02:00"), at("02:33:00+02:00"), at("02:35:00+02:00")},
+		{139, at("02:01:00+01:00"), at("02:03:00+01:00"), at("02:01:00+01:00"), at("02:03:00+01:00")},
+		{732, at("02:25:00+01:00"), noTime, at("02:25:00+01:00"), noTime},
+	}
+	if err := writeDay(d.StoreDir, DayData{"2026-10-25", "Data_raw_punctuality_202610.csv", "fixture", "2026-12-06T08:00:00.000Z", []TrainRun{{"1001", "IC", domesticOperator, stops}}}); err != nil {
+		t.Fatal(err)
+	}
+	code, doc := runCLI(t, onRoute(route{ttTrip.from, ttTrip.to, "02:03"}, "check", "--date", "2026-10-25"), d)
+	if code != 2 || errorCode(doc) != "ambiguous_departure" {
+		t.Errorf("one run at both offsets: exit %d %v", code, doc)
+	}
+
+	transfer, onward := ttLeg("IC 1001", ttTrip.from, "Lier", "08:00", "08:10", 0), ttLeg("IC 2001", "Lier", "Turnhout", "08:15", "08:30", 0)
+	direct := ttLeg("IC 1003", ttTrip.from, "Turnhout", "08:00", "08:30", 0)
+	d = ttIrail(ttDeps(t, transfer, onward, direct), func(string) []any { return nil })
+	_, doc, _ = ttCheck(t, d, route{ttTrip.from, "Turnhout", "08:00"})
+	legs := doc["planned"].(map[string]any)["legs"].([]any)
+	if len(legs) != 1 || legs[0].(map[string]any)["train"] != "IC 1003" {
+		t.Errorf("tie: planned legs %v", legs)
+	}
+}
