@@ -9,7 +9,7 @@ Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form value
 
 Install with Go 1.24 or newer: `go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` (or `go run . ...`) in a clone.
 
-Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines` and `tally` print one JSON object on stdout (`claim --format text` and `deadlines --format ics` print text). Errors print `{"error": {"code", "message", ...}}` on stdout; a `claim --format text` refusal prints them as `key: value` lines. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching departure or an ambiguous departure or window, 3 claim refused.
+Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines`, `tally` and `status` print one JSON object on stdout (`claim --format text`, `deadlines --format ics` and `status --format text` print text). Errors print `{"error": {"code", "message", ...}}` on stdout; a `claim --format text` refusal prints them as `key: value` lines. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching departure or an ambiguous departure or window, 3 claim refused.
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
@@ -30,6 +30,7 @@ log skip --date YYYY-MM-DD (--from STATION --to STATION --dep HH:MM | --profile 
 log show [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
 deadlines [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--include unlogged] [--format json|ics] [--store DIR]
 tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--store DIR]
+status [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--format json|text] [--store DIR]
 ```
 
 Store: `--store DIR`, else `$SNCB_DELAY_STORE`, else the platform data dir (macOS `~/Library/Application Support/sncb-delay`, Windows `%LOCALAPPDATA%\sncb-delay`, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`). About 14 MB per month; the ~340 MB monthly download is streamed, not kept.
@@ -54,7 +55,13 @@ Tell the traveller about the exclusions the tool does not check: delay caused by
 
 ## Past trips: ingest first
 
-iRail realtime is gone after about 2 days. For older trips, load official Infrabel actuals into the local store once:
+iRail realtime is gone after about 2 days. For older trips, load official Infrabel actuals into the local store once.
+
+On first use and on every weekly catch-up, run `status` (`--profile NAME` for one commute) before scanning a whole month. It reads only the store, never downloads, and never creates it:
+
+- `suggestedIngest[]`: run each `command`, then `status` again. `ingest --month` downloads about 340 MB; `ingest --yesterday` daily keeps the gap closed.
+- `certificateWindow[]`: trips in the last 7 days with no official actuals in the store and no definite check. These fall off the delay certificate page (about 7 days back) before the month is published, so tell the traveller now: open `certificateUrl` and enter `fieldsToEnter` (`train: null` means run the `check` in `nextSteps` first to read the planned train). Never fetch that page or request the certificate yourself. With the certificate's values, rerun `check` with `--actuals`, `--delay` or `--observed-arrival` as `nextSteps` says. Ask before treating an `unlogged` trip as taken.
+- `coverage[]`: per date `present` (`monthly` or provisional `d1`), `missing` (an ingest fills it now) or `not-yet-published` (with the estimated `expectedPublication`).
 
 - A finished month: `ingest --month YYYY-MM` (published around the 5th of the next month, e.g. December around 5 January; `not_published` gives the date).
 - Yesterday: `ingest --yesterday` (D-1 covers only yesterday; the monthly file replaces it later).

@@ -1,0 +1,31 @@
+# status
+
+`status` shows which days of the claim window the store holds, the `ingest` commands that close the holes, and the trips of the last 7 days that need a delay certificate now, as `sncb-delay/status@1` or, with `--format text`, `key: value` lines. It reads only `days/`, `profiles/`, `sncb-delay.db` and `points.json`, never the network, and never creates or writes the store. It never fetches or requests the certificate: `certificateUrl` is a link.
+
+## Sub-features
+
+- `status-coverage`: one `coverage[]` entry per date from `since` through yesterday (default the 3 months up to today, Europe/Brussels; at most 366 days). `present` with `dataset` `monthly` or `d1`; `missing` when the month is published by the estimate (the 5th of the next month) or the date is yesterday; else `not-yet-published` with `expectedPublication`. A day file that is not gzip, not valid JSON or an older `day@` schema is `missing`.
+- `status-ingest`: `suggestedIngest[]` lists `ingest --yesterday` when yesterday is missing, then `ingest --month YYYY-MM` for each published month with a missing or `d1` day, ascending; `--store` is appended when given.
+- `status-certificates`: `certificateWindow[]` holds trips dated `today-7` through yesterday with no day file and no definite scan: profile legs on their weekdays (all profiles, or only `--profile`), logged trips and scanned trips (only the profile's routes with `--profile`). Skipped trips never. Two spellings of one route are one trip. `fieldsToEnter.train` is the `log confirm --train` value, else `null` with a `check` step in `nextSteps`.
+- `status-text`: coverage rolled up per month, one `ingest:`/`why:` pair per command, one block per certificate, `note:` lines. Errors stay JSON.
+
+## How to get to it (user POV)
+
+- `sncb-delay status` on first use and at each weekly catch-up; run each `suggestedIngest` command, then act on `certificateWindow` before the 7 days run out.
+
+## Driving it with sncb.sh
+
+Preconditions: doctor passes. Routes come from `$S scenarios`.
+
+- **Empty store.** On a fresh run, before `seed-points`: `$S offline status` exits 0, `store.exists: false`, every date up to the last published month `missing`, `suggestedIngest` lists `ingest --yesterday` and one `ingest --month` per published month in range, `notes[0]` says the store is empty, and `$S store` still prints `no store at ...`.
+- **One ingested month.** `$S seed-points`, then the `cached/ingest-october` step offline. `$S offline status --since 2026-10-01 --until 2026-10-31`: the six dates that step wrote (its `days[].date`) are `present`/`monthly`, the rest `missing`, and `suggestedIngest` names `ingest --month 2026-10`. `$S store` shows the same day files before and after.
+- **Certificate window.** `$S offline profile add` with a route from `$S scenarios` and `--weekdays` covering the last 7 days, then `$S offline status --profile NAME`: one item per leg per travel weekday from `today-7` to yesterday, `train: null`, `log: unlogged`. `$S offline log confirm --date D <route> --train T` moves `T` into `fieldsToEnter.train` (label `T` synthetic in the evidence unless a `live check` named it); `$S offline log skip --date D <route>` removes the item.
+- **Text.** `$S offline status --format text` prints the same counts per month as the JSON `summary`, and the same certificate dates.
+- **Replay.** The `status` golden steps carry a pinned `now`, so `replay` reports them `PINNED-NOW`; `go test ./internal/sncb -run TestGolden` covers them.
+
+## Gotchas
+
+- `today` is the binary's real clock in Europe/Brussels: `coverage`, the certificate window and `daysLeft` move with the run date. Today is never in `coverage`.
+- `lastDay` is the date plus 7 days, an estimate; the certificate page decides.
+- `status` reads each day file's header only, so a day file with a malformed train still reads `present`; `check` on that date reports the `store_error`.
+- An unlogged scanned trip shows the names scan was given, normalized, so lowercase (as in `deadlines`).

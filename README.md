@@ -44,7 +44,7 @@ Website: `site/` is published to GitHub Pages. Its examples, rule numbers, insta
 
 ## Output and exit codes
 
-`check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines` and `tally` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, `sncb-delay/profile@1` for `profile show`, `sncb-delay/log@1` for `log show`, `sncb-delay/deadlines@1` for `deadlines`, and `sncb-delay/tally@1` for `tally`. `profile list`, `add` and `remove`, and `log confirm` and `skip`, print a small object without a schema. Three outputs are text: `claim --format text`, the iCalendar file that `deadlines --format ics` prints, and the usage that `sncb-delay --help` prints.
+`check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines`, `tally` and `status` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, `sncb-delay/profile@1` for `profile show`, `sncb-delay/log@1` for `log show`, `sncb-delay/deadlines@1` for `deadlines`, `sncb-delay/tally@1` for `tally`, and `sncb-delay/status@1` for `status`. `profile list`, `add` and `remove`, and `log confirm` and `skip`, print a small object without a schema. Four outputs are text: `claim --format text`, the iCalendar file that `deadlines --format ics` prints, `status --format text`, and the usage that `sncb-delay --help` prints.
 
 An error prints `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines), sometimes with more fields such as `nearest`, `departures`, `candidates` or `nextSteps`. Only an unexpected internal failure writes to stderr.
 
@@ -267,13 +267,31 @@ Measured on 2026-12-06 from local copies (Apple Silicon): each month (about 1.2 
 
 ### Store
 
-Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check`, `scan`, `profile`, `log`, `deadlines`, `tally` and `claim`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. Saved [commute profiles](#commute-profiles) live in `profiles/NAME.json`, the [travel log](#travel-log) in `sncb-delay.db` (SQLite, owner-only on macOS and Linux). A day file from an older version is refused with the `ingest` command that rewrites it.
+Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sncb-delay` on Windows, else `$XDG_DATA_HOME/sncb-delay` or `~/.local/share/sncb-delay`. Override with `--store DIR` (on `ingest`, `check`, `scan`, `profile`, `log`, `deadlines`, `tally`, `status` and `claim`) or the `SNCB_DELAY_STORE` environment variable; `--store` wins. About 14 MB per month of data; the monthly download itself (about 340 MB) is streamed and never stored. Layout: `points.json` and one gzip file per service date, `days/YYYY-MM-DD.json.gz` (schema `sncb-delay/day@2`), recording the dataset, source URL, license and ingest time with the trains and their operators. Saved [commute profiles](#commute-profiles) live in `profiles/NAME.json`, the [travel log](#travel-log) in `sncb-delay.db` (SQLite, owner-only on macOS and Linux). A day file from an older version is refused with the `ingest` command that rewrites it.
 
 ### When data exists
 
 - Monthly files appear around the 5th of the next month: December 2026 around 5 January 2027. Before that, `ingest --month` exits with `not_published` and the expected date.
 - The D-1 dataset covers yesterday only. `ingest --yesterday` loads it; the monthly file replaces it later.
 - A date in between (older than yesterday, month not published yet) has no official data: `check` reports the arrival as unknown and `scan` marks the date `unknown`. Until the month is published, use the [delay certificate](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) (about 7 days back) or manual flags (`--delay`, `--observed-arrival`, `--actuals`).
+- [`status`](#status) shows which dates of the claim window are in the store, and which recent trips need the certificate now.
+
+### Status
+
+`status` shows which days the store holds across the claim window, the `ingest` commands that close the holes, and the recent trips to get a delay certificate for now, before the certificate page stops covering them:
+
+```sh
+sncb-delay status [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--format json|text] [--store DIR]
+```
+
+- It reads only the store (day files, profiles, travel log). No network: it never downloads anything, never creates or writes the store, and never fetches or requests the delay certificate; it links to the page.
+- `--since`/`--until` default to the 3 months up to today (Europe/Brussels), the occasional-claim window, and span at most 366 days.
+- `coverage[]`: one entry per date up to yesterday (no source has today yet). `present` with `dataset` `monthly` or `d1` (provisional; the monthly file replaces it), `missing` when an ingest can fill it now (its month is published by the estimate, or the date is yesterday), else `not-yet-published` with `expectedPublication` (around the 5th of the next month, an estimate). A day file that cannot be read or comes from an older version counts as missing. `summary` counts each state and the certificates.
+- `suggestedIngest[]`: `{command, reason}`. `ingest --yesterday` when yesterday is missing, then `ingest --month YYYY-MM` for each published month with a missing or D-1 day, with `--store` when given. `status` never runs them.
+- `certificateWindow[]`: trips dated in the last 7 days (the certificate page goes back about that far) with no day file in the store and no definite check in the travel log. Candidates are each profile leg on its profile's weekdays (every profile, or only `--profile`) and each trip the travel log holds or scanned, never a skipped one; one route under two spellings is one trip. Each item: `date`, `from`, `to`, `dep`, `profile` and `leg` when it comes from a profile, `log` (`confirmed` or `unlogged`), `trains` (the train given to `log confirm --train`, else empty), `lastDay` and `daysLeft` (7 days after the date, about: the page decides), `certificateUrl`, `fieldsToEnter` (`date`, and `train` or `null`), `reason`, and `nextSteps`: the `check` that names the planned train when none is logged, the certificate, and the `check --actuals`/`--delay`/`--observed-arrival` rerun with its values.
+- `notes`: on an empty store, how to load the published months and the compensation and certificate links.
+- `--format text` prints the same facts as `key: value` lines, coverage rolled up per month. Errors stay JSON.
+- It reads each day file's header, not its trains: 1.0 s for 91 days on Apple M5 Pro, measured on a synthetic store of full-size days (4000 trains of 10 stops each, 377 KB per gzip file); decoding every train took 4.0 s.
 
 ### `check` on a cached date
 
