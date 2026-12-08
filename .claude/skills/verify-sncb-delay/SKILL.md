@@ -1,11 +1,11 @@
 ---
 name: verify-sncb-delay
-description: "Drive the built sncb-delay CLI (check, claim, ingest, scan, log, deadlines, tally, profile) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
+description: "Drive the built sncb-delay CLI (check, claim, ingest, scan, log, deadlines, tally, status, profile) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
 ---
 
 # Verify sncb-delay
 
-The surface is one Go binary that prints one JSON object per command (`claim --format text` excepted) and exits 0 ok, 1 error, 2 no matching departure, 3 not eligible. Every drive goes through [`sncb.sh`](sncb.sh), run from the repo root. It builds the binary into a run dir, gives every command an isolated store and home, saves argv, exit code and stdout as evidence, and in `offline` mode blocks the network with a dead proxy.
+The surface is one Go binary that prints one JSON object per command (`claim --format text`, `deadlines --format ics` and `status --format text` excepted) and exits 0 ok, 1 error, 2 no matching departure, 3 not eligible. Every drive goes through [`sncb.sh`](sncb.sh), run from the repo root. It builds the binary into a run dir, gives every command an isolated store and home, saves argv, exit code and stdout as evidence, and in `offline` mode blocks the network with a dead proxy.
 
 `go test ./...` replays every golden scenario in-process with a pinned clock and recorded HTTP. This skill proves the same behaviour through the built binary: real argv, real stdin, a real store on disk, real env resolution, real network or its absence.
 

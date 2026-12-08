@@ -1,0 +1,20 @@
+exit 0
+sncb-delay status (read-only: it never downloads, and never requests a certificate):
+store: $STORE
+storeExists: true
+today: 2026-12-06
+since: 2026-09-06
+until: 2026-12-06
+coverage: 2026-09: monthly 3, d1 0, missing 22, not-yet-published 0
+coverage: 2026-10: monthly 6, d1 0, missing 25, not-yet-published 0
+coverage: 2026-11: monthly 0, d1 0, missing 30, not-yet-published 0
+coverage: 2026-12: monthly 0, d1 0, missing 1, not-yet-published 4; expected publication 2027-01-05
+ingest: sncb-delay ingest --yesterday
+why: yesterday (2026-12-05) has no official actuals yet; Infrabel's D-1 file covers yesterday only, so run it every day
+ingest: sncb-delay ingest --month 2026-09
+why: 2026-09: 22 days missing; Infrabel publishes a month around the 5th of the next month (2026-10-05)
+ingest: sncb-delay ingest --month 2026-10
+why: 2026-10: 25 days missing; Infrabel publishes a month around the 5th of the next month (2026-11-05)
+ingest: sncb-delay ingest --month 2026-11
+why: 2026-11: 30 days missing; Infrabel publishes a month around the 5th of the next month (2026-12-05)
+note: Infrabel publishes a month around the 5th of the next month; expectedPublication is an estimate. The delay certificate only goes back about 7 days, so for a recent trip get it before the month is published.

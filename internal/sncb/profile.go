@@ -77,11 +77,23 @@ func profileNotFound(store, name string, storeFlag *string) *CliError {
 
 // addHint is the profile add command to run next, in the store the failed command used.
 func addHint(name string, storeFlag *string) string {
-	hint := "sncb-delay profile add --name " + name + " --ticket T --leg ID --from STATION --to STATION --dep HH:MM"
-	if storeFlag != nil {
-		hint += " --store " + shellQuote(*storeFlag)
+	return "sncb-delay profile add --name " + name + " --ticket T --leg ID --from STATION --to STATION --dep HH:MM" + storeOption(storeFlag)
+}
+
+// storeOption is " --store DIR" for a command to copy, "" without --store.
+func storeOption(storeFlag *string) string {
+	if storeFlag == nil {
+		return ""
 	}
-	return hint
+	return flagArg(" --store", *storeFlag)
+}
+
+// flagArg is flag and value for a command to copy. A dash-led value goes inline, or the CLI reads it as an option.
+func flagArg(flag, value string) string {
+	if strings.HasPrefix(value, "-") {
+		return flag + "=" + shellQuote(value)
+	}
+	return flag + " " + shellQuote(value)
 }
 
 var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+-]+$`)

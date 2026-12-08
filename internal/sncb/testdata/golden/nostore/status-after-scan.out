@@ -1,0 +1,117 @@
+exit 0
+{
+  "schema": "sncb-delay/status@1",
+  "store": {
+    "path": "$STORE",
+    "exists": true,
+    "daySchema": "sncb-delay/day@2",
+    "logSchemaVersion": 3
+  },
+  "today": "2026-12-06",
+  "since": "2026-11-28",
+  "until": "2026-12-06",
+  "summary": {
+    "days": 8,
+    "monthly": 0,
+    "d1": 0,
+    "missing": 4,
+    "notYetPublished": 4,
+    "certificates": 2
+  },
+  "coverage": [
+    {
+      "date": "2026-11-28",
+      "state": "missing"
+    },
+    {
+      "date": "2026-11-29",
+      "state": "missing"
+    },
+    {
+      "date": "2026-11-30",
+      "state": "missing"
+    },
+    {
+      "date": "2026-12-01",
+      "state": "not-yet-published",
+      "expectedPublication": "2027-01-05"
+    },
+    {
+      "date": "2026-12-02",
+      "state": "not-yet-published",
+      "expectedPublication": "2027-01-05"
+    },
+    {
+      "date": "2026-12-03",
+      "state": "not-yet-published",
+      "expectedPublication": "2027-01-05"
+    },
+    {
+      "date": "2026-12-04",
+      "state": "not-yet-published",
+      "expectedPublication": "2027-01-05"
+    },
+    {
+      "date": "2026-12-05",
+      "state": "missing"
+    }
+  ],
+  "suggestedIngest": [
+    {
+      "command": "sncb-delay ingest --yesterday",
+      "reason": "yesterday (2026-12-05) has no official actuals yet; Infrabel's D-1 file covers yesterday only, so run it every day"
+    },
+    {
+      "command": "sncb-delay ingest --month 2026-11",
+      "reason": "2026-11: 3 days missing; Infrabel publishes a month around the 5th of the next month (2026-12-05)"
+    }
+  ],
+  "certificateWindow": [
+    {
+      "date": "2026-12-03",
+      "from": "puurs",
+      "to": "turnhout",
+      "dep": "17:06",
+      "log": "unlogged",
+      "trains": [],
+      "lastDay": "2026-12-10",
+      "daysLeft": 4,
+      "certificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+      "fieldsToEnter": {
+        "date": "2026-12-03",
+        "train": null
+      },
+      "reason": "no official actuals for 2026-12-03 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); its check in the travel log is not definite",
+      "nextSteps": [
+        "Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train.",
+        "Get the delay certificate at https://www.belgiantrain.be/nl/support/customer-service/delay-certificate for 2026-12-03, the train you took (your ticket or journey planner shows it), by about 2026-12-10.",
+        "Then run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06`; if its planned trains include the train you took (your ticket or journey planner shows it), run `sncb-delay check --date 2026-12-03 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "from": "puurs",
+      "to": "turnhout",
+      "dep": "17:06",
+      "log": "unlogged",
+      "trains": [],
+      "lastDay": "2026-12-11",
+      "daysLeft": 5,
+      "certificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+      "fieldsToEnter": {
+        "date": "2026-12-04",
+        "train": null
+      },
+      "reason": "no official actuals for 2026-12-04 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); its check in the travel log is not definite",
+      "nextSteps": [
+        "Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train.",
+        "Get the delay certificate at https://www.belgiantrain.be/nl/support/customer-service/delay-certificate for 2026-12-04, the train you took (your ticket or journey planner shows it), by about 2026-12-11.",
+        "Then run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06`; if its planned trains include the train you took (your ticket or journey planner shows it), run `sncb-delay check --date 2026-12-04 --from puurs --to turnhout --dep 17:06 --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof."
+      ]
+    }
+  ],
+  "notes": [
+    "Infrabel publishes a month around the 5th of the next month; expectedPublication is an estimate. The delay certificate only goes back about 7 days, so for a recent trip get it before the month is published.",
+    "sncb-delay never requests, downloads or files the delay certificate; get it yourself at https://www.belgiantrain.be/nl/support/customer-service/delay-certificate."
+  ]
+}

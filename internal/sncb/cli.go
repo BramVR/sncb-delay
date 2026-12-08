@@ -85,6 +85,7 @@ Usage:
                        [--format json|ics] [--store DIR]
   sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD]
                    [--store DIR]
+  sncb-delay status [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--format json|text] [--store DIR]
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `
@@ -933,6 +934,8 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 		output, err = runDeadlines(rest, d)
 	case command == "tally":
 		output, err = runTally(rest, d)
+	case command == "status":
+		output, err = runStatus(rest, d)
 	case len(argv) == 0 || command == "--help" || command == "-h" || command == "help":
 		io.WriteString(stdout, usage)
 		if len(argv) == 0 {

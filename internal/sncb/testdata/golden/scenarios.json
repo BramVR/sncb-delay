@@ -9,6 +9,15 @@
     ]
    },
    {
+    "name": "status-empty",
+    "args": [
+     "status",
+     "--since",
+     "2026-11-28"
+    ],
+    "now": "2026-12-06T09:00:00+01:00"
+   },
+   {
     "name": "no-command",
     "args": []
    },
@@ -1720,6 +1729,15 @@
      "--weekdays",
      " Thu , FRI"
     ]
+   },
+   {
+    "name": "status-after-scan",
+    "args": [
+     "status",
+     "--since",
+     "2026-11-28"
+    ],
+    "now": "2026-12-06T09:00:00+01:00"
    }
   ]
  },
@@ -1784,6 +1802,22 @@
    {
     "name": "store",
     "dump": true
+   },
+   {
+    "name": "status",
+    "args": [
+     "status"
+    ],
+    "now": "2026-12-06T09:00:00+01:00"
+   },
+   {
+    "name": "status-text",
+    "args": [
+     "status",
+     "--format",
+     "text"
+    ],
+    "now": "2026-12-06T09:00:00+01:00"
    },
    {
     "name": "check-official-2026-10-15",
