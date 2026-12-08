@@ -62,6 +62,8 @@ Usage:
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
+  sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+                        [--min-transfer MIN] [--format json] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
@@ -934,6 +936,8 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 	switch {
 	case command == "check":
 		output, err = runCheck(rest, d)
+	case command == "claim" && len(rest) > 0 && rest[0] == "pack":
+		output, err = runClaimPack(rest[1:], d)
 	case command == "claim":
 		output, err = runClaim(rest, d)
 	case command == "ingest":

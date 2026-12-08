@@ -127,18 +127,18 @@ func scanCommand(date string, r route, storeFlag *string) string {
 	return cmd
 }
 
-func askTraveller(t tallyTrip, storeFlag *string) string {
-	return fmt.Sprintf("ask the traveller, then run `%s` or `%s`", logCommand("confirm", t.Date, t.route(), storeFlag), logCommand("skip", t.Date, t.route(), storeFlag))
+func askTraveller(date string, r route, storeFlag *string) string {
+	return fmt.Sprintf("ask the traveller, then run `%s` or `%s`", logCommand("confirm", date, r, storeFlag), logCommand("skip", date, r, storeFlag))
 }
 
 // followUp says what settles an unlogged hit or an unknown trip.
 func followUp(t tallyTrip, class tallyClass, storeFlag *string) string {
 	if class == unloggedHit {
-		return askTraveller(t, storeFlag)
+		return askTraveller(t.Date, t.route(), storeFlag)
 	}
 	next := "rerun `" + scanCommand(t.Date, t.route(), storeFlag) + "` and follow its nextStep"
 	if t.Log == logUnlogged {
-		next = askTraveller(t, storeFlag) + "; if confirmed, " + next
+		next = askTraveller(t.Date, t.route(), storeFlag) + "; if confirmed, " + next
 	}
 	return next
 }

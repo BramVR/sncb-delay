@@ -1,0 +1,74 @@
+exit 0
+{
+  "schema": "sncb-delay/claim-pack@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "store": "$STORE",
+  "profile": "commute",
+  "ticket": "season",
+  "today": "2026-12-06",
+  "since": "2026-10-01",
+  "until": "2026-10-31",
+  "occasional": [
+    {
+      "travelDate": "2026-10-07",
+      "from": "Puurs",
+      "to": "Turnhout",
+      "plannedDeparture": "17:06",
+      "plannedArrival": "18:38",
+      "trains": [
+        "S32 2567",
+        "IC 4238"
+      ],
+      "trainsTaken": [
+        "S32 2367",
+        "IC 4239"
+      ],
+      "actualArrival": "19:38",
+      "delayMinutes": 60,
+      "ticketType": "season",
+      "track": "occasional-long-delay",
+      "claimDeadline": "2027-01-07",
+      "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+      "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+    }
+  ],
+  "frequent": {
+    "route": {
+      "from": "Puurs",
+      "to": "Turnhout"
+    },
+    "reached": false,
+    "count": 1,
+    "needed": 9,
+    "nextStep": "sncb-delay tally --profile commute"
+  },
+  "skipped": [
+    {
+      "date": "2026-10-12",
+      "from": "Puurs",
+      "to": "Turnhout",
+      "dep": "17:06",
+      "leg": "home",
+      "track": "occasional-long-delay",
+      "log": "confirmed",
+      "reasons": [
+        "the scan result is not definite, so the delay may still reach 60 minutes"
+      ],
+      "nextStep": "rerun `sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-12 --until 2026-10-12` and follow its nextStep"
+    }
+  ],
+  "checklist": [
+    "Have your MoBIB card number or season-ticket number ready.",
+    "File each 60+ claim within 3 months of its travel date (its claimDeadline).",
+    "File frequent delays only inside the filing window, 6 to 9 months after the first qualifying delay, and never paste a trip listed under excluded (the 2-hour rule).",
+    "Leave out trips whose delay De Lijn, TEC or STIB caused, and trips on a free-travel ticket.",
+    "For a trip you abandoned, use \"refund for other reasons\" on the compensation page, not this pack.",
+    "sncb-delay stores no ticket or MoBIB numbers: type them into My NMBS yourself. It never logs in or submits."
+  ],
+  "links": {
+    "compensationNl": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
+    "compensationEn": "https://www.belgiantrain.be/en/support/customer-service/compensation",
+    "delayCertificate": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+  },
+  "note": "A pack is values to paste, not a claim: log in to My NMBS yourself, paste each form's values and submit it there. sncb-delay never logs in or submits."
+}

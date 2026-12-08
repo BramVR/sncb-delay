@@ -1,0 +1,18 @@
+exit 0
+{
+  "saved": "$STORE/profiles/commute.json",
+  "replaced": false,
+  "profile": {
+    "schema": "sncb-delay/profile@1",
+    "name": "commute",
+    "ticket": "season",
+    "legs": [
+      {
+        "id": "home",
+        "from": "Puurs",
+        "to": "Turnhout",
+        "dep": "17:06"
+      }
+    ]
+  }
+}

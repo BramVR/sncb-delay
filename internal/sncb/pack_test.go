@@ -1,0 +1,202 @@
+package sncb
+
+import (
+	"bytes"
+	"maps"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+var antoingTrip = []string{"--from", "Antoing", "--to", "Blaton", "--dep", "09:33"}
+
+// packDeps is a store with the recorded September and October 2026 data and two scanned definite
+// 60-minute trips, both confirmed: Antoing → Blaton 09:33 on 2026-09-04 (iRail answer from golden
+// cached/check-antoing) and Puurs → Turnhout 17:06 on 2026-10-07. Every request is recorded in calls.
+func packDeps(t *testing.T, calls *[]fetchCall) Deps {
+	t.Helper()
+	d := profileDeps(t, nil)
+	points := "@infrabel/points.json"
+	served := map[string]Served{pointsURL: {200, &points}}
+	maps.Copy(served, goldenStepNamed(t, "check-antoing").Served)
+	d.Fetch = fixtureFetch(t, served, true, calls)
+	for _, month := range []string{"2026-09", "2026-10"} {
+		mustRun(t, []string{"ingest", "--month", month, "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-"+strings.ReplaceAll(month, "-", "")+".csv")}, d, 0)
+	}
+	mustRun(t, append([]string{"scan", "--since", "2026-09-04", "--until", "2026-09-04"}, antoingTrip...), d, 0)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-12", "--weekdays", "mon,tue,wed,sat"}, fixtureTrip...), d, 0)
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-09-04"}, antoingTrip...), d, 0)
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-07"}, fixtureTrip...), d, 0)
+	if calls != nil {
+		*calls = nil
+	}
+	return d
+}
+
+func depsAt(t *testing.T, d Deps, iso string) Deps {
+	d.Now = func() int64 { return epochMs(t, iso) }
+	return d
+}
+
+// claimFormOf is claim's form on check's output for the trip, as the traveller would pipe them.
+func claimFormOf(t *testing.T, d Deps, checkArgs []string) any {
+	t.Helper()
+	var check bytes.Buffer
+	if code := Main(append([]string{"check"}, checkArgs...), d, &check); code != 0 {
+		t.Fatalf("check %v: exit %d\n%s", checkArgs, code, check.String())
+	}
+	d.ReadInput = func(string) (string, error) { return check.String(), nil }
+	return mustRun(t, []string{"claim"}, d, 0)["form"]
+}
+
+func skippedKeys(t *testing.T, doc map[string]any) []string {
+	t.Helper()
+	var out []string
+	for _, s := range listOf(t, doc, "skipped") {
+		out = append(out, s["date"].(string)+" "+s["from"].(string)+" "+s["log"].(string))
+	}
+	return out
+}
+
+// Acceptance 1: each confirmed definite 60+ trip gives the form claim prints on that trip's check,
+// and a season tally below 10 gives no dates to paste.
+func TestPackFormsMatchCheckAndClaim(t *testing.T) {
+	d := depsAt(t, packDeps(t, nil), "2026-11-20T09:00:00+01:00")
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+
+	doc := mustRun(t, []string{"claim", "pack", "--ticket", "flex"}, d, 0)
+	forms := doc["occasional"].([]any)
+	want := []any{
+		claimFormOf(t, d, append([]string{"--date", "2026-09-04", "--ticket", "flex"}, antoingTrip...)),
+		claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "flex"}, fixtureTrip...)),
+	}
+	if !reflect.DeepEqual(forms, want) {
+		t.Fatalf("pack forms differ from check | claim:\n got  %v\n want %v", forms, want)
+	}
+	if doc["submit"] != submit || doc["frequent"] != nil || len(listOf(t, doc, "skipped")) != 0 ||
+		doc["frequentNote"] != "frequent delays count on one corridor: pass --profile NAME, or run `sncb-delay tally --from STATION --to STATION`" {
+		t.Errorf("pack: %v", doc)
+	}
+	if strings.Contains(strings.ToLower(mustText(t, d, "claim", "pack", "--ticket", "flex")), "submitted") {
+		t.Error("the pack calls something submitted")
+	}
+
+	// The profile scopes the pack to its corridor and its ticket; its tally stays below 10.
+	doc = mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
+	forms = doc["occasional"].([]any)
+	if len(forms) != 1 || !reflect.DeepEqual(forms[0], claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "season"}, fixtureTrip...))) {
+		t.Errorf("profile pack forms: %v", forms)
+	}
+	wantFrequent := map[string]any{"route": map[string]any{"from": "Puurs", "to": "Turnhout"}, "reached": false, "count": 1.0, "needed": 9.0, "nextStep": "sncb-delay tally --profile commute"}
+	if !reflect.DeepEqual(doc["frequent"], wantFrequent) {
+		t.Errorf("frequent: %v", doc["frequent"])
+	}
+	if code, doc := runCLI(t, []string{"claim", "pack", "--profile", "commute", "--ticket", "season"}, d); code != 1 || errorCode(doc) != "usage" {
+		t.Errorf("--ticket with --profile: exit %d %v", code, doc)
+	}
+}
+
+// Acceptance 2: ten confirmed 30+ delays on one corridor within 6 months make the bundle, with its
+// filing window, and a 2-hour outward/return pair stays out of qualifying and is listed under excluded.
+// SYNTHETIC: the scan results below are made up; no fixture holds ten 30+ delays.
+func TestPackFrequentBundle(t *testing.T) {
+	d := octoberDeps(t)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+	var dates []string
+	for day := "2026-04-01"; day <= "2026-04-10"; day = addDays(day, 1) {
+		dates = append(dates, day)
+	}
+	seedTrips(t, d, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, 35, "19:13:00", append(dates, "2026-04-15")...)
+	seedTrips(t, d, route{"Turnhout", "Puurs", "19:21"}, logConfirmed, 35, "21:00:00", "2026-04-15")
+
+	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
+	f := doc["frequent"].(map[string]any)
+	if f["reached"] != true || f["count"] != 10.0 || f["needed"] != nil || f["nextStep"] != nil {
+		t.Fatalf("frequent: %v", f)
+	}
+	if got := tripKeys(listOf(t, f, "qualifying")); len(got) != 10 || got[0] != "2026-04-01 Puurs 17:06" || got[9] != "2026-04-10 Puurs 17:06" {
+		t.Errorf("qualifying: %v", got)
+	}
+	windows := listOf(t, f, "filingWindows")
+	if len(windows) != 1 || windows[0]["first"] != "2026-04-01" || windows[0]["last"] != "2026-04-10" || windows[0]["opens"] != "2026-10-01" || windows[0]["closes"] != "2027-01-01" {
+		t.Errorf("filing windows: %v", windows)
+	}
+	excluded := listOf(t, f, "excluded")
+	if len(excluded) != 1 || excluded[0]["date"] != "2026-04-15" || excluded[0]["settled"] != true || excluded[0]["gapMinutes"] != 8.0 {
+		t.Errorf("excluded: %v", excluded)
+	}
+	if len(doc["occasional"].([]any)) != 0 || len(listOf(t, doc, "skipped")) != 0 {
+		t.Errorf("a 35-minute delay is no 60+ claim: %v", doc)
+	}
+
+	// A ticket without the frequent-delays track, and legs on two station pairs, give a note instead.
+	mustRun(t, []string{"profile", "add", "--name", "single", "--ticket", "single", "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+	mustRun(t, []string{"profile", "add", "--name", "two", "--ticket", "season", "--leg", "a", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--leg", "b", "--from", "Antoing", "--to", "Blaton", "--dep", "09:33"}, d, 0)
+	for name, note := range map[string]string{"single": "profile single has a single ticket", "two": "profile two has legs on more than one station pair"} {
+		doc := mustRun(t, []string{"claim", "pack", "--profile", name}, d, 0)
+		if got, _ := doc["frequentNote"].(string); doc["frequent"] != nil || !strings.HasPrefix(got, note) {
+			t.Errorf("%s: frequent %v, note %q", name, doc["frequent"], got)
+		}
+	}
+}
+
+// Acceptance 3: an unconfirmed 60+ trip and a confirmed trip whose scan is not definite are only skipped.
+func TestPackSkipsUnconfirmedAndUncertain(t *testing.T) {
+	d := octoberDeps(t)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-12", "--weekdays", "mon,tue,wed,sat"}, fixtureTrip...), d, 0)
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-12"}, fixtureTrip...), d, 0)
+	// Confirmed and never scanned: its delay is unknown.
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-13"}, fixtureTrip...), d, 0)
+
+	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
+	if len(doc["occasional"].([]any)) != 0 {
+		t.Fatalf("occasional: %v", doc["occasional"])
+	}
+	if got := skippedKeys(t, doc); !reflect.DeepEqual(got, []string{"2026-10-07 Puurs unlogged", "2026-10-12 Puurs confirmed", "2026-10-13 Puurs confirmed"}) {
+		t.Fatalf("skipped: %v", got)
+	}
+	skipped := listOf(t, doc, "skipped")
+	if !reflect.DeepEqual(skipped[0]["reasons"], []any{"not confirmed in the travel log"}) ||
+		skipped[0]["nextStep"] != "ask the traveller, then run `sncb-delay log confirm --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06` or `sncb-delay log skip --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06`, then rerun claim pack" ||
+		!reflect.DeepEqual(skipped[1]["reasons"], []any{"the scan result is not definite, so the delay may still reach 60 minutes"}) ||
+		!reflect.DeepEqual(skipped[2]["reasons"], []any{"confirmed in the travel log but never scanned"}) ||
+		skipped[1]["leg"] != "home" || skipped[1]["track"] != trackLongDelay {
+		t.Errorf("skipped: %v", skipped)
+	}
+	if f := doc["frequent"].(map[string]any); f["reached"] != false || f["qualifying"] != nil {
+		t.Errorf("frequent: %v", f)
+	}
+}
+
+// Acceptance 4: the pack calls iRail only through check, never belgiantrain.be, and runs no check
+// for a trip whose 3-month claim deadline has passed.
+func TestPackRequests(t *testing.T) {
+	var calls []fetchCall
+	d := packDeps(t, &calls)
+	doc := mustRun(t, []string{"claim", "pack"}, d, 0) // today 2026-12-06: 2026-09-04 closed on 12-04
+	if got := skippedKeys(t, doc); !reflect.DeepEqual(got, []string{"2026-09-04 Antoing confirmed"}) {
+		t.Fatalf("skipped: %v", got)
+	}
+	if s := listOf(t, doc, "skipped")[0]; !reflect.DeepEqual(s["reasons"], []any{"the 3-month claim deadline passed on 2026-12-04"}) || s["nextStep"] != nil {
+		t.Errorf("deadline passed: %v", s)
+	}
+	if len(calls) == 0 {
+		t.Fatal("the confirmed 2026-10-07 trip ran no check")
+	}
+	for _, c := range calls {
+		if strings.Contains(c.url, "belgiantrain.be") || strings.Contains(c.url, "Antoing") || !strings.HasPrefix(c.url, "https://api.irail.be/") {
+			t.Errorf("request: %s", c.url)
+		}
+	}
+}
+
+func mustText(t *testing.T, d Deps, args ...string) string {
+	t.Helper()
+	var out bytes.Buffer
+	if code := Main(args, d, &out); code != 0 {
+		t.Fatalf("%v: exit %d\n%s", args, code, out.String())
+	}
+	return out.String()
+}
