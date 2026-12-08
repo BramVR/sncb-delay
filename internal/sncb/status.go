@@ -311,11 +311,12 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		if t.price != nil {
 			command += " --price " + numString(*t.price)
 		}
-		// A named train is settled only by a definite check planned on it: with two trains leaving one
-		// minute, check plans on the earliest arrival, and a delay against that plan is not the traveller's.
+		// A named train is settled only by a definite check planned on it that measured that plan: with two
+		// trains leaving one minute, check plans on the earliest arrival, and when it adopts an alternative
+		// (trainsTaken differ from the plan) nothing says the traveller rode it.
 		settles, rerun, otherwise := "it is definite", "Then run", ""
 		if len(it.Trains) > 0 {
-			settles += " and its planned trains (planned.legs[].train) include " + train
+			settles += " with trainsTaken equal to its planned trains (planned.legs[].train), which include " + train
 			rerun = "Then, if its planned trains include " + train + ", run"
 			otherwise = "; if not, its plan is not your journey, so the certificate is your proof"
 		}
