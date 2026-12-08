@@ -13,7 +13,8 @@ exit 0
         "definite": false
       },
       "reached": true,
-      "scannedAt": "2026-12-06T08:00:00.000Z"
+      "scannedAt": "2026-12-06T08:00:00.000Z",
+      "planOpen": true
     },
     "loggedAt": "2026-12-06T08:00:00.000Z"
   },

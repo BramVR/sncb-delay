@@ -24,7 +24,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 	defer l.close()
 	var scans []scanRecord
 	for _, date := range dates {
-		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), "", rulesVersion}
+		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), "", rulesVersion, false}
 		if arrival != "" {
 			rec.actualArrival = ptr(toIso(brusselsToEpochSeconds(date, arrival) * 1000))
 		}

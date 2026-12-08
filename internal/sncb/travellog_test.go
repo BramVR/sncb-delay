@@ -208,11 +208,11 @@ func TestSaveScansKeepsResults(t *testing.T) {
 // definite delay; every other rescan replaces (#42).
 func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 	const date = "2026-10-06"
-	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200)), "", rulesVersion}
-	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860)), "", rulesVersion}
-	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720)), "", rulesVersion}
-	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840)), "", rulesVersion}
-	unmeasured := scanRecord{date, nil, true, false, nil, nil, "", rulesVersion} // a definite check with no arrival: timetable only
+	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200)), "", rulesVersion, false}
+	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860)), "", rulesVersion, false}
+	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720)), "", rulesVersion, false}
+	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840)), "", rulesVersion, false}
+	unmeasured := scanRecord{date, nil, true, false, nil, nil, "", rulesVersion, false} // a definite check with no arrival: timetable only
 	for _, c := range []struct {
 		name                string
 		saved, rescan, want scanRecord
@@ -240,7 +240,7 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 			if err != nil || len(trips) != 1 {
 				t.Fatalf("%+v %v", trips, err)
 			}
-			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds, "", rulesVersion}
+			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds, "", rulesVersion, false}
 			if !reflect.DeepEqual(got, c.want) {
 				t.Errorf("saved %v min definite %v reached %v, want %v min definite %v reached %v",
 					savedMinutes(got.delayMinutes), got.definite, got.reached, savedMinutes(c.want.delayMinutes), c.want.definite, c.want.reached)
@@ -501,7 +501,7 @@ func TestLogReadsAfterCrashedWriter(t *testing.T) {
 	}
 	// A one-page cache spills the change into the database file, as a large transaction would.
 	for _, stmt := range []string{"PRAGMA cache_size = 1", "UPDATE trips SET status = 'skipped'",
-		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '', NULL, NULL, NULL, NULL, NULL FROM trips, n"} {
+		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '', NULL, NULL, NULL, NULL, NULL, NULL FROM trips, n"} {
 		if _, err := tx.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}

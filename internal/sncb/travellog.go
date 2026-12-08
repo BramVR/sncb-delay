@@ -52,6 +52,8 @@ CREATE INDEX IF NOT EXISTS scanned_by_route ON scanned (route, date);`
 // scanned.train is the train its check planned on (trainKey; NULL for none) and rules_version the
 // check's rulesVersion: a scan reads as definite only for the train logged now (storedScan.current),
 // and one current for it outranks any other scan of the trip, in reads, merges and saves alike.
+// scanned.plan_open is check's certainty.planOpen: the plan may not be the traveller's train, which a
+// later scan, unlike a transient gap, also says of the earlier ones, so it outranks them too.
 var logSchema = fmt.Sprintf(`
 CREATE TABLE IF NOT EXISTS trips (
   date TEXT NOT NULL, route TEXT NOT NULL,
@@ -62,7 +64,7 @@ CREATE TABLE IF NOT EXISTS trips (
 CREATE TABLE IF NOT EXISTS scanned (
   date TEXT NOT NULL, route TEXT NOT NULL,
   delay_minutes INTEGER, definite INTEGER NOT NULL, reached INTEGER NOT NULL, scanned_at TEXT NOT NULL,
-  actual_arrival TEXT, delay_seconds INTEGER, typed TEXT, train TEXT, rules_version INTEGER,
+  actual_arrival TEXT, delay_seconds INTEGER, typed TEXT, train TEXT, rules_version INTEGER, plan_open INTEGER,
   PRIMARY KEY (date, route));
 %s
 PRAGMA user_version = %d;`, logConfirmed, logSkipped, stationsTable, logSchemaVersion)
@@ -70,7 +72,8 @@ PRAGMA user_version = %d;`, logConfirmed, logSkipped, stationsTable, logSchemaVe
 // logMigrations[v] takes a version v file to v+1. Version 1 had no actual arrival or delay seconds
 // per scan; its rows keep NULL there until rescanned. Version 2 keyed rows on the names as typed,
 // which are route ids with no station pinned; upgrade then pins them (reconcile). Version 3 did not say
-// which train a scan planned on or by which rules; its rows read as not definite until rescanned.
+// which train a scan planned on, by which rules, or whether its plan was open; its rows read as not
+// definite until rescanned.
 var logMigrations = []string{
 	1: `ALTER TABLE scanned ADD COLUMN actual_arrival TEXT;
 ALTER TABLE scanned ADD COLUMN delay_seconds INTEGER;
@@ -81,6 +84,7 @@ UPDATE scanned SET typed = route;
 PRAGMA user_version = 3;`,
 	3: `ALTER TABLE scanned ADD COLUMN train TEXT;
 ALTER TABLE scanned ADD COLUMN rules_version INTEGER;
+ALTER TABLE scanned ADD COLUMN plan_open INTEGER;
 PRAGMA user_version = 4;`,
 }
 
@@ -208,6 +212,7 @@ type scanRecord struct {
 	delaySeconds  *int64
 	train         string // trainKey of the train the check planned on (query.train), "" for none
 	rulesVersion  int    // the check's; 0 when the row predates schema 4
+	planOpen      bool   // the check's certainty.planOpen
 }
 
 type definiteOnly struct {
@@ -220,6 +225,9 @@ type loggedScan struct {
 	Certainty    definiteOnly `json:"certainty"`
 	Reached      bool         `json:"reached"`
 	ScannedAt    string       `json:"scannedAt"`
+	// PlanOpen: its check found the plan may not be the traveller's train (certainty.planOpen).
+	PlanOpen bool   `json:"planOpen,omitempty"`
+	train    string // trainKey of the train its check planned on, "" for none
 }
 
 type logEntry struct {
@@ -510,18 +518,19 @@ WHERE excluded.logged_at > trips.logged_at
   OR (excluded.logged_at = trips.logged_at AND excluded.status = 'skipped' AND trips.status <> 'skipped')`
 
 // putScan writes the scans row of route id ?2 on date ?3 under ?1, over any row there.
-const putScan = `INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version)
-SELECT date, ?1, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version FROM scanned WHERE route = ?2 AND date = ?3
+const putScan = `INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version, plan_open)
+SELECT date, ?1, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version, plan_open FROM scanned WHERE route = ?2 AND date = ?3
 ON CONFLICT (date, route) DO UPDATE SET delay_minutes = excluded.delay_minutes, definite = excluded.definite,
   reached = excluded.reached, scanned_at = excluded.scanned_at, actual_arrival = excluded.actual_arrival,
-  delay_seconds = excluded.delay_seconds, typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version`
+  delay_seconds = excluded.delay_seconds, typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version,
+  plan_open = excluded.plan_open`
 
 // moveScans moves the scans rows of route id from to to. A row there already stays unless the moved one
 // outranks it, both read against the trip's entry under to, which moveTrips merged first: the ranking a
 // read gives them (logView.scans).
 func moveScans(tx *sql.Tx, to, from string) error {
-	rows, err := tx.Query(`SELECT n.date, n.definite, n.delay_minutes, n.scanned_at, n.train, n.rules_version,
-  e.definite, e.delay_minutes, e.scanned_at, e.train, e.rules_version, t.status, t.train
+	rows, err := tx.Query(`SELECT n.date, n.definite, n.delay_minutes, n.scanned_at, n.train, n.rules_version, n.plan_open,
+  e.definite, e.delay_minutes, e.scanned_at, e.train, e.rules_version, e.plan_open, t.status, t.train
 FROM scanned n LEFT JOIN scanned e ON e.date = n.date AND e.route = ?1 LEFT JOIN trips t ON t.date = n.date AND t.route = ?1
 WHERE n.route = ?2`, to, from)
 	if err != nil {
@@ -531,24 +540,24 @@ WHERE n.route = ?2`, to, from)
 	for rows.Next() {
 		var date string
 		var nDefinite bool
-		var eDefinite sql.NullBool
+		var eDefinite, nOpen, eOpen sql.NullBool
 		var nDelay, nVersion, eDelay, eVersion sql.NullInt64
 		var nAt, nTrain, eAt, eTrain, status, train sql.NullString
-		if err := rows.Scan(&date, &nDefinite, &nDelay, &nAt, &nTrain, &nVersion, &eDefinite, &eDelay, &eAt, &eTrain, &eVersion, &status, &train); err != nil {
+		if err := rows.Scan(&date, &nDefinite, &nDelay, &nAt, &nTrain, &nVersion, &nOpen, &eDefinite, &eDelay, &eAt, &eTrain, &eVersion, &eOpen, &status, &train); err != nil {
 			rows.Close()
 			return err
 		}
 		entry := storedTrip{logEntry: logEntry{Status: logStatus(status.String), Train: train.String}}
-		scan := func(key string, definite bool, delay sql.NullInt64, at, train sql.NullString, version sql.NullInt64) storedScan {
-			s := storedScan{scanRecord: scanRecord{date: date, definite: definite, train: train.String, rulesVersion: int(version.Int64)}, key: key, route: to, scannedAt: at.String}
+		scan := func(key string, definite bool, delay sql.NullInt64, at, train sql.NullString, version sql.NullInt64, open sql.NullBool) storedScan {
+			s := storedScan{scanRecord: scanRecord{date: date, definite: definite, train: train.String, rulesVersion: int(version.Int64), planOpen: open.Bool}, key: key, route: to, scannedAt: at.String}
 			if delay.Valid {
 				s.delayMinutes = ptr(int(delay.Int64))
 			}
 			s.settles = s.current(entry)
 			return s
 		}
-		n := scan(from, nDefinite, nDelay, nAt, nTrain, nVersion)
-		if !eDefinite.Valid || n.outranks(scan(to, eDefinite.Bool, eDelay, eAt, eTrain, eVersion)) {
+		n := scan(from, nDefinite, nDelay, nAt, nTrain, nVersion, nOpen)
+		if !eDefinite.Valid || n.outranks(scan(to, eDefinite.Bool, eDelay, eAt, eTrain, eVersion, eOpen)) {
 			moved = append(moved, date)
 		}
 	}
@@ -704,9 +713,10 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 		}
 		for _, s := range a.checked {
 			// A scan current for the train logged now stays over one that is not (a delay measured on
-			// another train, or by older rules, or a result that is not definite); any other row gives way
-			// to the later scan. The log may have changed since this scan's check read it, so its train is
-			// compared with the entry here, not assumed.
+			// another train, or by older rules, or a result not definite for a transient gap), unless this
+			// one found the plan open: then the current row may not be the traveller's train either. Any
+			// other row gives way to the later scan. The log may have changed since this scan's check read
+			// it, so its train is compared with the entry here, not assumed.
 			entry, err := tripIn(tx, s.date, id)
 			if err != nil {
 				return err
@@ -724,16 +734,17 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 				if delay.Valid {
 					kept.delayMinutes = ptr(int(delay.Int64))
 				}
-				if kept.current(entry) && !(storedScan{scanRecord: s}).current(entry) {
+				if kept.current(entry) && !(storedScan{scanRecord: s}).current(entry) && !s.planOpen {
 					continue
 				}
 			}
-			_, err = tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			_, err = tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version, plan_open)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET delay_minutes = excluded.delay_minutes, definite = excluded.definite,
   reached = excluded.reached, scanned_at = excluded.scanned_at, actual_arrival = excluded.actual_arrival,
-  delay_seconds = excluded.delay_seconds, typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version`,
-				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion)
+  delay_seconds = excluded.delay_seconds, typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version,
+  plan_open = excluded.plan_open`,
+				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion, s.planOpen)
 			if err != nil {
 				return err
 			}
@@ -810,15 +821,17 @@ func (s storedScan) current(entry storedTrip) bool {
 }
 
 // outranks orders two scans of one trip as reconcile merges them, both read against the trip's winning
-// log entry first: a scan current for it (settles), then a measured delay (definite, with minutes) over
-// any other result, then the later scan, then the row it keeps on a full tie. So a later scan of
-// another train never hides one of the train logged now.
+// log entry first: a scan that decides it (current for it, or one that found the plan open) over any
+// other, the later of two deciding ones; then a measured delay (definite, with minutes) over any other
+// result, then the later scan, then the row it keeps on a full tie. So a later scan of another train
+// never hides one of the train logged now, and a later scan that found the plan open is never hidden.
 func (s storedScan) outranks(o storedScan) bool {
-	if s.settles != o.settles {
-		return s.settles
-	}
-	if sm, om := s.definite && s.delayMinutes != nil, o.definite && o.delayMinutes != nil; sm != om {
-		return sm
+	if sd, od := s.settles || s.planOpen, o.settles || o.planOpen; sd != od {
+		return sd
+	} else if !sd {
+		if sm, om := s.definite && s.delayMinutes != nil, o.definite && o.delayMinutes != nil; sm != om {
+			return sm
+		}
 	}
 	if s.scannedAt != o.scannedAt {
 		return s.scannedAt > o.scannedAt
@@ -877,14 +890,14 @@ func latestDatesQuery(version int) string {
 }
 
 func scansQuery(version int, since, until string) (string, []any) {
-	cols := "actual_arrival, delay_seconds, COALESCE(typed, route), train, rules_version"
+	cols := "actual_arrival, delay_seconds, COALESCE(typed, route), train, rules_version, plan_open"
 	switch version {
 	case 1:
-		cols = "NULL, NULL, route, NULL, NULL"
+		cols = "NULL, NULL, route, NULL, NULL, NULL"
 	case 2:
-		cols = "actual_arrival, delay_seconds, route, NULL, NULL"
+		cols = "actual_arrival, delay_seconds, route, NULL, NULL, NULL"
 	case 3:
-		cols = "actual_arrival, delay_seconds, COALESCE(typed, route), NULL, NULL"
+		cols = "actual_arrival, delay_seconds, COALESCE(typed, route), NULL, NULL, NULL"
 	}
 	where, args := inDates(since, until)
 	return "SELECT date, route, delay_minutes, definite, reached, scanned_at, " + cols + " FROM scanned" + where, args
@@ -970,10 +983,11 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 		var s storedScan
 		var delay, seconds, version sql.NullInt64
 		var arrival, train sql.NullString
-		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &s.scannedAt, &arrival, &seconds, &s.typed, &train, &version); err != nil {
+		var open sql.NullBool
+		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &s.scannedAt, &arrival, &seconds, &s.typed, &train, &version, &open); err != nil {
 			return nil, err
 		}
-		s.train, s.rulesVersion = train.String, int(version.Int64)
+		s.train, s.rulesVersion, s.planOpen = train.String, int(version.Int64), open.Bool
 		if delay.Valid {
 			s.delayMinutes = ptr(int(delay.Int64))
 		}
@@ -1010,7 +1024,7 @@ func (v *logView) entries(since, until string) ([]logEntry, error) {
 	entries := []logEntry{}
 	for id, t := range best(trips) {
 		if s, ok := checks[id]; ok {
-			t.Check = &loggedScan{DelayMinutes: s.delayMinutes, Certainty: definiteOnly{s.definite}, Reached: s.reached, ScannedAt: s.scannedAt}
+			t.Check = &loggedScan{DelayMinutes: s.delayMinutes, Certainty: definiteOnly{s.definite}, Reached: s.reached, ScannedAt: s.scannedAt, PlanOpen: s.planOpen, train: s.train}
 		}
 		entries = append(entries, t.logEntry)
 	}

@@ -69,6 +69,46 @@ func TestSameMinuteEqualArrivalIsOpen(t *testing.T) {
 	}
 }
 
+// Finding 2: scanned while the reply listed only IC 1001, the trip is a definite 62. A rescan whose reply
+// lists IC 1002 leaving 08:00 too finds the plan open: its row replaces the settled one, so tally,
+// deadlines and status no longer count the trip, and claim refuses the check saved before.
+func TestRescanThatFindsARivalUnsettlesTheTrip(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	rival := false
+	d := ttIrail(ttDeps(t), func(string) []any {
+		if rival {
+			return []any{ttConnection(ic1001), ttConnection(ic1002)}
+		}
+		return []any{ttConnection(ic1001)}
+	})
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	mustRun(t, onRoute(ttTrip, "log", "confirm", "--date", ttDate), d, 0)
+	_, _, saved := ttCheck(t, d, ttTrip)
+	scan := onRoute(ttTrip, append([]string{"scan"}, dates...)...)
+	if day := listOf(t, mustRun(t, scan, d, 0), "days")[0]; day["status"] != "delayed" {
+		t.Fatalf("first scan: %v", day)
+	}
+	rival = true
+	if day := listOf(t, mustRun(t, scan, d, 0), "days")[0]; day["status"] != "unknown" {
+		t.Errorf("rescan: %v", day)
+	}
+	check := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]["check"].(map[string]any)
+	if check["certainty"].(map[string]any)["definite"] != false || check["planOpen"] != true {
+		t.Errorf("log show: %v", check)
+	}
+	tally := mustRun(t, append([]string{"tally", "--from", ttTrip.from, "--to", ttTrip.to}, dates...), d, 0)
+	deadlines := mustRun(t, append([]string{"deadlines"}, dates...), d, 0)
+	status := mustRun(t, append([]string{"status"}, dates...), d, 0)
+	if len(listOf(t, tally, "qualifying")) != 0 || listOf(t, deadlines, "items")[0]["certaintyDefinite"] != false || len(listOf(t, status, "certificateWindow")) != 1 {
+		t.Errorf("tally %v, deadlines %v, status %v", tally["qualifying"], deadlines["items"], status["certificateWindow"])
+	}
+	d.ReadInput = func(string) (string, error) { return saved, nil }
+	code, doc := runCLI(t, []string{"claim"}, d)
+	if code != 3 || !strings.Contains(errorMessage(doc), "found that the plan may not be the traveller's train") {
+		t.Errorf("claim of the check saved before: exit %d %v", code, doc)
+	}
+}
+
 // Finding 3: the reply for 08:00 lists only IC 1001; a lookup of the search for alternatives lists IC 1002
 // leaving Berchem at 08:00 too, and IC 1003 at 08:10. Check plans once, on the reply for --dep, so
 // --train IC 1002 does not move the plan to IC 1002 (round 3 replanned and lost IC 1003, measuring 62
