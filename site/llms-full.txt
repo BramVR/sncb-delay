@@ -317,7 +317,7 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
 | Code | Exit | What to do |
 | --- | --- | --- |
 | `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
-| `no_matching_train` | 2 | The named train (`--train` or `log confirm --train`) neither leaves at `--dep` nor is among the trains taken. Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
+| `no_matching_train` | 2 | No connection leaving `--dep` includes the named train (`--train` or `log confirm --train`), and it is not among the trains taken, or it is (a reroute) but another first train leaves then too, so the booked one is unknown. Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
 | `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
 | `ambiguous_window` | 2 | Several departures in the window and none confirmed: show `error.candidates` and ask which one the traveller boarded. Never pick one. |
 | `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |
@@ -1317,7 +1317,7 @@ The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/s
 
 - `0`: success, also when actuals are unavailable.
 - `1`: usage or input error, iRail, store or station error, or `not_published`.
-- `2`: no matching departure (`no_matching_departure`), a named train that does not leave then and was not taken (`no_matching_train`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
+- `2`: no matching departure (`no_matching_departure`), a named train that does not leave then, unless it was taken as a reroute from the only train leaving then (`no_matching_train`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
 - `3`: `claim` refused (`claim_not_eligible`).
 
 Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines). The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.

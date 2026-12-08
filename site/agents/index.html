@@ -289,7 +289,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
           <thead><tr><th>Code</th><th>Exit</th><th>What to do</th></tr></thead>
           <tbody>
             <tr><td><code>no_matching_departure</code></td><td>2</td><td>Show <code>error.nearest</code> and ask which departure was meant.</td></tr>
-            <tr><td><code>no_matching_train</code></td><td>2</td><td>The named train (<code>--train</code> or <code>log confirm --train</code>) neither leaves at <code>--dep</code> nor is among the trains taken. Show <code>error.departing</code>, ask which train is on the ticket, and follow <code>error.nextSteps</code>.</td></tr>
+            <tr><td><code>no_matching_train</code></td><td>2</td><td>No connection leaving <code>--dep</code> includes the named train (<code>--train</code> or <code>log confirm --train</code>), and it is not among the trains taken, or it is (a reroute) but another first train leaves then too, so the booked one is unknown. Show <code>error.departing</code>, ask which train is on the ticket, and follow <code>error.nextSteps</code>.</td></tr>
             <tr><td><code>ambiguous_departure</code></td><td>2</td><td>A <code>--dep</code> in the hour repeated by the autumn clock change: show <code>error.departures</code>. The delay certificate for the train taken settles it.</td></tr>
             <tr><td><code>ambiguous_window</code></td><td>2</td><td>Several departures in the window and none confirmed: show <code>error.candidates</code> and ask which one the traveller boarded. Never pick one.</td></tr>
             <tr><td><code>unknown_station</code>, <code>ambiguous_station</code></td><td>1</td><td>Pick from <code>error.candidates</code>.</td></tr>
