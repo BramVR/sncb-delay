@@ -514,44 +514,16 @@ func touchesRepeatedHour(fromMs, toMs int64) bool {
 
 // certaintyOf: a document is judged as check computed it, plus what its rules could not see. Before
 // rulesVersion 4 check planned on the earliest arrival among the trains leaving --dep and never said
-// another left then. Most such documents stay correct: claim's form names the planned trains, so a
-// traveller on another one sees the claim is not theirs. One sign hides that: a reroute onto a train
-// leaving the plan's origin in the plan's departure minute puts the traveller's own train, perhaps, in
-// trainsTaken, so the form looks like their trip while the delay is measured against the other's arrival.
+// another left then, and no document shows it reliably: a reroute's origin may be spelled another way
+// (Anvers-Berchem), and a train arriving with the plan, or one not in the reply, leaves no trace. So no
+// such document is definite until check reruns; claim --force still overrides.
 func (s savedCheck) certaintyOf() (any, bool, []string) {
 	certainty, definite, reasons := s.legacyCertainty()
 	if s.rulesVersion != nil && *s.rulesVersion >= trainRulesVersion {
 		return certainty, definite, reasons
 	}
-	sign := sameMinuteReroute(s.raw)
-	if sign == "" {
-		return certainty, definite, reasons
-	}
-	added := append(slices.Clone(reasons), sign)
+	added := append(slices.Clone(reasons), fmt.Sprintf("the saved check predates rulesVersion %d, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check", trainRulesVersion))
 	return Obj{{"definite", false}, {"reasons", added}}, false, added
-}
-
-// sameMinuteReroute is the reason a legacy document's fastestAlternative leaves the planned origin in
-// the planned departure minute on another train than the plan's first, or "".
-func sameMinuteReroute(doc any) string {
-	str := func(v any, keys ...string) string { got, _ := field(v, keys...); s, _ := got.(string); return s }
-	firstLeg := func(keys ...string) any {
-		legs, _ := field(doc, keys...)
-		if l, _ := legs.([]any); len(l) > 0 {
-			return l[0]
-		}
-		return nil
-	}
-	plan, alt := firstLeg("planned", "legs"), firstLeg("fastestAlternative", "legs")
-	planned, ok1 := parseInstant(str(plan, "from", "planned"))
-	leaves, ok2 := parseInstant(str(alt, "from", "planned"))
-	from, train, other := str(plan, "from", "station", "name"), str(plan, "train"), str(alt, "train")
-	if !ok1 || !ok2 || floorDiv(planned, minuteMs) != floorDiv(leaves, minuteMs) ||
-		normalizeStation(from) != normalizeStation(str(alt, "from", "station", "name")) || trainKey(other) == trainKey(train) {
-		return ""
-	}
-	return fmt.Sprintf("the saved check (rulesVersion below %d) rerouted onto %s, which left %s in the planned departure minute like the planned %s: the traveller may have been on %s, and the delay was measured against %s's plan; rerun check",
-		trainRulesVersion, other, from, train, other, train)
 }
 
 // legacyCertainty: a rulesVersion 2+ document's certainty is as check computed it. Without certainty a

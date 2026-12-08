@@ -1,26 +1,15 @@
-exit 0
+exit 3
 {
-  "schema": "sncb-delay/claim@1",
-  "submit": "manual: log in to My NMBS and paste these values",
-  "form": {
-    "travelDate": "2026-12-04",
-    "from": "Puurs",
-    "to": "Antwerpen-Berchem",
-    "plannedDeparture": "17:10",
-    "plannedArrival": "17:30",
-    "trains": [
-      "S32 2567"
-    ],
-    "trainsTaken": [
-      "S32 2567",
-      "IC 4239"
-    ],
-    "actualArrival": "05:30",
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: the result is not definite: the saved check predates rulesVersion 4, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check; pass --force to print the values anyway",
+    "actualArrival": "2026-12-05T05:30:00+01:00",
     "delayMinutes": 720,
-    "ticketType": "flex",
-    "track": "occasional-long-delay",
-    "claimDeadline": "2027-03-04",
-    "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
-    "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+    "certainty": {
+      "definite": false,
+      "reasons": [
+        "the saved check predates rulesVersion 4, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check"
+      ]
+    }
   }
 }

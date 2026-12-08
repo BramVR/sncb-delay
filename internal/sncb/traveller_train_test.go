@@ -230,3 +230,26 @@ func TestInfrabelPlanKeepsOffsetsAndTies(t *testing.T) {
 		t.Errorf("tie: planned legs %v", legs)
 	}
 }
+
+// Finding 4: a check below rulesVersion 4 never saw every train leaving --dep, and nothing in it shows
+// reliably whether one did, so claim refuses every one; --force still prints it.
+func TestClaimRefusesEveryCheckBeforeRulesVersion4(t *testing.T) {
+	ic1001 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720)
+	d := ttIrail(ttDeps(t), func(string) []any { return []any{ttConnection(ic1001)} })
+	_, doc, raw := ttCheck(t, d, ttTrip)
+	if definite, reasons := certaintyOfDoc(doc); !definite || claimOf(t, d, raw) != 0 {
+		t.Fatalf("current check: definite %v %q", definite, reasons)
+	}
+	legacy := strings.Replace(raw, `"rulesVersion": 4,`, `"rulesVersion": 3,`, 1)
+	if legacy == raw {
+		t.Fatal("no rulesVersion 4 in the check")
+	}
+	d.ReadInput = func(string) (string, error) { return legacy, nil }
+	code, refused := runCLI(t, []string{"claim"}, d)
+	if code != 3 || !strings.Contains(errorMessage(refused), "the saved check predates rulesVersion 4") {
+		t.Errorf("rulesVersion 3: exit %d %v", code, refused)
+	}
+	if got := claimOf(t, d, legacy, "--force"); got != 0 {
+		t.Errorf("rulesVersion 3 --force: exit %d", got)
+	}
+}

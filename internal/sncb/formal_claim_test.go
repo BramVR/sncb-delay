@@ -207,7 +207,8 @@ func (r claimReason) matches(listed string) bool {
 
 // Oracle for claim, from README "claim": exit 1 invalid_check for a rulesVersion without certainty;
 // else eligible iff the arrival is known, the 60-minute track is reached and the check is definite, where
-// a rulesVersion 2+ document is definite as its certainty says and an older one by the legacy rules.
+// a rulesVersion 2+ document is definite as its certainty says and an older one by the legacy rules, and
+// none below 4 is definite.
 // gate and uncertain are every reason the refusal and the forced warning list, and nothing else.
 func (c claimDoc) oracle() (eligible, invalid bool, gate, uncertain []claimReason) {
 	if c.rulesVersion != nil && c.certainty == nil {
@@ -254,6 +255,10 @@ func (c claimDoc) oracle() (eligible, invalid bool, gate, uncertain []claimReaso
 	}
 	if touches {
 		uncertain = append(uncertain, claimReason{quote: "computed before the clock-change fix; rerun check"})
+	}
+	// README: a document below version 4 was planned before check saw every train leaving --dep.
+	if c.rulesVersion == nil || *c.rulesVersion < 4 {
+		uncertain = append(uncertain, claimReason{quote: "the plan may not be the traveller's train; rerun check"})
 	}
 	return reached && len(uncertain) == 0, false, gate, uncertain
 }
@@ -328,7 +333,7 @@ func maxTime(a, b time.Time) time.Time {
 func claimDocs() []claimDoc {
 	var docs []claimDoc
 	for _, trip := range claimTrips {
-		for _, rv := range []*int{nil, ptr(1), ptr(2), ptr(3)} {
+		for _, rv := range []*int{nil, ptr(1), ptr(2), ptr(3), ptr(4)} {
 			for _, cert := range []*bool{nil, ptr(true), ptr(false)} {
 				for _, basis := range []*string{nil, ptr("irail"), ptr("irail-timetable"), ptr("infrabel-planned")} {
 					for _, off := range claimOffsets {
@@ -372,7 +377,7 @@ func claimDeps(t *testing.T, doc string) Deps {
 	}
 }
 
-// Every combination of the fields claim judges (6 trips x 4 rulesVersions x 3 certainties x 4 bases x 8
+// Every combination of the fields claim judges (6 trips x 5 rulesVersions x 3 certainties x 4 bases x 8
 // arrivals x 4 extras), then each timestamp field alone in each instance of the repeated hour, with and
 // without --force, through the real CLI: refused with exit 3 claim_not_eligible unless eligible; --force
 // prints with a warning exactly when not eligible; both list exactly the reasons that apply.
@@ -438,7 +443,7 @@ func TestFormalClaimNeverBelowSixty(t *testing.T) {
 	for _, delay := range []any{nil, 59, 60} {
 		for _, reached := range []any{nil, false, true} {
 			doc := map[string]any{}
-			if err := json.Unmarshal([]byte(claimDoc{trip: trip, rulesVersion: ptr(2), certainty: ptr(true), offset: ptr(int64(3600))}.json()), &doc); err != nil {
+			if err := json.Unmarshal([]byte(claimDoc{trip: trip, rulesVersion: ptr(4), certainty: ptr(true), offset: ptr(int64(3600))}.json()), &doc); err != nil {
 				t.Fatal(err)
 			}
 			doc["delayMinutes"] = delay

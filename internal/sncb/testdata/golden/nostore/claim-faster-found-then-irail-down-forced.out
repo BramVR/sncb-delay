@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
-  "warning": "forced: delay of 6 min is below 60; the result is not definite: iRail failed (iRail request failed (HTTP 503): Service Unavailable) during the search for a faster alternative, so a train arriving sooner cannot be ruled out",
+  "warning": "forced: delay of 6 min is below 60; the result is not definite: iRail failed (iRail request failed (HTTP 503): Service Unavailable) during the search for a faster alternative, so a train arriving sooner cannot be ruled out; the saved check predates rulesVersion 4, when check began to see every train leaving --dep: the plan may not be the traveller's train; rerun check",
   "form": {
     "travelDate": "2026-12-04",
     "from": "Puurs",
