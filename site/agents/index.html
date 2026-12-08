@@ -114,7 +114,8 @@ Usage:
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
-                         --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
+                         --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ID ...]...
+                         [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
@@ -137,13 +138,13 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 </pre>
       <h3>One trip</h3>
       <ol>
-        <li>Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the ticket type (<span data-fact="ticket-types">single, return, flex, student-flex, season</span>) and optionally the ticket price.</li>
-        <li>Run <code>sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T</code>.</li>
+        <li>Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the first train on the ticket, the ticket type (<span data-fact="ticket-types">single, return, flex, student-flex, season</span>) and optionally the ticket price.</li>
+        <li>Run <code>sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --train TRAIN --ticket T</code>. Without <code>--train</code> (or a train from <code>log confirm --train</code> or the profile leg) the result is never definite: the reason is "no booked first train named".</li>
         <li>If <code>actuals.available</code> is <code>true</code> and <code>certainty.definite</code> is <code>true</code>, <code>delayMinutes</code>, <code>fastestAlternative</code> and <code>compensation.tracks[].reached</code> are the answer. If <code>certainty.definite</code> is <code>false</code>, tell the traveller each of <code>certainty.reasons</code> and follow <code>certainty.nextSteps</code>.</li>
         <li>If <code>actualArrival</code> is known, <code>certainty.definite</code> is <code>true</code> and the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code> and hand the traveller the values. Otherwise <code>claim</code> exits 3 with <code>claim_not_eligible</code>.</li>
       </ol>
       <h3>A commute</h3>
-      <p><code>sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T</code> checks the same departure on every date. Skip <code>claims</code> entries with <code>deadlinePassed: true</code> and those whose <code>log</code> is not <code>confirmed</code>; <code>claim</code> refuses a scanned trip the log does not confirm. An <code>unknown</code> day is never on time: follow its <code>nextStep</code>.</p>
+      <p><code>sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T</code> checks the same departure on every date; a date whose trip names no booked first train (<code>log confirm --train</code>, or a profile leg's <code>--train</code>) is <code>unknown</code>. Skip <code>claims</code> entries with <code>deadlinePassed: true</code> and those whose <code>log</code> is not <code>confirmed</code>; <code>claim</code> refuses a scanned trip the log does not confirm. An <code>unknown</code> day is never on time: follow its <code>nextStep</code>.</p>
       <h3>Missed the usual train</h3>
       <pre tabindex="0" aria-label="departure window synopsis" data-lang="sh">sncb-delay check|scan ... (--dep HH:MM --window MIN | --dep-from HH:MM --dep-to HH:MM)
 </pre>
@@ -171,7 +172,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
           <tbody>
             <tr><td><code data-field="check@1">schema</code></td><td><code>"sncb-delay/check@1"</code></td></tr>
             <tr><td><code data-field="check@1">rulesVersion</code></td><td>Integer, currently 4: the rules that computed the document. <code>claim</code> trusts the <code>certainty</code> of version 4 and later and treats no older document as definite (rerun <code>check</code>); documents without it are also judged by the legacy rules.</td></tr>
-            <tr><td><code data-field="check@1">query</code></td><td>The trip as asked: date, stations, departure, the traveller's train (<code>train</code>, from <code>--train</code> or the travel log, only when named), ticket, minimum transfer, offline flag.</td></tr>
+            <tr><td><code data-field="check@1">query</code></td><td>The trip as asked: date, stations, departure, the traveller's booked first train (<code>train</code>, from <code>--train</code>, the travel log or the profile leg, only when named; <code>trainSource</code> says which), ticket, minimum transfer, offline flag.</td></tr>
             <tr><td><code data-field="check@1">planned</code></td><td>The planned itinerary and its legs; <code>basis</code> is <code>irail</code>, <code>irail-timetable</code> or <code>infrabel-planned</code>.</td></tr>
             <tr><td><code data-field="check@1">actuals</code></td><td>Whether actual times are available, their sources, what was tried, and the official evidence per train.</td></tr>
             <tr><td><code data-field="check@1">actualArrival</code></td><td>When the traveller arrived, or <code>null</code> when unknown.</td></tr>
@@ -203,7 +204,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
         </table>
       </div>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07-json">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim</code></div>
+        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07-json">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim</code></div>
         <pre tabindex="0" aria-label="Output of sncb-delay claim as JSON" data-lang="json" data-example="claim-2026-10-07-json">{
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
@@ -289,7 +290,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
           <thead><tr><th>Code</th><th>Exit</th><th>What to do</th></tr></thead>
           <tbody>
             <tr><td><code>no_matching_departure</code></td><td>2</td><td>Show <code>error.nearest</code> and ask which departure was meant.</td></tr>
-            <tr><td><code>no_matching_train</code></td><td>2</td><td>No connection leaving <code>--dep</code> includes the named train (<code>--train</code> or <code>log confirm --train</code>), and it is not among the trains taken. Show <code>error.departing</code>, ask which train is on the ticket, and follow <code>error.nextSteps</code>.</td></tr>
+            <tr><td><code>no_matching_train</code></td><td>2</td><td>No connection leaving <code>--dep</code> starts on the named train (<code>--train</code>, <code>log confirm --train</code> or the profile leg's). Show <code>error.departing</code>, ask which train is on the ticket, and follow <code>error.nextSteps</code>.</td></tr>
             <tr><td><code>ambiguous_departure</code></td><td>2</td><td>A <code>--dep</code> in the hour repeated by the autumn clock change: show <code>error.departures</code>. The delay certificate for the train taken settles it.</td></tr>
             <tr><td><code>ambiguous_window</code></td><td>2</td><td>Several departures in the window and none confirmed: show <code>error.candidates</code> and ask which one the traveller boarded. Never pick one.</td></tr>
             <tr><td><code>unknown_station</code>, <code>ambiguous_station</code></td><td>1</td><td>Pick from <code>error.candidates</code>.</td></tr>
@@ -301,7 +302,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
         </table>
       </div>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-claim-refused">sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim</code></div>
+        <div class="term-bar"><code data-fact="cmd-claim-refused">sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim</code></div>
         <pre tabindex="0" aria-label="Output of a refused claim" data-lang="json" data-example="claim-refused">{
   "error": {
     "code": "claim_not_eligible",

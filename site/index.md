@@ -16,7 +16,7 @@ Did you reach your destination 60+ minutes late? NMBS compensates 100% of that j
 
 An example route, Puurs to Turnhout at 17:06 on 2026-10-07: the route the test fixtures were recorded on. S32 2567 did not call at Puurs, so the CLI selected the fastest catchable alternative, S32 2367 and IC 4239, which reached Turnhout 60 min 24 s late. The block below is printed by the CLI when the site is built.
 
-`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim --format text`
 
 ```
 My NMBS compensation form values (this tool never logs in or submits):
@@ -43,7 +43,7 @@ Run against recorded iRail responses and a slice of Infrabel's official October 
 
 1. ### Check the trip
 
-   `sncb-delay check` takes the date, the stations, the planned departure and your ticket type. It finds the connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.
+   `sncb-delay check` takes the date, the stations, the planned departure, the first train on your ticket (`--train`) and your ticket type. Only a check on that named train is definite. It finds the connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.
 2. ### Get the claim values
 
    Pipe the check into `sncb-delay claim`. It prints the values the My NMBS form asks for. It refuses when the arrival is unknown, the delay is under 60 minutes, or the result is not definite.

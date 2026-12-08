@@ -90,7 +90,7 @@
       <h2 id="check-h">One trip: check with a season ticket</h2>
       <p>With <code>--ticket season</code>, <code>check</code> reports both tracks. One check can only say whether this trip counts as one qualifying delay. The filing window it prints assumes this trip is the first qualifying delay.</p>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-check-2026-10-07-season">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket season</code></div>
+        <div class="term-bar"><code data-fact="cmd-check-2026-10-07-season">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket season</code></div>
         <p class="label">Excerpt: the compensation field</p>
         <pre tabindex="0" aria-label="Excerpt of check output with a season ticket" data-lang="json" data-example="check-2026-10-07-season-compensation">{
   "compensation": {
@@ -145,6 +145,7 @@
         <li><code>reached</code>: <code>true</code>, <code>false</code>, or <code>null</code> when unknown days could still complete the count.</li>
         <li>It counts only the scanned departure. Other delayed trips on the same route count too, so scan your other usual departures as well, and run <code>tally</code> to count them together.</li>
       </ul>
+      <p>The scan measures a date only once you name the first train on your ticket: log each trip with <code>log confirm --train</code>, or give the profile leg its <code>--train</code>. A date with no named first train is <code>unknown</code> and never counts. The example logs 5 to 7 October with their first train first.</p>
       <p class="callout"><strong>A late train in the data is not proof you rode it.</strong> A claim needs that you made that trip with a valid ticket. <code>scan</code> lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in <code>caveat</code>.</p>
       <figure class="term">
         <div class="term-bar"><code data-fact="cmd-scan-2026-10-05..07-season">sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-05 --until 2026-10-07 --ticket season</code></div>

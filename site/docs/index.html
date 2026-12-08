@@ -51,7 +51,7 @@
       "@type": "HowToStep",
       "position": 1,
       "name": "Collect the trip details",
-      "text": "The travel date, the station you left from, the station you were going to, the planned departure time (HH:MM, Belgian time) and your ticket type: single, return, flex, student-flex, season.",
+      "text": "The travel date, the station you left from, the station you were going to, the planned departure time (HH:MM, Belgian time), the first train on your ticket (such as IC 1002) and your ticket type: single, return, flex, student-flex, season.",
       "url": "https://bramvr.github.io/sncb-delay/docs/#first-check"
     },
     {
@@ -65,7 +65,7 @@
       "@type": "HowToStep",
       "position": 3,
       "name": "Run the check",
-      "text": "sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --ticket TYPE. It finds the planned connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.",
+      "text": "sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --train TRAIN --ticket TYPE. It finds the planned connection that starts on your train, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.",
       "url": "https://bramvr.github.io/sncb-delay/docs/#first-check"
     },
     {
@@ -246,9 +246,9 @@ go run . --help            # or run without building
       <h2 id="first-check-h">Check if you can claim NMBS delay compensation</h2>
       <p>A walkthrough of one trip, from the question "was I late enough?" to the values for the form.</p>
       <ol data-howto>
-        <li><strong>Collect the trip details.</strong> The travel date, the station you left from, the station you were going to, the planned departure time (HH:MM, Belgian time) and your ticket type: <span data-fact="ticket-types">single, return, flex, student-flex, season</span>.</li>
+        <li><strong>Collect the trip details.</strong> The travel date, the station you left from, the station you were going to, the planned departure time (HH:MM, Belgian time), the first train on your ticket (such as IC 1002) and your ticket type: <span data-fact="ticket-types">single, return, flex, student-flex, season</span>.</li>
         <li><strong>Load official data for an older trip.</strong> iRail realtime covers about the last 2 days. For an older trip, cache Infrabel's punctuality data first with <code>sncb-delay ingest --month YYYY-MM</code> (or <code>--yesterday</code>). A check on an uncached date says in its notes which command to run.</li>
-        <li><strong>Run the check.</strong> <code>sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --ticket TYPE</code>. It finds the planned connection, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.</li>
+        <li><strong>Run the check.</strong> <code>sncb-delay check --date YYYY-MM-DD --from STATION --to STATION --dep HH:MM --train TRAIN --ticket TYPE</code>. It finds the planned connection that starts on your train, reads the actual times, reroutes missed transfers to the fastest catchable alternative and compares the arrival with the plan.</li>
         <li><strong>Read the result.</strong> Look at <code>actualArrival</code>, <code>delayMinutes</code> and <code>certainty.definite</code>. A null arrival means the actual times are unknown: supply them from the delay certificate or official data, never by guessing.</li>
         <li><strong>Print the claim values.</strong> When the arrival is known, <code>certainty.definite</code> is <code>true</code> and the <code>occasional-long-delay</code> track is reached, pipe the check into <code>sncb-delay claim --format text</code>. Otherwise <code>claim</code> refuses with exit 3.</li>
         <li><strong>File the claim yourself.</strong> Log in to My NMBS and paste the values, within <span data-fact="claim-months">3</span> months of the travel date.</li>
@@ -256,7 +256,7 @@ go run . --help            # or run without building
       <h3>The example trip</h3>
       <p>On 2026-10-07, S32 2567 did not call at Puurs. Run against the cached Infrabel data for that date:</p>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-check-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex</code></div>
+        <div class="term-bar"><code data-fact="cmd-check-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex</code></div>
         <p class="label">Excerpt: a few top-level fields of the output</p>
         <pre tabindex="0" aria-label="Excerpt of check output" data-lang="json" data-example="check-2026-10-07-excerpt">{
   "actualArrival": "2026-10-07T19:38:24+02:00",
@@ -297,6 +297,8 @@ go run . --help            # or run without building
     "from": "Puurs",
     "to": "Turnhout",
     "dep": "17:06",
+    "train": "S32 2567",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
     "offline": false
@@ -538,14 +540,15 @@ go run . --help            # or run without building
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
-    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
   ]
 }
 </pre>
       </details>
       <p>The delay is 60 min 24 s, so <code>delayMinutes</code> is 60 and the claim goes through:</p>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text</code></div>
+        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim --format text</code></div>
         <pre tabindex="0" aria-label="Output of sncb-delay claim" data-example="claim-2026-10-07">My NMBS compensation form values (this tool never logs in or submits):
 travelDate: 2026-10-07
 from: Puurs
@@ -589,7 +592,8 @@ Usage:
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
-                         --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
+                         --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ID ...]...
+                         [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
@@ -627,7 +631,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <p>Reads a check result (stdin by default, or <code>--check FILE</code>) and prints the values to paste into the My NMBS compensation form, as JSON or with <code>--format text</code>. It refuses with exit 3 <code>claim_not_eligible</code> when the actual arrival is unknown, the <span data-fact="long-threshold">60</span>-minute track is not reached, or the check is not definite. <code>--force</code> prints the values anyway, with a <code>warning</code> naming every reason.</p>
       <p>The check for 2026-12-04, run on 2026-12-06 with nothing cached, has no realtime left, so the claim is refused:</p>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-claim-refused">sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim</code></div>
+        <div class="term-bar"><code data-fact="cmd-claim-refused">sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim</code></div>
         <pre tabindex="0" aria-label="Output of a refused claim" data-lang="json" data-example="claim-refused">{
   "error": {
     "code": "claim_not_eligible",
@@ -717,7 +721,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <h3 id="scan">scan</h3>
       <p>Runs <code>check</code> for the same departure on every matching date (at most 366 days, <code>--weekdays</code> to limit the days) and prints <code>sncb-delay/scan@1</code>: a status per date, ready claim values for every <span data-fact="long-threshold">60</span>+ minute date, and the season-ticket frequent-delay count.</p>
       <p class="callout"><strong>A late train in the data is not proof you rode it.</strong> A claim needs that you made that trip with a valid ticket. <code>scan</code> lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in <code>caveat</code>.</p>
-      <p>Three dates on the example route: 2026-10-05 on time, 2026-10-06 late by 59 min 48 s (counted as 59, not a claim) and 2026-10-07 late by 60 min 24 s (a claim).</p>
+      <p>Three dates on the example route, each logged first with its booked first train (<code data-fact="cmd-log-confirm-2026-10-07">sncb-delay log confirm --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567'</code>, and the same for 5 and 6 October), so the scan measures them: 2026-10-05 on time, 2026-10-06 late by 59 min 48 s (counted as 59, not a claim) and 2026-10-07 late by 60 min 24 s (a claim).</p>
       <figure class="term">
         <div class="term-bar"><code data-fact="cmd-scan-2026-10-05..07">sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-05 --until 2026-10-07 --ticket flex</code></div>
         <p class="label">Excerpt: the summary and days fields</p>
@@ -730,9 +734,9 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
     "unknown": 0,
     "noDeparture": 0,
     "log": {
-      "confirmed": 0,
+      "confirmed": 3,
       "skipped": 0,
-      "unlogged": 3
+      "unlogged": 0
     }
   },
   "days": [
@@ -749,7 +753,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       ],
       "basis": "irail-timetable",
       "status": "ok",
-      "log": "unlogged"
+      "log": "confirmed"
     },
     {
       "date": "2026-10-06",
@@ -764,7 +768,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       ],
       "basis": "irail-timetable",
       "status": "delayed",
-      "log": "unlogged",
+      "log": "confirmed",
       "reached60": false
     },
     {
@@ -780,7 +784,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       ],
       "basis": "irail-timetable",
       "status": "delayed",
-      "log": "unlogged",
+      "log": "confirmed",
       "reached60": true
     }
   ]
@@ -818,15 +822,15 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
     "unknown": 0,
     "noDeparture": 0,
     "log": {
-      "confirmed": 0,
+      "confirmed": 3,
       "skipped": 0,
-      "unlogged": 3
+      "unlogged": 0
     }
   },
   "claims": [
     {
       "date": "2026-10-07",
-      "log": "unlogged",
+      "log": "confirmed",
       "deadlinePassed": false,
       "actualArrival": "2026-10-07T19:38:24+02:00",
       "delaySeconds": 3624,
@@ -891,7 +895,8 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       "notes": [
         "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
         "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
-        "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+        "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+        "Planned on S32 2567, the train the travel log (log confirm --train) names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
       ]
     }
   ],
@@ -933,7 +938,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       ],
       "basis": "irail-timetable",
       "status": "ok",
-      "log": "unlogged"
+      "log": "confirmed"
     },
     {
       "date": "2026-10-06",
@@ -948,7 +953,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       ],
       "basis": "irail-timetable",
       "status": "delayed",
-      "log": "unlogged",
+      "log": "confirmed",
       "reached60": false
     },
     {
@@ -964,7 +969,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       ],
       "basis": "irail-timetable",
       "status": "delayed",
-      "log": "unlogged",
+      "log": "confirmed",
       "reached60": true
     }
   ],
@@ -1077,7 +1082,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
         <li>the arrival rests on a reroute train assumed on time (<code>fastestAlternative.assumedOnTime</code>), or a faster unverified route would put the delay in another band (<code>fasterIfOnTime</code>; bands under 30, 30 to 59, 60+);</li>
         <li>the alternative search skipped a stop that has a planned time but no official one;</li>
         <li>iRail failed during the search for a faster alternative, on a date with no cached Infrabel data: a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept, and the next step is to rerun when iRail answers;</li>
-        <li>several trains leave in the <code>--dep</code> minute and the plan may not be yours (<code>certainty.planOpen</code>): only the train you name settles which one you took. Name the first train you were booked on, with <code>--train</code> or <code>log confirm --train</code>; a later train of the journey, or one you were rerouted onto, does not settle it, and no name settles which instant of the hour repeated by the autumn clock change you took (the delay certificate does). The travel log remembers every train any check saw leaving a trip's minute, so once one saw another first train leave then, the trip stays open in <code>check</code>, <code>scan</code>, <code>status</code>, <code>claim</code>, <code>claim pack</code>, <code>tally</code> and <code>deadlines</code> until you log the first train you were booked on and scan again; no later reply that leaves it out settles it. On a date with no cached Infrabel data, a train no iRail reply lists leaving then stays unseen.</li>
+        <li>no booked first train is named: only the first train on your ticket makes a result definite, with one train leaving the <code>--dep</code> minute or several, since no timetable reply is sure to list every train. Name it with <code>--train</code>, <code>log confirm --train</code>, or <code>--train</code> on a profile leg. A later train of the journey, or one you were rerouted onto, is not it (<code>no_matching_train</code>). The cost: <code>scan</code>, <code>tally</code>, <code>deadlines</code>, <code>status</code> and <code>claim pack</code> report a trip with no named first train as unknown, never as a claim or a frequent delay.</li>
       </ul>
       <p><code>claim</code> refuses (exit 3) for three reasons: the actual arrival is unknown, the delay is below <span data-fact="long-threshold">60</span> minutes, or the check is not definite. <code>--force</code> prints the values anyway with a warning listing every reason. <code>scan</code> reports a date that is not definite as <code>unknown</code>.</p>
       <h3>Whole minutes, counted down</h3>
@@ -1085,7 +1090,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <h3>Unknown, not zero</h3>
       <p>iRail reports a delay of 0 both for trains that ran on time and for trains it has no data on. A response only counts as realtime if something in it is late or canceled. Otherwise the arrival is unknown and the notes say what to do next:</p>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-check-2026-12-04">sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex</code></div>
+        <div class="term-bar"><code data-fact="cmd-check-2026-12-04">sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex</code></div>
         <p class="label">Excerpt: actuals, arrival, certainty and notes</p>
         <pre tabindex="0" aria-label="Excerpt of a check with unknown actuals" data-lang="json" data-example="check-2026-12-04-excerpt">{
   "actuals": {
@@ -1114,7 +1119,8 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
   "notes": [
     "Actual arrival delay unknown for: S32 2567.",
     "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
-    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed.",
+    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
   ]
 }
 </pre>

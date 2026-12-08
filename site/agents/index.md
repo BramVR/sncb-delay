@@ -45,7 +45,8 @@ Usage:
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
-                         --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
+                         --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ID ...]...
+                         [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
@@ -69,14 +70,14 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 
 ### One trip
 
-1. Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the ticket type (single, return, flex, student-flex, season) and optionally the ticket price.
-2. Run `sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --ticket T`.
+1. Collect the travel date, both stations, the planned departure (HH:MM, Belgian time), the first train on the ticket, the ticket type (single, return, flex, student-flex, season) and optionally the ticket price.
+2. Run `sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM --train TRAIN --ticket T`. Without `--train` (or a train from `log confirm --train` or the profile leg) the result is never definite: the reason is "no booked first train named".
 3. If `actuals.available` is `true` and `certainty.definite` is `true`, `delayMinutes`, `fastestAlternative` and `compensation.tracks[].reached` are the answer. If `certainty.definite` is `false`, tell the traveller each of `certainty.reasons` and follow `certainty.nextSteps`.
 4. If `actualArrival` is known, `certainty.definite` is `true` and the `occasional-long-delay` track is reached, pipe the check into `sncb-delay claim --format text` and hand the traveller the values. Otherwise `claim` exits 3 with `claim_not_eligible`.
 
 ### A commute
 
-`sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date. Skip `claims` entries with `deadlinePassed: true` and those whose `log` is not `confirmed`; `claim` refuses a scanned trip the log does not confirm. An `unknown` day is never on time: follow its `nextStep`.
+`sncb-delay scan --from A --to B --dep HH:MM --since YYYY-MM-DD --until YYYY-MM-DD --weekdays mon,tue,wed,thu,fri --ticket T` checks the same departure on every date; a date whose trip names no booked first train (`log confirm --train`, or a profile leg's `--train`) is `unknown`. Skip `claims` entries with `deadlinePassed: true` and those whose `log` is not `confirmed`; `claim` refuses a scanned trip the log does not confirm. An `unknown` day is never on time: follow its `nextStep`.
 
 ### Missed the usual train
 
@@ -114,7 +115,7 @@ Every top-level field of each schema. The build checks these lists against the r
 | --- | --- |
 | `schema` | `"sncb-delay/check@1"` |
 | `rulesVersion` | Integer, currently 4: the rules that computed the document. `claim` trusts the `certainty` of version 4 and later and treats no older document as definite (rerun `check`); documents without it are also judged by the legacy rules. |
-| `query` | The trip as asked: date, stations, departure, the traveller's train (`train`, from `--train` or the travel log, only when named), ticket, minimum transfer, offline flag. |
+| `query` | The trip as asked: date, stations, departure, the traveller's booked first train (`train`, from `--train`, the travel log or the profile leg, only when named; `trainSource` says which), ticket, minimum transfer, offline flag. |
 | `planned` | The planned itinerary and its legs; `basis` is `irail`, `irail-timetable` or `infrabel-planned`. |
 | `actuals` | Whether actual times are available, their sources, what was tried, and the official evidence per train. |
 | `actualArrival` | When the traveller arrived, or `null` when unknown. |
@@ -139,7 +140,7 @@ Every top-level field of each schema. The build checks these lists against the r
 | `warning` | Only with `--force`: every reason the claim would have been refused. |
 | `form` | The form values: date, stations, planned and actual times, trains, delay, ticket, track, deadline, certificate and info URLs. |
 
-`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim`
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim`
 
 ```json
 {
@@ -217,7 +218,7 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
 | Code | Exit | What to do |
 | --- | --- | --- |
 | `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
-| `no_matching_train` | 2 | No connection leaving `--dep` includes the named train (`--train` or `log confirm --train`), and it is not among the trains taken. Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
+| `no_matching_train` | 2 | No connection leaving `--dep` starts on the named train (`--train`, `log confirm --train` or the profile leg's). Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
 | `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
 | `ambiguous_window` | 2 | Several departures in the window and none confirmed: show `error.candidates` and ask which one the traveller boarded. Never pick one. |
 | `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |
@@ -226,7 +227,7 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
 | `not_published` | 1 | Infrabel has not published that month yet; the error gives the expected date. |
 | `claim_not_eligible` | 3 | Below 60 minutes, unknown arrival, or not definite; the message lists the reasons. |
 
-`sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim`
+`sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim`
 
 ```json
 {

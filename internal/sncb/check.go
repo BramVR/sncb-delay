@@ -29,7 +29,7 @@ type QueryOut struct {
 	To          string   `json:"to"`
 	Dep         string   `json:"dep"`
 	Train       string   `json:"train,omitempty"`
-	TrainSource string   `json:"trainSource,omitempty"` // what named Train: "flag" (--train) or "log" (log confirm --train)
+	TrainSource string   `json:"trainSource,omitempty"` // what named Train: "flag" (--train), "log" (log confirm --train) or "profile" (a profile leg)
 	Ticket      string   `json:"ticket"`
 	PriceEur    *float64 `json:"priceEur,omitempty"`
 	MinTransfer float64  `json:"minTransfer"`

@@ -37,7 +37,7 @@ An example route, the one the test fixtures were recorded on. The plan for 2026-
 2. The fastest catchable alternative from Puurs is S32 2367, scheduled at 17:36, to Antwerpen-Berchem, then IC 4239, scheduled at 18:52, to Turnhout.
 3. IC 4239 reached Turnhout at 19:38:24 against the planned 18:38:00: 60 min 24 s late. `delayMinutes` is 60, so the 60-minute track is reached.
 
-`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex`
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex`
 
 Excerpt: planned, missedConnections, fastestAlternative, fasterIfOnTime and notes
 
@@ -161,7 +161,8 @@ Excerpt: planned, missedConnections, fastestAlternative, fasterIfOnTime and note
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
-    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
   ]
 }
 ```

@@ -31,13 +31,13 @@ Source : la [page officielle de la SNCB sur les compensations](https://www.belgi
 - La demande s'introduit entre 6 et 9 mois après le premier retard.
 - Pas de compensation si l'aller et le retour ont tous deux eu du retard et que moins de 2 heures séparent l'arrivée de l'aller du départ du retour. `sncb-delay` ne le vérifie pas.
 
-`sncb-delay scan` compte les retards d'une même heure de départ sur une période. Un train en retard dans les données ne prouve pas que vous étiez à bord : confirmez chaque date avant d'introduire une demande. Plus de détails sur la [page en anglais consacrée aux abonnements](https://bramvr.github.io/sncb-delay/season-ticket/).
+`sncb-delay scan` compte les retards d'une même heure de départ sur une période. Un train en retard dans les données ne prouve pas que vous étiez à bord : confirmez chaque date avant d'introduire une demande, avec le premier train de votre titre de transport (`log confirm --train`). Sans ce train, une date reste inconnue. Plus de détails sur la [page en anglais consacrée aux abonnements](https://bramvr.github.io/sncb-delay/season-ticket/).
 
 ## Une sortie réelle
 
 Un trajet d'exemple, de Puurs à Turnhout à 17:06 le 2026-10-07 : le trajet sur lequel les données de test ont été enregistrées. Ce jour-là, le S32 2567 ne s'est pas arrêté à Puurs. L'outil a retenu l'alternative la plus rapide qu'on pouvait encore prendre, le S32 2367 puis l'IC 4239, arrivée à Turnhout avec 60 min 24 s de retard. L'outil affiche les champs du formulaire en anglais :
 
-`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim --format text`
 
 ```
 My NMBS compensation form values (this tool never logs in or submits):
