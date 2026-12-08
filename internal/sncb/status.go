@@ -263,8 +263,9 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		day := coverage[t.item.Date]
 		// A definite scan settles the trip only when it is provably the trip's train. With no logged train it
 		// measured the minute's plan, the one check and claim use (since rulesVersion 4 definite only when no
-		// other train left then). A saved scan names no train and may predate the train's log entry, so for a
-		// logged train it settles nothing.
+		// other train left then). With a logged train a definite scan planned on it (storedScan.current), but
+		// its row keeps no trains taken, so it does not show the traveller rode that plan rather than an
+		// alternative check adopted (#55): for a logged train it settles nothing.
 		unmatched := t.definite && len(t.item.Trains) > 0
 		// The spring-forward hour never happens, so no train left then and check rejects the time,
 		// whichever source (profile, log confirm, scan) named it.
@@ -296,7 +297,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		check := "no check of this trip in the travel log"
 		switch {
 		case unmatched:
-			check = fmt.Sprintf("its definite check in the travel log names no train, so it does not show that it covers %s, the train you logged", train)
+			check = fmt.Sprintf("its definite check in the travel log planned on %s, the train you logged, but the saved row does not show that the trains taken match the planned trains", train)
 		case t.scanned:
 			check = "its check in the travel log is not definite"
 		}

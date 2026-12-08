@@ -218,7 +218,7 @@ func TestStatusDefiniteScanSettlesOnlyAnUnnamedTrain(t *testing.T) {
 	}
 	it := items[0]
 	if !reflect.DeepEqual(it["fieldsToEnter"], map[string]any{"date": "2026-12-04", "train": "IC 1002"}) ||
-		!strings.HasSuffix(it["reason"].(string), "; its definite check in the travel log names no train, so it does not show that it covers IC 1002, the train you logged") {
+		!strings.HasSuffix(it["reason"].(string), "; its definite check in the travel log planned on IC 1002, the train you logged, but the saved row does not show that the trains taken match the planned trains") {
 		t.Errorf("named train: %v", it)
 	}
 	if step := toStrings(it["nextSteps"])[0]; step != "Run `sncb-delay check --date 2026-12-04 --from Alpha --to Beta --dep 08:00` first: if it is definite with trainsTaken equal to its planned trains (planned.legs[].train), which include IC 1002, no certificate is needed." {
