@@ -185,6 +185,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 	items := listOf(t, doc, "certificateWindow")
 	want := []string{
 		"2026-12-01 Alpha>Beta", "2026-12-01 Beta>Alpha",
+		"2026-12-02 Alpha>Beta", "2026-12-02 Beta>Alpha",
 		"2026-12-03 Beta>Alpha",
 		"2026-12-04 Beta>Alpha",
 		"2026-12-05 Gamma>Delta",
@@ -216,11 +217,20 @@ func TestStatusCertificateWindow(t *testing.T) {
 	if r := unknown["reason"]; r != "no official actuals for 2026-12-01 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); no check of this trip in the travel log" {
 		t.Errorf("reason: %v", r)
 	}
-	weekendTrip := items[4]
+	// A D-1 file on 2026-12-02 does not settle its trips: a canceled train is absent from it.
+	present := items[2]
+	if r := present["reason"]; r != "the store holds d1 actuals for 2026-12-02, but a canceled train is absent from them, so only a definite check settles the trip; no check of this trip in the travel log" {
+		t.Errorf("trip on a stored day: %v", r)
+	}
+	if steps := toStrings(present["nextSteps"]); len(steps) != 3 ||
+		steps[0] != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00` (or scan the profile) first: if it is definite, no certificate is needed." {
+		t.Errorf("trip on a stored day steps: %v", steps)
+	}
+	weekendTrip := items[6]
 	if _, ok := weekendTrip["profile"]; ok || weekendTrip["log"] != "confirmed" {
 		t.Errorf("trip outside the profile: %v", weekendTrip)
 	}
-	merged, scanned := items[5], items[6]
+	merged, scanned := items[7], items[8]
 	if merged["from"] != "Alpha" || merged["log"] != "confirmed" || merged["leg"] != "out" || merged["daysLeft"] != 6.0 {
 		t.Errorf("respelled trip did not merge with its leg: %v", merged)
 	}
@@ -228,7 +238,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 		!slices.Contains(toStrings(scanned["nextSteps"]), "`sncb-delay ingest --yesterday` also gives official actuals for 2026-12-07.") {
 		t.Errorf("yesterday's scanned trip: %v", scanned)
 	}
-	if doc["summary"].(map[string]any)["certificates"] != 7.0 || !strings.Contains(strings.Join(toStrings(doc["notes"]), "\n"), "never requests, downloads or files the delay certificate") {
+	if doc["summary"].(map[string]any)["certificates"] != 9.0 || !strings.Contains(strings.Join(toStrings(doc["notes"]), "\n"), "never requests, downloads or files the delay certificate") {
 		t.Errorf("summary or notes: %v %v", doc["summary"], doc["notes"])
 	}
 	if v := doc["store"].(map[string]any)["logSchemaVersion"]; v != float64(logSchemaVersion) {
@@ -236,7 +246,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 	}
 
 	narrowed := mustRun(t, []string{"status", "--profile", "commute"}, d, 0)
-	if got := certificateKeys(listOf(t, narrowed, "certificateWindow")); !reflect.DeepEqual(got, slices.Delete(slices.Clone(want), 4, 5)) {
+	if got := certificateKeys(listOf(t, narrowed, "certificateWindow")); !reflect.DeepEqual(got, slices.Delete(slices.Clone(want), 6, 7)) {
 		t.Errorf("--profile: %v", got)
 	}
 	if narrowed["profile"] != "commute" || len(listOf(t, narrowed, "coverage")) != len(listOf(t, doc, "coverage")) {
@@ -275,8 +285,42 @@ func TestStatusText(t *testing.T) {
 			t.Errorf("missing line %q in\n%s", line, text)
 		}
 	}
-	if strings.Count(text, "\ncertificate: ") != 7 || !strings.Contains(text, "\nnote: sncb-delay never requests") {
+	if strings.Count(text, "\ncertificate: ") != 9 || !strings.Contains(text, "\nnote: sncb-delay never requests") {
 		t.Errorf("text:\n%s", text)
+	}
+}
+
+// A leg in the hour the spring change skips never ran that day, and check would reject its prompt.
+func TestStatusSkipsSpringForwardHour(t *testing.T) {
+	d := statusDeps(t)
+	d.Now = func() int64 { return epochMs(t, "2027-03-29T11:00:00Z") } // the day after the last Sunday of March
+	mustRun(t, []string{"profile", "add", "--name", "night", "--ticket", "single", "--weekdays", "sun",
+		"--leg", "gap", "--from", "Alpha", "--to", "Beta", "--dep", "02:30",
+		"--leg", "after", "--from", "Alpha", "--to", "Beta", "--dep", "03:30"}, d, 0)
+	var got []string
+	for _, it := range listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow") {
+		got = append(got, it["date"].(string)+" "+it["dep"].(string))
+	}
+	if want := []string{"2027-03-28 03:30"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("certificateWindow: %v, want %v", got, want)
+	}
+}
+
+// A store path that starts with a dash goes in as --store=PATH, or the copied command reads it as an option.
+func TestStatusDashStorePath(t *testing.T) {
+	d := statusDeps(t)
+	t.Chdir(t.TempDir())
+	cmds := commands(t, mustRun(t, []string{"status", "--store=-archive"}, d, 0))
+	for _, c := range cmds {
+		if !strings.HasSuffix(c, " --store=-archive") {
+			t.Errorf("command: %s", c)
+		}
+	}
+	if len(cmds) == 0 {
+		t.Fatal("no suggested commands")
+	}
+	if _, err := os.Stat("-archive"); !os.IsNotExist(err) {
+		t.Fatalf("status created the store: %v", err)
 	}
 }
 

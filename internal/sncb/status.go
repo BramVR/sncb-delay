@@ -160,6 +160,10 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 				continue
 			}
 			for _, leg := range p.Legs {
+				// The spring-forward hour never happens, so no train left then and check rejects it.
+				if len(brusselsInstants(date, leg.Dep)) == 0 {
+					continue
+				}
 				r := route{leg.From, leg.To, leg.Dep}
 				// A leg that reads as an earlier one's route is that trip, under the earlier label.
 				if t := add(date, ids.routeID(r), r); t.item.Profile == "" {
@@ -200,13 +204,14 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 	return trips, nil
 }
 
-// certificateItems keeps the trips a certificate can still help: not skipped, no official actuals
-// in the store, and no definite check in the travel log.
+// certificateItems keeps the trips a certificate can still help: not skipped and no definite check in
+// the travel log. A day file alone does not settle a trip: Infrabel data holds only trains that ran, so a
+// canceled train is absent, and only a check of the trip tells.
 func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay, today, storeArg string) []certificateItem {
 	items := []certificateItem{}
 	for _, t := range trips {
 		day := coverage[t.item.Date]
-		if t.item.Log == logSkipped || t.definite || day.State == dayPresent {
+		if t.item.Log == logSkipped || t.definite {
 			continue
 		}
 		it := t.item
@@ -221,6 +226,8 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		var actuals, ingest string
 		month := it.Date[:7]
 		switch {
+		case day.State == dayPresent:
+			actuals = fmt.Sprintf("the store holds %s actuals for %s, but a canceled train is absent from them, so only a definite check settles the trip", day.Dataset, it.Date)
 		case day.State == dayNotYetPublished:
 			actuals = fmt.Sprintf("Infrabel publishes %s around %s (an estimate)", month, day.ExpectedPublication)
 		case it.Date == addDays(today, -1):
@@ -232,9 +239,16 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		if t.scanned {
 			check = "its check in the travel log is not definite"
 		}
-		it.Reason = fmt.Sprintf("no official actuals for %s in the store: %s; %s", it.Date, actuals, check)
+		if day.State == dayPresent {
+			it.Reason = fmt.Sprintf("%s; %s", actuals, check)
+		} else {
+			it.Reason = fmt.Sprintf("no official actuals for %s in the store: %s; %s", it.Date, actuals, check)
+		}
 		command := fmt.Sprintf("sncb-delay check --date %s --from %s --to %s --dep %s", it.Date, shellQuote(it.From), shellQuote(it.To), it.Dep)
-		if len(it.Trains) == 0 {
+		switch {
+		case day.State == dayPresent:
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` (or scan the profile) first: if it is definite, no certificate is needed.", command, storeArg))
+		case len(it.Trains) == 0:
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` to read the planned train numbers.", command, storeArg))
 		}
 		it.NextSteps = append(it.NextSteps,
@@ -302,6 +316,9 @@ func runStatus(args []string, d Deps) (any, error) {
 	storeArg := ""
 	if storeFlag != nil {
 		storeArg = " --store " + shellQuote(*storeFlag)
+		if strings.HasPrefix(*storeFlag, "-") {
+			storeArg = " --store=" + shellQuote(*storeFlag)
+		}
 	}
 	r := statusReport{Schema: statusSchema, Today: today, Since: since, Until: until, Coverage: []coverageDay{}}
 	var profiles []profile
