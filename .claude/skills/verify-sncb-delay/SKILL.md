@@ -1,6 +1,6 @@
 ---
 name: verify-sncb-delay
-description: "Drive the built sncb-delay CLI (check, claim, ingest, scan, log) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
+description: "Drive the built sncb-delay CLI (check, claim, ingest, scan, log, deadlines, tally, profile) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
 ---
 
 # Verify sncb-delay
@@ -54,7 +54,7 @@ Pick the feature file in [`features/`](features/README.md) and follow its recipe
 
 Every `offline` or `live` command writes `$VERIFY_RUN/evidence/NNN-<mode>-<command>.txt`: the argv, mode, store, build stamp, `exit N`, then stdout. Each `replay` writes a new `$VERIFY_RUN/evidence/replay-<time>.XXXX/` with `summary.txt` (one verdict per step plus the tally) and each step's binary output as printed. A `-group` that matches nothing fails.
 
-A proof shows the command and the resulting state: the exit code, the JSON fields that carry the claim being proven (`delayMinutes`, `delaySeconds`, `certainty`, `planned.basis`, `actuals.sources`, `compensation.tracks[].reached`, `error.code`), and for `ingest` the store's day files (`sncb.sh store`). A replay `PASS` count is evidence only next to the DIFF count and the list of non-PASS steps.
+A proof shows the command and the resulting state: the exit code, the JSON fields that carry the claim being proven (`delayMinutes`, `delaySeconds`, `certainty`, `planned.basis`, `actuals.sources`, `compensation.tracks[].reached`, `error.code`), and for a store change `sncb.sh store` (day files for `ingest`; the travel log and profiles for `log`, `scan` and `profile`). A replay `PASS` count is evidence only next to the DIFF count and the list of non-PASS steps.
 
 ## Cleanup
 
@@ -68,6 +68,7 @@ Removes the run's binary, store and home. Evidence under `$VERIFY_RUN/evidence` 
 
 - [`sncb.sh`](sncb.sh): `build | doctor | replay [-group RE] | scenarios [RE] | seed-points | offline ARGS... | live ARGS... | store | clean`. `offline` and `live` pass the binary's exit code through.
 - [`replay/main.go`](replay/main.go): the replay, standard library only, run by `sncb.sh replay` and `sncb.sh scenarios`. `judge` decides each verdict; [`replay/verdict_test.go`](replay/verdict_test.go) holds a row for every hole a review found. Go skips dot directories, so `./...` never builds it: CI's `verify-skill` job vets and tests it by path, shellchecks `sncb.sh`, and runs `build`, `doctor` and `replay` (red on any `DIFF`). Locally: `go test ./.claude/skills/verify-sncb-delay/replay`.
+- `store` prints `no store at ...` when the run has none; otherwise `no sncb-delay.db` or `sncb-delay.db mode 0600` (`NOT 0600` is a finding), `profiles:` with the profile files, then one line per day file with a digest of its content without `ingestedAt`.
 - `seed-points` writes the store's `points.json` as the golden `cached` group recorded it, so `ingest --file` runs without downloading Infrabel's operational points. `replay` seeds the same file itself.
 
 ## Maintenance
