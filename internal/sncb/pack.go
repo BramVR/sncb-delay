@@ -79,12 +79,11 @@ type claimPack struct {
 // packTrip is a trip that may hold a 60+ claim: a scan reached 60 minutes, or a confirmed trip's
 // delay is not settled yet (scanned without a definite measured delay, or never scanned).
 type packTrip struct {
-	date              string
-	route             route
-	leg               string
-	status            logStatus
-	scanned, definite bool
-	reached           bool
+	date             string
+	route            route
+	leg              string
+	status           logStatus
+	scanned, reached bool
 }
 
 // packTrips lists the candidates dated since through until, skipped trips left out. legs (nil: every
@@ -110,7 +109,7 @@ func packTrips(l *travelLog, legs map[string]string, since, until string) ([]pac
 		if !inScope(s.key) || s.status == logSkipped || !(s.reached || (s.status == logConfirmed && !definite)) {
 			continue
 		}
-		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, definite, s.reached})
+		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, s.reached})
 	}
 	entries, err := l.entries(since, until)
 	if err != nil {
@@ -129,7 +128,7 @@ func packTrips(l *travelLog, legs map[string]string, since, until string) ([]pac
 
 func checkCommand(date string, r route, ticket string, minTransfer float64, storeFlag *string) string {
 	cmd := "sncb-delay check --date " + date + flagArg(" --from", r.from) + flagArg(" --to", r.to) + " --dep " + r.dep + " --ticket " + ticket
-	if minTransfer != 2 {
+	if numString(minTransfer) != *defaultMinTransfer {
 		cmd += " --min-transfer " + numString(minTransfer)
 	}
 	return cmd + storeOption(storeFlag)
@@ -263,7 +262,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 			skip.Reasons, skip.NextStep = []string{"not confirmed in the travel log"}, askTraveller(t.date, t.route, storeFlag)+", then rerun claim pack"
 		case !t.scanned:
 			skip.Reasons, skip.NextStep = []string{"confirmed in the travel log but never scanned"}, scan
-		case !t.reached && !t.definite:
+		case !t.reached: // confirmed, its scan not settled
 			skip.Reasons, skip.NextStep = []string{"the scan result is not definite, so the delay may still reach 60 minutes"}, scan
 		default:
 			form, why, next, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
@@ -329,7 +328,7 @@ func (p claimPack) text() string {
 		lines = append(lines, "note: "+oneLine(p.FrequentNote))
 	} else {
 		r := f.tally
-		reached := "unknown until the trips under unknown are settled"
+		reached := "unknown (unsettled trips could still make 10)"
 		if r.reached != nil {
 			reached = fmt.Sprint(*r.reached)
 		}
