@@ -271,3 +271,34 @@ func TestWindowCandidateOfAChangedLogIsNotSettled(t *testing.T) {
 		t.Errorf("day %v", day)
 	}
 }
+
+// Round 3, finding (b): the trip is scanned as Anvers-Berchem with IC 1002 logged (52), then as
+// Antwerpen-Berchem with IC 1001 logged (62). Once the catalog makes them one trip, the traveller
+// confirms IC 1002 again: the merge ranks the scans against that confirmation, so IC 1002's scan stays.
+func TestConfirmDuringAliasMergeKeepsItsTrainsScan(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-05T09:00:00+01:00"), func(string) []any {
+		return []any{ttConnection(ic1001), ttConnection(ic1002)}
+	})
+	alias := route{"Anvers-Berchem", ttTrip.to, ttTrip.dep}
+	confirm := func(d Deps, r route, train string) {
+		mustRun(t, append(onRoute(r, "log", "confirm", "--date", ttDate), "--train", train), d, 0)
+	}
+	scan := func(d Deps, r route) { mustRun(t, onRoute(r, "scan", "--since", ttDate, "--until", ttDate), d, 0) }
+	confirm(d, alias, "IC 1002")
+	scan(d, alias)
+	d = depsAt(t, d, "2026-12-06T09:00:00+01:00")
+	confirm(d, ttTrip, "IC 1001")
+	scan(d, ttTrip)
+	d = depsAt(t, d, "2026-12-07T09:00:00+01:00")
+	withCatalog(t, d, fixturePoints(t))
+	confirm(d, alias, "IC 1002")
+	entries := entriesOf(t, mustRun(t, []string{"log", "show", "--since", ttDate, "--until", ttDate}, d, 0))
+	if len(entries) != 1 {
+		t.Fatalf("entries %v", entries)
+	}
+	check := entries[0]["check"].(map[string]any)
+	if entries[0]["train"] != "IC 1002" || check["delayMinutes"] != 52.0 || check["certainty"].(map[string]any)["definite"] != true {
+		t.Errorf("%v", entries[0])
+	}
+}

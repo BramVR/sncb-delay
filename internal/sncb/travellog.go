@@ -400,7 +400,7 @@ func (l *travelLog) upgrade(tx *sql.Tx) error {
 			return err
 		}
 	}
-	_, err := l.reconcile(tx, route{})
+	_, err := l.reconcile(tx, route{}, nil)
 	return err
 }
 
@@ -578,7 +578,9 @@ WHERE n.route = ?2`, to, from)
 // the route being written (zero for none), is keyed on: also a name the catalog gained after the
 // point's first pin, though no row moves. It derives everything from what is stored, so it converges
 // however often it runs; it runs in every write transaction and returns the route id r is stored under.
-func (l *travelLog) reconcile(tx *sql.Tx, r route) (string, error) {
+// write, when given, stores r's trips row under that id once the trips rows are merged and before any
+// scan is ranked against them, so a confirmation of another train decides which scan stays.
+func (l *travelLog) reconcile(tx *sql.Tx, r route, write func(id string) error) (string, error) {
 	pins, err := pinsIn(tx)
 	if err != nil {
 		return "", err
@@ -608,6 +610,11 @@ func (l *travelLog) reconcile(tx *sql.Tx, r route) (string, error) {
 	// Every trip first, so each scan is merged against the trip's winning entry.
 	for _, m := range moves {
 		if _, err := tx.Exec(moveTrips, m[0], m[1]); err != nil {
+			return "", err
+		}
+	}
+	if write != nil {
+		if err := write(id); err != nil {
 			return "", err
 		}
 	}
@@ -670,19 +677,18 @@ func nullable(s string) any {
 func (l *travelLog) setTrip(date string, r route, status logStatus, train, reason, at string) (logStatus, error) {
 	previous := logUnlogged
 	err := l.inTx(func(tx *sql.Tx) error {
-		id, err := l.reconcile(tx, r)
-		if err != nil {
-			return err
-		}
-		err = tx.QueryRow("SELECT status FROM trips WHERE date = ? AND route = ?", date, id).Scan(&previous)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		_, err = tx.Exec(`INSERT INTO trips (date, route, from_station, to_station, dep, status, train, reason, logged_at)
+		_, err := l.reconcile(tx, r, func(id string) error {
+			err := tx.QueryRow("SELECT status FROM trips WHERE date = ? AND route = ?", date, id).Scan(&previous)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			_, err = tx.Exec(`INSERT INTO trips (date, route, from_station, to_station, dep, status, train, reason, logged_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to_station = excluded.to_station,
   dep = excluded.dep, status = excluded.status, train = excluded.train, reason = excluded.reason, logged_at = excluded.logged_at`,
-			date, id, r.from, r.to, r.dep, string(status), nullable(train), nullable(reason), at)
+				date, id, r.from, r.to, r.dep, string(status), nullable(train), nullable(reason), at)
+			return err
+		})
 		return err
 	})
 	return previous, err
@@ -701,7 +707,7 @@ func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
 		return nil
 	}
 	return l.inTx(func(tx *sql.Tx) error {
-		id, err := l.reconcile(tx, r)
+		id, err := l.reconcile(tx, r, nil)
 		if err != nil {
 			return err
 		}
@@ -1193,7 +1199,7 @@ func reconcileLog(store string, points []Point) error {
 	}
 	defer l.close()
 	return l.inTx(func(tx *sql.Tx) error {
-		_, err := l.reconcile(tx, route{})
+		_, err := l.reconcile(tx, route{}, nil)
 		return err
 	})
 }
