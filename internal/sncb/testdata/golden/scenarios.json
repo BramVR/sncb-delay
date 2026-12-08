@@ -4159,5 +4159,360 @@
     ]
    }
   ]
+ },
+ {
+  "name": "same-minute",
+  "steps": [
+   {
+    "name": "check-irail-no-train",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "check-irail-train-ic1002",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "IC 1002"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "check-irail-unknown-train",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "IC 9999"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "check-train-window",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "IC 1002",
+     "--window",
+     "10"
+    ]
+   },
+   {
+    "name": "check-train-profile",
+    "args": [
+     "check",
+     "--profile",
+     "commute",
+     "--train",
+     "IC 1002"
+    ]
+   },
+   {
+    "name": "ingest",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-12",
+     "--file",
+     "$TMP/dec.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "dec.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n01DEC2026,1,1002,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,01DEC2026,08:00:00,,,08:00:00,01DEC2026,,0,IC 30: X -> Y,\n01DEC2026,1,1002,IC 30,SNCB/NMBS,=,=,732,LIER,,01DEC2026,09:32:00,,,01DEC2026,08:40:00,,,3120,,IC 30: X -> Y,\n"
+    }
+   },
+   {
+    "name": "check-no-train",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "claim-no-train",
+    "args": [
+     "claim"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"rulesVersion\": 4,\n  \"query\": {\n    \"date\": \"2026-12-01\",\n    \"from\": \"Antwerpen-Berchem\",\n    \"to\": \"Lier\",\n    \"dep\": \"08:00\",\n    \"ticket\": \"single\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail-timetable\",\n    \"departure\": \"2026-12-01T08:00:00+01:00\",\n    \"arrival\": \"2026-12-01T08:30:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"IC 1001\",\n        \"vehicleId\": \"BE.NMBS.IC1001\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"delay\": null,\n          \"canceled\": true\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821311\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-01T08:30:00+01:00\",\n          \"delay\": null,\n          \"canceled\": true\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"infrabel\",\n        \"dataset\": \"Data_raw_punctuality_202612.csv\",\n        \"date\": \"2026-12-01\",\n        \"url\": \"https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv\",\n        \"license\": \"CC0 1.0\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"infrabel\",\n        \"result\": \"Data_raw_punctuality_202612.csv: 1 trains on 2026-12-01\"\n      },\n      {\n        \"source\": \"irail timetable\",\n        \"result\": \"planned itinerary found\"\n      }\n    ],\n    \"evidence\": [\n      {\n        \"train\": \"IC 1002\",\n        \"boarding\": {\n          \"station\": \"Antwerpen-Berchem\",\n          \"ptcar\": 139,\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"actual\": \"2026-12-01T08:00:00+01:00\",\n          \"delaySeconds\": 0\n        },\n        \"alighting\": {\n          \"station\": \"Lier\",\n          \"ptcar\": 732,\n          \"planned\": \"2026-12-01T08:40:00+01:00\",\n          \"actual\": \"2026-12-01T09:32:00+01:00\",\n          \"delaySeconds\": 3120\n        }\n      }\n    ]\n  },\n  \"actualArrival\": \"2026-12-01T09:32:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 62,\n  \"delaySeconds\": 3720,\n  \"certainty\": {\n    \"definite\": false,\n    \"reasons\": [\n      \"another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40); the plan is IC 1001 (planned arrival 08:30), the earliest arrival, and the traveller may have been booked on it instead\"\n    ],\n    \"nextSteps\": [\n      \"Rerun check with --train TRAIN for the train you took, or log it with `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train TRAIN` and rerun.\"\n    ]\n  },\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 1001\",\n      \"plannedDeparture\": \"2026-12-01T08:00:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-01T08:00:00+01:00\",\n      \"reason\": \"canceled\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"IC 1002\",\n        \"vehicleId\": \"infrabel:1002\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"ptcar:139\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"delay\": 0,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"ptcar:732\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-01T08:40:00+01:00\",\n          \"delay\": 52,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-01T09:32:00+01:00\",\n    \"assumedOnTime\": []\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"IC 1002\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"single\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": true,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-01\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    },\n    {\n      \"data\": \"Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points\",\n      \"license\": \"CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated\"\n    }\n  ],\n  \"notes\": [\n    \"Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv).\",\n    \"IC 1001 not in Infrabel data for 2026-12-01: did not run or did not stop; treated as canceled.\",\n    \"Official arrival 09:32:00 against planned 08:30:00: 62 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.\"\n  ]\n}\n"
+   },
+   {
+    "name": "check-train-ic1002",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "IC 1002"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "check-train-ic1001",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "ic1001"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "claim-train-ic1001",
+    "args": [
+     "claim",
+     "--format",
+     "text"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"rulesVersion\": 4,\n  \"query\": {\n    \"date\": \"2026-12-01\",\n    \"from\": \"Antwerpen-Berchem\",\n    \"to\": \"Lier\",\n    \"dep\": \"08:00\",\n    \"train\": \"ic1001\",\n    \"ticket\": \"single\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail-timetable\",\n    \"departure\": \"2026-12-01T08:00:00+01:00\",\n    \"arrival\": \"2026-12-01T08:30:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"IC 1001\",\n        \"vehicleId\": \"BE.NMBS.IC1001\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"delay\": null,\n          \"canceled\": true\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821311\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-01T08:30:00+01:00\",\n          \"delay\": null,\n          \"canceled\": true\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"infrabel\",\n        \"dataset\": \"Data_raw_punctuality_202612.csv\",\n        \"date\": \"2026-12-01\",\n        \"url\": \"https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv\",\n        \"license\": \"CC0 1.0\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"infrabel\",\n        \"result\": \"Data_raw_punctuality_202612.csv: 1 trains on 2026-12-01\"\n      },\n      {\n        \"source\": \"irail timetable\",\n        \"result\": \"planned itinerary found\"\n      }\n    ],\n    \"evidence\": [\n      {\n        \"train\": \"IC 1002\",\n        \"boarding\": {\n          \"station\": \"Antwerpen-Berchem\",\n          \"ptcar\": 139,\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"actual\": \"2026-12-01T08:00:00+01:00\",\n          \"delaySeconds\": 0\n        },\n        \"alighting\": {\n          \"station\": \"Lier\",\n          \"ptcar\": 732,\n          \"planned\": \"2026-12-01T08:40:00+01:00\",\n          \"actual\": \"2026-12-01T09:32:00+01:00\",\n          \"delaySeconds\": 3120\n        }\n      }\n    ]\n  },\n  \"actualArrival\": \"2026-12-01T09:32:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 62,\n  \"delaySeconds\": 3720,\n  \"certainty\": {\n    \"definite\": true,\n    \"reasons\": [],\n    \"nextSteps\": []\n  },\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 1001\",\n      \"plannedDeparture\": \"2026-12-01T08:00:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-01T08:00:00+01:00\",\n      \"reason\": \"canceled\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"IC 1002\",\n        \"vehicleId\": \"infrabel:1002\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"ptcar:139\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"delay\": 0,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"ptcar:732\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-01T08:40:00+01:00\",\n          \"delay\": 52,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-01T09:32:00+01:00\",\n    \"assumedOnTime\": []\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"IC 1002\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"single\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": true,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-01\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    },\n    {\n      \"data\": \"Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points\",\n      \"license\": \"CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated\"\n    }\n  ],\n  \"notes\": [\n    \"Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv).\",\n    \"IC 1001 not in Infrabel data for 2026-12-01: did not run or did not stop; treated as canceled.\",\n    \"Official arrival 09:32:00 against planned 08:30:00: 62 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.\",\n    \"Planned on ic1001, the train --train names: of the connections departing at 08:00, the earliest planned arrival that includes it.\"\n  ]\n}\n"
+   },
+   {
+    "name": "claim-v3-same-minute-reroute",
+    "args": [
+     "claim"
+    ],
+    "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"rulesVersion\": 3,\n  \"query\": {\n    \"date\": \"2026-12-01\",\n    \"from\": \"Antwerpen-Berchem\",\n    \"to\": \"Lier\",\n    \"dep\": \"08:00\",\n    \"ticket\": \"single\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail-timetable\",\n    \"departure\": \"2026-12-01T08:00:00+01:00\",\n    \"arrival\": \"2026-12-01T08:30:00+01:00\",\n    \"legs\": [\n      {\n        \"train\": \"IC 1001\",\n        \"vehicleId\": \"BE.NMBS.IC1001\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821121\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"delay\": null,\n          \"canceled\": true\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"BE.NMBS.008821311\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-01T08:30:00+01:00\",\n          \"delay\": null,\n          \"canceled\": true\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": true,\n    \"sources\": [\n      {\n        \"kind\": \"infrabel\",\n        \"dataset\": \"Data_raw_punctuality_202612.csv\",\n        \"date\": \"2026-12-01\",\n        \"url\": \"https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv\",\n        \"license\": \"CC0 1.0\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"infrabel\",\n        \"result\": \"Data_raw_punctuality_202612.csv: 1 trains on 2026-12-01\"\n      },\n      {\n        \"source\": \"irail timetable\",\n        \"result\": \"planned itinerary found\"\n      }\n    ],\n    \"evidence\": [\n      {\n        \"train\": \"IC 1002\",\n        \"boarding\": {\n          \"station\": \"Antwerpen-Berchem\",\n          \"ptcar\": 139,\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"actual\": \"2026-12-01T08:00:00+01:00\",\n          \"delaySeconds\": 0\n        },\n        \"alighting\": {\n          \"station\": \"Lier\",\n          \"ptcar\": 732,\n          \"planned\": \"2026-12-01T08:40:00+01:00\",\n          \"actual\": \"2026-12-01T09:32:00+01:00\",\n          \"delaySeconds\": 3120\n        }\n      }\n    ]\n  },\n  \"actualArrival\": \"2026-12-01T09:32:00+01:00\",\n  \"arrivalBasis\": \"computed\",\n  \"delayMinutes\": 62,\n  \"delaySeconds\": 3720,\n  \"certainty\": {\n    \"definite\": true,\n    \"reasons\": [],\n    \"nextSteps\": []\n  },\n  \"missedConnections\": [\n    {\n      \"atStation\": {\n        \"id\": \"BE.NMBS.008821121\",\n        \"name\": \"Antwerpen-Berchem\"\n      },\n      \"train\": \"IC 1001\",\n      \"plannedDeparture\": \"2026-12-01T08:00:00+01:00\",\n      \"actualDeparture\": null,\n      \"arrivedAt\": \"2026-12-01T08:00:00+01:00\",\n      \"reason\": \"canceled\"\n    }\n  ],\n  \"fastestAlternative\": {\n    \"legs\": [\n      {\n        \"train\": \"IC 1002\",\n        \"vehicleId\": \"infrabel:1002\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"ptcar:139\",\n            \"name\": \"Antwerpen-Berchem\"\n          },\n          \"planned\": \"2026-12-01T08:00:00+01:00\",\n          \"delay\": 0,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"ptcar:732\",\n            \"name\": \"Lier\"\n          },\n          \"planned\": \"2026-12-01T08:40:00+01:00\",\n          \"delay\": 52,\n          \"canceled\": false\n        }\n      }\n    ],\n    \"arrival\": \"2026-12-01T09:32:00+01:00\",\n    \"assumedOnTime\": []\n  },\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [\n    \"IC 1002\"\n  ],\n  \"compensation\": {\n    \"ticket\": \"single\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": true,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-03-01\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    },\n    {\n      \"data\": \"Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points\",\n      \"license\": \"CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated\"\n    }\n  ],\n  \"notes\": [\n    \"Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv).\",\n    \"IC 1001 not in Infrabel data for 2026-12-01: did not run or did not stop; treated as canceled.\",\n    \"Official arrival 09:32:00 against planned 08:30:00: 62 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.\"\n  ]\n}\n"
+   },
+   {
+    "name": "check-unknown-train",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "IC 9999"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "scan-no-train",
+    "irail": false,
+    "args": [
+     "scan",
+     "--since",
+     "2026-12-01",
+     "--until",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "log-confirm-ic1002",
+    "args": [
+     "log",
+     "confirm",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "IC 1002"
+    ]
+   },
+   {
+    "name": "check-logged-train",
+    "irail": false,
+    "args": [
+     "check",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "scan-logged-train",
+    "irail": false,
+    "args": [
+     "scan",
+     "--since",
+     "2026-12-01",
+     "--until",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   },
+   {
+    "name": "log-confirm-ic9999",
+    "args": [
+     "log",
+     "confirm",
+     "--date",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00",
+     "--train",
+     "IC 9999"
+    ]
+   },
+   {
+    "name": "scan-logged-unknown-train",
+    "irail": false,
+    "args": [
+     "scan",
+     "--since",
+     "2026-12-01",
+     "--until",
+     "2026-12-01",
+     "--from",
+     "Antwerpen-Berchem",
+     "--to",
+     "Lier",
+     "--dep",
+     "08:00"
+    ],
+    "served": {
+     "https://api.irail.be/v1/connections/?from=Antwerpen-Berchem&to=Lier&date=011226&time=0800&timesel=departure&results=6&format=json&lang=nl": {
+      "status": 200,
+      "body": "{\"connection\":[{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110200\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1001\",\"vehicleinfo\":{\"shortname\":\"IC 1001\"}}},{\"departure\":{\"station\":\"Antwerpen-Berchem\",\"stationinfo\":{\"id\":\"BE.NMBS.008821121\",\"name\":\"Antwerpen-Berchem\"},\"time\":\"1796108400\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}},\"arrival\":{\"station\":\"Lier\",\"stationinfo\":{\"id\":\"BE.NMBS.008821311\",\"name\":\"Lier\"},\"time\":\"1796110800\",\"delay\":\"0\",\"canceled\":\"0\",\"vehicle\":\"BE.NMBS.IC1002\",\"vehicleinfo\":{\"shortname\":\"IC 1002\"}}}]}"
+     }
+    }
+   }
+  ]
  }
 ]

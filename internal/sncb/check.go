@@ -14,6 +14,7 @@ var irailAttribution = Attribution{
 
 type checkQuery struct {
 	date, from, to, dep string
+	train               string // --train: the train the traveller took among those leaving --dep
 	ticket              string
 	price               *float64
 	minTransfer         float64
@@ -26,6 +27,7 @@ type QueryOut struct {
 	From        string   `json:"from"`
 	To          string   `json:"to"`
 	Dep         string   `json:"dep"`
+	Train       string   `json:"train,omitempty"`
 	Ticket      string   `json:"ticket"`
 	PriceEur    *float64 `json:"priceEur,omitempty"`
 	MinTransfer float64  `json:"minTransfer"`
@@ -63,13 +65,17 @@ type ActualsStatus struct {
 }
 
 // rulesVersion says which rules computed a check@1 document. 2: the store reads actual times in the
-// repeated autumn hour as missing. 3: a flex ticket gets the frequent-delays track. Documents without
-// it predate 2.
-const rulesVersion = 3
+// repeated autumn hour as missing. 3: a flex ticket gets the frequent-delays track. 4: the plan is the
+// traveller's train among those leaving the --dep minute, and without one named another train leaving
+// then makes the result not definite. Documents without it predate 2.
+const rulesVersion = 4
 
-// certaintyRulesVersion is the first rulesVersion whose certainty claim trusts as computed; later
-// versions changed no part of certainty.
+// certaintyRulesVersion is the first rulesVersion whose certainty claim trusts as computed, save the
+// sign below; 3 changed no part of certainty.
 const certaintyRulesVersion = 2
+
+// trainRulesVersion is the first rulesVersion that sees every train leaving the --dep minute.
+const trainRulesVersion = 4
 
 type CheckOutput struct {
 	Schema             string             `json:"schema"`
@@ -156,6 +162,53 @@ func nearestList(journeys []Journey) []nearestOut {
 	return out
 }
 
+// namedTrain is the train the traveller took among those leaving --dep, and what named it.
+type namedTrain struct{ name, source string }
+
+// trainOf is the train the traveller names for q: --train, else the one the travel log confirms for the
+// trip (log confirm --train), matched as the log matches trips. Every check of a trip reads it here.
+func (c *checkContext) trainOf(q checkQuery) (namedTrain, error) {
+	if q.train != "" {
+		return namedTrain{q.train, "--train"}, nil
+	}
+	l, err := c.catalog.openLog(false)
+	if err != nil || l == nil {
+		return namedTrain{}, err
+	}
+	defer l.close()
+	entry, err := l.trip(q.date, route{q.from, q.to, q.dep})
+	if err != nil || entry == nil || entry.Status != logConfirmed || entry.Train == "" {
+		return namedTrain{}, err
+	}
+	return namedTrain{entry.Train, "the travel log (log confirm --train)"}, nil
+}
+
+// trainsLeaving lists each journey's trains, for a message.
+func trainsLeaving(journeys []Journey) string {
+	list := make([]string, len(journeys))
+	for i, j := range journeys {
+		list[i] = strings.Join(trainsOf(j.Legs), " + ")
+	}
+	return strings.Join(list, ", ")
+}
+
+// noMatchingTrain: the named train is neither on a connection leaving --dep nor among the trains taken.
+func noMatchingTrain(q checkQuery, train namedTrain, departing []Journey, taken []string, storeFlag *string) *CliError {
+	steps := []string{fmt.Sprintf("Check the train on your ticket and rerun check with --train naming one of the trains leaving at %s, or without --train.", q.dep)}
+	if train.source != "--train" {
+		steps = []string{fmt.Sprintf("If the travel log names the wrong train, run `%s --train TRAIN` with the train taken, then rerun.", logCommand("confirm", q.date, route{q.from, q.to, q.dep}, storeFlag))}
+	}
+	takenList := "none known"
+	if len(taken) > 0 {
+		takenList = strings.Join(taken, ", ")
+	}
+	e := cliError("no_matching_train",
+		fmt.Sprintf("no connection from %s to %s departing at %s on %s includes %s, the train %s names, nor do the trains taken (%s); leaving then: %s", q.from, q.to, q.dep, q.date, train.name, train.source, takenList, trainsLeaving(departing)),
+		KV{"train", train.name}, KV{"departing", nearestList(departing)}, KV{"trainsTaken", taken}, KV{"nextSteps", steps})
+	e.Exit = 2
+	return e
+}
+
 func noMatch(q checkQuery, nearest []Journey) *CliError {
 	e := cliError("no_matching_departure", fmt.Sprintf("no connection from %s to %s departs at %s on %s", q.from, q.to, q.dep, q.date), KV{"nearest", nearestList(nearest)})
 	e.Exit = 2
@@ -200,11 +253,96 @@ func single(q checkQuery, journeys []Journey) (*Journey, error) {
 	return nil, ambiguousDeparture(q, journeys)
 }
 
+// departingAt keeps the journeys whose first train leaves at the --dep wall minute on the travel date
+// (planned times carry seconds: 11:41:00 and 11:41:24 are one minute).
+func departingAt(q checkQuery, journeys []Journey) []Journey {
+	out := []Journey{}
+	for _, j := range journeys {
+		at := fromIso(j.Legs[0].From.Planned)
+		if localTime(at) == q.dep && localDate(at) == q.date {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+// planChoice is the plan among the journeys leaving the --dep minute. others: with no train named,
+// the other first trains leaving that minute at the plan's UTC offset, each by its earliest planned
+// arrival; any of them may be the traveller's.
+type planChoice struct {
+	plan   Journey
+	others []Journey
+}
+
+// carries reports whether a leg of j is train, compared like manual --delay keys.
+func carries(j Journey, train string) bool {
+	return slices.ContainsFunc(j.Legs, func(l Leg) bool { return trainKey(l.Train) == trainKey(train) })
+}
+
+// earliestWith is the earliest planned arrival among journeys carrying train (any, when train is ""), the
+// first listed on a tie: never response order beyond that.
+func earliestWith(journeys []Journey, train string) (Journey, bool) {
+	var best Journey
+	found := false
+	for _, j := range journeys {
+		if (train == "" || carries(j, train)) && (!found || fromIso(j.last().To.Planned) < fromIso(best.last().To.Planned)) {
+			best, found = j, true
+		}
+	}
+	return best, found
+}
+
+// choosePlan picks the plan among journeys leaving the --dep minute, per UTC offset: the earliest
+// planned arrival among those carrying the named train, or among all with none named. Nil when none
+// qualifies; the same wall minute at two offsets is ambiguous (single).
+func choosePlan(q checkQuery, train string, journeys []Journey) (*planChoice, error) {
+	var offsets []string
+	byOffset := map[string][]Journey{}
+	for _, j := range journeys {
+		o := j.Legs[0].From.Planned[19:]
+		if _, seen := byOffset[o]; !seen {
+			offsets = append(offsets, o)
+		}
+		byOffset[o] = append(byOffset[o], j)
+	}
+	plans := []Journey{}
+	for _, o := range offsets {
+		if plan, ok := earliestWith(byOffset[o], train); ok {
+			plans = append(plans, plan)
+		}
+	}
+	plan, err := single(q, plans)
+	if plan == nil || err != nil {
+		return nil, err
+	}
+	choice := &planChoice{plan: *plan}
+	if train != "" {
+		return choice, nil
+	}
+	byFirst := map[string]int{trainKey(plan.Legs[0].Train): -1}
+	for _, j := range byOffset[plan.Legs[0].From.Planned[19:]] {
+		first := trainKey(j.Legs[0].Train)
+		i, seen := byFirst[first]
+		switch {
+		case !seen:
+			byFirst[first] = len(choice.others)
+			choice.others = append(choice.others, j)
+		case i >= 0 && fromIso(j.last().To.Planned) < fromIso(choice.others[i].last().To.Planned):
+			choice.others[i] = j
+		}
+	}
+	return choice, nil
+}
+
 // The store holds only trains that ran, so without the iRail timetable a missing departure may be a
 // canceled train rather than one that was never scheduled.
-func itineraryUnknown(q checkQuery, irailFailure string, nearest []Journey) *CliError {
+// A named train missing from the Infrabel data may be the canceled one.
+func itineraryUnknown(q checkQuery, train, irailFailure string, nearest []Journey) *CliError {
+	if train == "" {
+		train = "train"
+	}
 	return cliError("itinerary_unknown",
-		fmt.Sprintf("iRail failed (%s) and no train in the Infrabel data for %s left %s for %s at %s; a train canceled that day is absent from Infrabel data, so the planned itinerary is unknown", irailFailure, q.date, q.from, q.to, q.dep),
+		fmt.Sprintf("iRail failed (%s) and no %s in the Infrabel data for %s left %s for %s at %s; a train canceled that day is absent from Infrabel data, so the planned itinerary is unknown", irailFailure, train, q.date, q.from, q.to, q.dep),
 		KV{"nearest", nearestList(nearest)},
 		KV{"nextSteps", []string{
 			"Rerun when iRail is reachable: its timetable tells a canceled train from one that never ran at that time.",
@@ -280,6 +418,15 @@ type measured struct {
 	unusable                    []string
 	observed                    *observation
 	fasterSearchFailure         string
+	sameMinute                  *sameMinute
+}
+
+// sameMinute: no train was named, and others leave the plan's minute; confirm is the log command
+// that names one.
+type sameMinute struct {
+	plan    Journey
+	others  []Journey
+	confirm string
 }
 
 // computed is the arrival of the trains taken by their own times, nil when they have none.
@@ -360,6 +507,22 @@ func certaintyOf(m measured) Certainty {
 			reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) matches no train: the trains taken arrive at %s (%d min late), and the observed %d min is in another delay band", o.arrival[11:16], o.label, (*o.computed)[11:19], late, *m.delayMinutes))
 			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
 		}
+	}
+	// The plan is the earliest planned arrival among the trains leaving --dep; a traveller on another of
+	// them was planned to arrive later, so the delay against this plan is not theirs.
+	if s := m.sameMinute; s != nil {
+		others := make([]string, len(s.others))
+		for i, j := range s.others {
+			others[i] = fmt.Sprintf("%s (planned arrival %s)", strings.Join(trainsOf(j.Legs), " + "), localTime(fromIso(j.last().To.Planned)))
+		}
+		leave, which := "another train leaves", "it"
+		if len(others) > 1 {
+			leave, which = "other trains leave", "one of them"
+		}
+		first := s.plan.Legs[0].From
+		reasons = append(reasons, fmt.Sprintf("%s %s at %s too: %s; the plan is %s (planned arrival %s), the earliest arrival, and the traveller may have been booked on %s instead",
+			leave, first.Station.Name, localTime(fromIso(first.Planned)), strings.Join(others, ", "), strings.Join(trainsOf(s.plan.Legs), " + "), localTime(fromIso(m.plannedArrival)), which))
+		steps.add(fmt.Sprintf("Rerun check with --train TRAIN for the train you took, or log it with `%s` and rerun.", s.confirm))
 	}
 	return Certainty{len(reasons) == 0, reasons, steps.values()}
 }
@@ -482,28 +645,9 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 			return nil, err
 		}
 	}
-	// By wall-clock minute, like the Infrabel plan: per UTC offset, the earliest planned arrival among
-	// the journeys leaving in that minute, never response order.
-	matches := func(c Connections) (*Journey, error) {
-		var offsets []string
-		byOffset := map[string]Journey{}
-		for _, j := range c.Journeys {
-			planned := j.Legs[0].From.Planned
-			at, offset := fromIso(planned), planned[19:]
-			best, seen := byOffset[offset]
-			if localTime(at) != q.dep || localDate(at) != q.date || (seen && fromIso(j.last().To.Planned) >= fromIso(best.last().To.Planned)) {
-				continue
-			}
-			if !seen {
-				offsets = append(offsets, offset)
-			}
-			byOffset[offset] = j
-		}
-		journeys := make([]Journey, len(offsets))
-		for i, o := range offsets {
-			journeys[i] = byOffset[o]
-		}
-		return single(q, journeys)
+	train, err := ctx.trainOf(q)
+	if err != nil {
+		return nil, err
 	}
 	// Any transfer of a day or more catches nothing; capping keeps minutes * 60000 from wrapping int64.
 	minTransfer := int64(min(q.minTransfer, 1e9))
@@ -520,70 +664,97 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		return nil, err
 	}
 	var basis string
+	var choice *planChoice
 	var planned Journey
 	var findAlternatives FindAlternatives
 
+	// The plan carries the named train when a journey leaving --dep does. Else it is the plan with none
+	// named and the named train must be one the traveller was rerouted onto: in trainsTaken (see below).
+	takenOnly := false
+	// The journeys leaving --dep that the plan was chosen among, and iRail's failure on a cached day.
+	var departing []Journey
+	irailFailure := ""
+	var fromPtcar, toPtcar int
 	if day != nil {
 		// Official actuals beat iRail realtime; iRail only supplies the timetable itinerary.
 		var found *Connections
-		var journey *Journey
-		irailFailure := ""
+		listed := []Journey{}
 		c, err := ctx.irail.connections(q.from, q.to, depMs, false)
 		if err == nil {
 			found = &c
-			if journey, err = matches(c); err != nil {
-				return nil, err
-			}
+			listed = departingAt(q, c.Journeys)
 		} else if ce, ok := asCliError(err, "irail_error"); ok {
 			irailFailure = ce.Message
 		} else {
 			return nil, err
 		}
+		// Infrabel's planned times derive a plan only when the timetable has none.
+		var derived []Journey
+		pick := func(name string) error {
+			var err error
+			if choice, err = choosePlan(q, name, listed); choice != nil || err != nil {
+				basis, departing = "irail-timetable", listed
+				return err
+			}
+			if derived == nil {
+				from, err := day.places.resolve(q.from, "--from")
+				if err != nil {
+					return err
+				}
+				to, err := day.places.resolve(q.to, "--to")
+				if err != nil {
+					return err
+				}
+				fromPtcar, toPtcar = from.Ptcar, to.Ptcar
+				derived = day.planned(fromPtcar, toPtcar, q.date, q.dep, minTransfer)
+			}
+			choice, err = choosePlan(q, name, derived)
+			basis, departing = "infrabel-planned", derived
+			return err
+		}
+		err = pick(train.name)
+		if err == nil && choice == nil && train.name != "" {
+			takenOnly = true
+			err = pick("")
+		}
+		if err != nil {
+			return nil, err
+		}
 		tried = append(tried, Tried{"infrabel", fmt.Sprintf("%s: %d trains on %s", day.data.Dataset, len(day.data.Trains), q.date)})
 		result := irailFailure
-		if result == "" {
-			if journey != nil {
-				result = "planned itinerary found"
-			} else {
-				result = "no connection departs at " + q.dep
-			}
+		switch {
+		case result != "":
+		case basis == "irail-timetable" && choice != nil:
+			result = "planned itinerary found"
+		case len(listed) > 0:
+			result = fmt.Sprintf("no connection with %s departs at %s (%s)", train.name, q.dep, trainsLeaving(listed))
+		default:
+			result = "no connection departs at " + q.dep
 		}
 		tried = append(tried, Tried{"irail timetable", result})
 		if found != nil {
 			responses = append(responses, labeledConnections{"irail timetable", *found})
 		}
-		if journey != nil {
-			basis = "irail-timetable"
+		switch {
+		case choice == nil && irailFailure != "":
+			return nil, itineraryUnknown(q, "", irailFailure, day.nearest(fromPtcar, toPtcar, depMs, minTransfer))
+		case choice == nil && found != nil && len(found.Journeys) > 0:
+			return nil, noMatch(q, found.Journeys)
+		case choice == nil:
+			return nil, noMatch(q, day.nearest(fromPtcar, toPtcar, depMs, minTransfer))
+		case basis == "irail-timetable":
 			notes = append(notes, fmt.Sprintf("Planned itinerary from the iRail timetable; actuals from Infrabel (%s).", day.data.Dataset))
-		} else {
-			from, err := day.places.resolve(q.from, "--from")
-			if err != nil {
-				return nil, err
-			}
-			to, err := day.places.resolve(q.to, "--to")
-			if err != nil {
-				return nil, err
-			}
-			if journey, err = single(q, day.planned(from.Ptcar, to.Ptcar, q.date, q.dep, minTransfer)); err != nil {
-				return nil, err
-			}
-			if journey == nil && irailFailure != "" {
-				return nil, itineraryUnknown(q, irailFailure, day.nearest(from.Ptcar, to.Ptcar, depMs, minTransfer))
-			}
-			if journey == nil {
-				if found != nil && len(found.Journeys) > 0 {
-					return nil, noMatch(q, found.Journeys)
-				}
-				return nil, noMatch(q, day.nearest(from.Ptcar, to.Ptcar, depMs, minTransfer))
-			}
-			basis = "infrabel-planned"
+		default:
 			why := "iRail has no connection departing at " + q.dep
-			if irailFailure != "" {
+			switch {
+			case irailFailure != "":
 				why = "iRail failed (" + irailFailure + ")"
+			case len(listed) > 0:
+				why = fmt.Sprintf("the iRail timetable has no connection with %s departing at %s", train.name, q.dep)
 			}
 			notes = append(notes, fmt.Sprintf("Planned itinerary derived from Infrabel planned times because %s; actuals from Infrabel (%s).", why, day.data.Dataset))
 		}
-		overlaid, overlayNotes := day.overlay(*journey)
+		overlaid, overlayNotes := day.overlay(choice.plan)
 		notes = append(notes, overlayNotes...)
 		planned = applyActuals(overlaid, q.manual, matched)
 		dest := day.ptcarOf(planned.last().To.Station)
@@ -607,16 +778,21 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		if err != nil {
 			return nil, err
 		}
-		journey, err := matches(found)
+		departing = departingAt(q, found.Journeys)
+		choice, err = choosePlan(q, train.name, departing)
+		if err == nil && choice == nil && train.name != "" {
+			takenOnly = true
+			choice, err = choosePlan(q, "", departing)
+		}
 		if err != nil {
 			return nil, err
 		}
-		if journey == nil {
+		if choice == nil {
 			return nil, noMatch(q, found.Journeys)
 		}
 		basis = "irail"
 		responses = append(responses, labeledConnections{"irail", found})
-		planned = applyActuals(*journey, q.manual, matched)
+		planned = applyActuals(choice.plan, q.manual, matched)
 		destination := planned.last().To.Station.ID
 		findAlternatives = func(stationID string, readyAt int64) ([]Journey, error) {
 			alt, err := ctx.irail.connections(stationID, destination, readyAt, !q.offline)
@@ -654,6 +830,13 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 			return nil, ev.FasterSearchErr
 		}
 		fasterSearchFailure = ce.Message
+	}
+	if takenOnly && !slices.ContainsFunc(ev.TrainsTaken, func(t string) bool { return trainKey(t) == trainKey(train.name) }) {
+		// Infrabel's planned times lack a canceled train, so without iRail the named one may be it.
+		if irailFailure != "" {
+			return nil, itineraryUnknown(q, train.name, irailFailure, day.nearest(fromPtcar, toPtcar, depMs, minTransfer))
+		}
+		return nil, noMatchingTrain(q, train, departing, ev.TrainsTaken, ctx.storeFlag)
 	}
 
 	if day == nil {
@@ -737,11 +920,17 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if unmatched := unmatchedTrains(q.manual, matched); len(unmatched) > 0 {
 		notes = append(notes, fmt.Sprintf("Manual actuals matched no train on this journey or its alternatives: %s.", strings.Join(unmatched, ", ")))
 	}
+	switch {
+	case takenOnly:
+		notes = append(notes, fmt.Sprintf("No connection departing at %s includes %s, the train %s names, but the trains taken do: the plan is the earliest planned arrival among the connections leaving then.", q.dep, train.name, train.source))
+	case train.name != "":
+		notes = append(notes, fmt.Sprintf("Planned on %s, the train %s names: of the connections departing at %s, the earliest planned arrival that includes it.", train.name, train.source, q.dep))
+	}
 
 	out := &CheckOutput{
 		Schema:             "sncb-delay/check@1",
 		RulesVersion:       rulesVersion,
-		Query:              QueryOut{q.date, q.from, q.to, q.dep, q.ticket, q.price, q.minTransfer, q.offline},
+		Query:              QueryOut{q.date, q.from, q.to, q.dep, train.name, q.ticket, q.price, q.minTransfer, q.offline},
 		Planned:            PlannedOut{basis, first.From.Planned, last.To.Planned, planned.Legs},
 		Actuals:            actuals,
 		MissedConnections:  ev.MissedConnections,
@@ -763,7 +952,11 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
 		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
 	}
-	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure})
+	var others *sameMinute
+	if len(choice.others) > 0 {
+		others = &sameMinute{choice.plan, choice.others, logCommand("confirm", q.date, route{q.from, q.to, q.dep}, ctx.storeFlag) + " --train TRAIN"}
+	}
+	out.Certainty = certaintyOf(measured{q.date, basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure, others})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

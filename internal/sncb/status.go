@@ -261,10 +261,10 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 	items := []certificateItem{}
 	for _, t := range trips {
 		day := coverage[t.item.Date]
-		// A definite scan settles the trip only when it is provably the trip's train. A trip with no logged
-		// train is, in check and claim alike, the minute's planned connection (the earliest planned arrival
-		// among trains leaving then), which is what the scan measured. A logged train may be another one
-		// leaving that minute, and a saved scan names no train to compare.
+		// A definite scan settles the trip only when it is provably the trip's train. With no logged train it
+		// measured the minute's plan, the one check and claim use (since rulesVersion 4 definite only when no
+		// other train left then). A saved scan names no train and may predate the train's log entry, so for a
+		// logged train it settles nothing.
 		unmatched := t.definite && len(t.item.Trains) > 0
 		// The spring-forward hour never happens, so no train left then and check rejects the time,
 		// whichever source (profile, log confirm, scan) named it.
@@ -313,8 +313,8 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 			command += " --price " + numString(*t.price)
 		}
 		// The traveller's train, logged or read from the ticket, is settled or measured only by a check
-		// planned on it: with two trains leaving one minute, check plans on the earliest arrival, and when it
-		// adopts an alternative (trainsTaken differ from the plan) nothing says the traveller rode it.
+		// planned on it: check plans on the logged train, and when it adopts an alternative (trainsTaken
+		// differ from the plan) nothing says the traveller rode it.
 		settles := "it is definite with trainsTaken equal to its planned trains (planned.legs[].train), which include " + train
 		rerun := "Then run `" + command + storeArg + "`; if its planned trains include " + train + ", run"
 		otherwise := "; if not, its plan is not your journey, so the certificate is your proof"

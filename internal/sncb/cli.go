@@ -59,7 +59,7 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                    (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket ` + strings.Join(ticketTypes, "|") + `] [--price EUR]
-                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
@@ -279,10 +279,18 @@ func runCheck(args []string, d Deps) (any, error) {
 		{name: "ticket"}, {name: "price"}, {name: "actuals"},
 		{name: "delay", multiple: true}, {name: "observed-arrival"},
 		{name: "min-transfer", def: defaultMinTransfer}, {name: "offline", boolean: true}, {name: "store"},
-		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"},
+		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"}, {name: "train"},
 	})
 	if err != nil {
 		return nil, err
+	}
+	train, err := note(f, "train", 32)
+	if err != nil {
+		return nil, err
+	}
+	// --train names one trip's train; a profile's or a window's trips are many.
+	if train != "" && f.str("profile") != nil {
+		return nil, usageError("check --profile: --train names one trip's train; log it with `sncb-delay log confirm --profile NAME --train TRAIN`, or run check without --profile")
 	}
 	if f.str("profile") != nil {
 		return checkProfile(f, d)
@@ -312,6 +320,9 @@ func runCheck(args []string, d Deps) (any, error) {
 	if window != nil && (f.str("actuals") != nil || len(f.lists["delay"]) > 0 || f.str("observed-arrival") != nil) {
 		return nil, usageError("--actuals, --delay and --observed-arrival describe the train taken; pick its departure with --dep, not a window")
 	}
+	if window != nil && train != "" {
+		return nil, usageError("--train names the train taken; pick its departure with --dep, not a window")
+	}
 	var fromFile *ManualActuals
 	if path := f.str("actuals"); path != nil {
 		text, err := readOrFail(d, *path, "--actuals")
@@ -326,7 +337,7 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := checkQuery{date, from, to, dep, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
 	if window != nil {
 		return checkWindow(q, *window, d.context(f.str("store")))
 	}
@@ -501,13 +512,55 @@ func touchesRepeatedHour(fromMs, toMs int64) bool {
 	return false
 }
 
-// certaintyOf: a current document (rulesVersion 2+) is judged exactly as check computed it. Without
-// certainty a document is definite only on a timetable itinerary (main's check@1 at 349f23c has no
-// basis and always used iRail). A legacy one through the repeated autumn hour may rest on a train the
-// old store ruled out by misplacing its times, which no field shows: the window spans every time of the
-// trip and starts no later than the departure's day. main (349f23c) read an observed HH:MM as the first
-// instant after --dep, so a fresh check rejects anything over 12 h from the plan.
+// certaintyOf: a document is judged as check computed it, plus what its rules could not see. Before
+// rulesVersion 4 check planned on the earliest arrival among the trains leaving --dep and never said
+// another left then. Most such documents stay correct: claim's form names the planned trains, so a
+// traveller on another one sees the claim is not theirs. One sign hides that: a reroute onto a train
+// leaving the plan's origin in the plan's departure minute puts the traveller's own train, perhaps, in
+// trainsTaken, so the form looks like their trip while the delay is measured against the other's arrival.
 func (s savedCheck) certaintyOf() (any, bool, []string) {
+	certainty, definite, reasons := s.legacyCertainty()
+	if s.rulesVersion != nil && *s.rulesVersion >= trainRulesVersion {
+		return certainty, definite, reasons
+	}
+	sign := sameMinuteReroute(s.raw)
+	if sign == "" {
+		return certainty, definite, reasons
+	}
+	added := append(slices.Clone(reasons), sign)
+	return Obj{{"definite", false}, {"reasons", added}}, false, added
+}
+
+// sameMinuteReroute is the reason a legacy document's fastestAlternative leaves the planned origin in
+// the planned departure minute on another train than the plan's first, or "".
+func sameMinuteReroute(doc any) string {
+	str := func(v any, keys ...string) string { got, _ := field(v, keys...); s, _ := got.(string); return s }
+	firstLeg := func(keys ...string) any {
+		legs, _ := field(doc, keys...)
+		if l, _ := legs.([]any); len(l) > 0 {
+			return l[0]
+		}
+		return nil
+	}
+	plan, alt := firstLeg("planned", "legs"), firstLeg("fastestAlternative", "legs")
+	planned, ok1 := parseInstant(str(plan, "from", "planned"))
+	leaves, ok2 := parseInstant(str(alt, "from", "planned"))
+	from, train, other := str(plan, "from", "station", "name"), str(plan, "train"), str(alt, "train")
+	if !ok1 || !ok2 || floorDiv(planned, minuteMs) != floorDiv(leaves, minuteMs) ||
+		normalizeStation(from) != normalizeStation(str(alt, "from", "station", "name")) || trainKey(other) == trainKey(train) {
+		return ""
+	}
+	return fmt.Sprintf("the saved check (rulesVersion below %d) rerouted onto %s, which left %s in the planned departure minute like the planned %s: the traveller may have been on %s, and the delay was measured against %s's plan; rerun check",
+		trainRulesVersion, other, from, train, other, train)
+}
+
+// legacyCertainty: a rulesVersion 2+ document's certainty is as check computed it. Without certainty a
+// document is definite only on a timetable itinerary (main's check@1 at 349f23c has no basis and always
+// used iRail). A legacy one through the repeated autumn hour may rest on a train the old store ruled out
+// by misplacing its times, which no field shows: the window spans every time of the trip and starts no
+// later than the departure's day. main (349f23c) read an observed HH:MM as the first instant after
+// --dep, so a fresh check rejects anything over 12 h from the plan.
+func (s savedCheck) legacyCertainty() (any, bool, []string) {
 	if s.rulesVersion != nil && *s.rulesVersion >= certaintyRulesVersion {
 		return s.certainty, s.definite, s.reasons
 	}

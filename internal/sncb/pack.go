@@ -192,7 +192,7 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 // returns claim's form, or the reasons claim would refuse and what settles them.
 func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
 	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
-	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, ticket, nil, minTransfer, false, nil}, ctx)
+	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil}, ctx)
 	if err != nil {
 		ce, ok := asCliError(err, "")
 		if !ok {
@@ -214,12 +214,6 @@ func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx 
 		return nil, nil, "", err
 	case len(why) == 0:
 		form := claimForm(c)
-		if t.train != "" && !namesTrain(form, t.train) {
-			return nil, []string{fmt.Sprintf("the travel log names train %s, which is neither in the check's planned trains (%s) nor in its trains taken (%s)",
-					t.train, trainList(form.Trains), trainList(form.TrainsTaken))},
-				rerun + " and compare its trains with the one taken; if the log names the wrong train, run `" +
-					logCommand("confirm", t.date, t.route, ctx.storeFlag) + " --train TRAIN` with the train taken, then rerun claim pack", nil
-		}
 		return &form, nil, "", nil
 	case c.definite:
 		return nil, why, "", nil
@@ -227,20 +221,6 @@ func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx 
 		return nil, why, strings.Join(out.Certainty.NextSteps, " "), nil
 	}
 	return nil, why, rerun + " and follow its certainty.nextSteps", nil
-}
-
-// namesTrain reports whether the form's planned trains or trains taken hold train, compared without
-// case and with whitespace collapsed.
-func namesTrain(form ClaimForm, train string) bool {
-	norm := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
-	return slices.ContainsFunc(slices.Concat(form.Trains, form.TrainsTaken), func(s string) bool { return norm(s) == norm(train) })
-}
-
-func trainList(trains []string) string {
-	if len(trains) == 0 {
-		return "none"
-	}
-	return strings.Join(trains, " -> ")
 }
 
 func packChecklist(ticket string) []string {

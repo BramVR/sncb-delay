@@ -1,0 +1,177 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 4,
+  "query": {
+    "date": "2026-12-01",
+    "from": "Antwerpen-Berchem",
+    "to": "Lier",
+    "dep": "08:00",
+    "ticket": "single",
+    "minTransfer": 2,
+    "offline": false
+  },
+  "planned": {
+    "basis": "irail-timetable",
+    "departure": "2026-12-01T08:00:00+01:00",
+    "arrival": "2026-12-01T08:30:00+01:00",
+    "legs": [
+      {
+        "train": "IC 1001",
+        "vehicleId": "BE.NMBS.IC1001",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-01T08:00:00+01:00",
+          "delay": null,
+          "canceled": true
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821311",
+            "name": "Lier"
+          },
+          "planned": "2026-12-01T08:30:00+01:00",
+          "delay": null,
+          "canceled": true
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "infrabel",
+        "dataset": "Data_raw_punctuality_202612.csv",
+        "date": "2026-12-01",
+        "url": "https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202612.csv",
+        "license": "CC0 1.0"
+      }
+    ],
+    "tried": [
+      {
+        "source": "infrabel",
+        "result": "Data_raw_punctuality_202612.csv: 1 trains on 2026-12-01"
+      },
+      {
+        "source": "irail timetable",
+        "result": "planned itinerary found"
+      }
+    ],
+    "evidence": [
+      {
+        "train": "IC 1002",
+        "boarding": {
+          "station": "Antwerpen-Berchem",
+          "ptcar": 139,
+          "planned": "2026-12-01T08:00:00+01:00",
+          "actual": "2026-12-01T08:00:00+01:00",
+          "delaySeconds": 0
+        },
+        "alighting": {
+          "station": "Lier",
+          "ptcar": 732,
+          "planned": "2026-12-01T08:40:00+01:00",
+          "actual": "2026-12-01T09:32:00+01:00",
+          "delaySeconds": 3120
+        }
+      }
+    ]
+  },
+  "actualArrival": "2026-12-01T09:32:00+01:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 62,
+  "delaySeconds": 3720,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40); the plan is IC 1001 (planned arrival 08:30), the earliest arrival, and the traveller may have been booked on it instead"
+    ],
+    "nextSteps": [
+      "Rerun check with --train TRAIN for the train you took, or log it with `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train TRAIN` and rerun."
+    ]
+  },
+  "missedConnections": [
+    {
+      "atStation": {
+        "id": "BE.NMBS.008821121",
+        "name": "Antwerpen-Berchem"
+      },
+      "train": "IC 1001",
+      "plannedDeparture": "2026-12-01T08:00:00+01:00",
+      "actualDeparture": null,
+      "arrivedAt": "2026-12-01T08:00:00+01:00",
+      "reason": "canceled"
+    }
+  ],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "IC 1002",
+        "vehicleId": "infrabel:1002",
+        "from": {
+          "station": {
+            "id": "ptcar:139",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-01T08:00:00+01:00",
+          "delay": 0,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "ptcar:732",
+            "name": "Lier"
+          },
+          "planned": "2026-12-01T08:40:00+01:00",
+          "delay": 52,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-12-01T09:32:00+01:00",
+    "assumedOnTime": []
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "IC 1002"
+  ],
+  "compensation": {
+    "ticket": "single",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-03-01",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ],
+  "notes": [
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv).",
+    "IC 1001 not in Infrabel data for 2026-12-01: did not run or did not stop; treated as canceled.",
+    "Official arrival 09:32:00 against planned 08:30:00: 62 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+  ]
+}

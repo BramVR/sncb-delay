@@ -244,7 +244,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
 		}
-		cq := checkQuery{date, q.From, q.To, q.Dep, q.Ticket, q.Price, q.MinTransfer, false, nil}
+		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.MinTransfer, false, nil}
 		d := scannedDate{date: date}
 		var err error
 		if q.Window != nil {

@@ -291,21 +291,31 @@ func TestPackLoggedTrain(t *testing.T) {
 		mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-07", "--train", train}, fixtureTrip...), d, 0)
 		return mustRun(t, []string{"claim", "pack", "--since", "2026-10-01", "--until", "2026-10-10"}, d, 0)
 	}
-	want := claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "single"}, fixtureTrip...))
-	for _, train := range []string{"IC 4238", "ic  4238", "S32 2367"} { // planned; planned, other spelling; taken
+	checkArgs := append([]string{"check", "--date", "2026-10-07", "--ticket", "single"}, fixtureTrip...)
+	var saved bytes.Buffer
+	if code := Main(checkArgs, d, &saved); code != 0 {
+		t.Fatalf("check: exit %d\n%s", code, saved.String())
+	}
+	want := claimFormOf(t, d, checkArgs[1:])
+	for _, train := range []string{"IC 4238", "ic  4238", "IC4238", "S32 2367"} { // planned; planned, other spellings; taken
 		if doc := pack(train); !reflect.DeepEqual(doc["occasional"], []any{want}) || len(listOf(t, doc, "skipped")) != 0 {
 			t.Errorf("train %q: %v", train, doc)
 		}
 	}
+	// check plans on the logged train: one neither leaving 17:06 nor taken is no trip of this check's.
 	doc := pack("IC 9999")
 	skipped := listOf(t, doc, "skipped")
 	if len(doc["occasional"].([]any)) != 0 || len(skipped) != 1 || skipped[0]["date"] != "2026-10-07" ||
-		!reflect.DeepEqual(skipped[0]["reasons"], []any{"the travel log names train IC 9999, which is neither in the check's planned trains (S32 2567 -> IC 4238) nor in its trains taken (S32 2367 -> IC 4239)"}) ||
-		skipped[0]["nextStep"] != "rerun `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket single` and compare its trains with the one taken; if the log names the wrong train, run `sncb-delay log confirm --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train TRAIN` with the train taken, then rerun claim pack" {
+		!reflect.DeepEqual(skipped[0]["reasons"], []any{"no connection from Puurs to Turnhout departing at 17:06 on 2026-10-07 includes IC 9999, the train the travel log (log confirm --train) names, nor do the trains taken (S32 2367, IC 4239); leaving then: S32 2567 + IC 4238"}) ||
+		skipped[0]["nextStep"] != "rerun `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket single` and follow its advice" {
 		t.Errorf("logged IC 9999: %v", doc)
 	}
-	// claim on its own does not read the logged train.
-	if got := claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "single"}, fixtureTrip...)); !reflect.DeepEqual(got, want) {
+	if got := mustRun(t, checkArgs, d, 2); errorCode(got) != "no_matching_train" {
+		t.Errorf("check with IC 9999 logged: %v", got)
+	}
+	// claim on its own does not read the logged train: a saved check stays the traveller's word.
+	d.ReadInput = func(string) (string, error) { return saved.String(), nil }
+	if got := mustRun(t, []string{"claim"}, d, 0)["form"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("claim: %v", got)
 	}
 }

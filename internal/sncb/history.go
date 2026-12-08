@@ -338,26 +338,18 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 }
 
 // planned derives itineraries from Infrabel planned times whose first train leaves `from` in the
-// Brussels wall-clock minute dep (HH:MM) on date, one per UTC offset: the earliest planned arrival
-// among the trains leaving in that minute (planned times carry seconds: 11:41:00 and 11:41:24 are one
-// minute). On the autumn change the minute occurs at two offsets; the caller must not pick one.
+// Brussels wall-clock minute dep (HH:MM) on date: one per first train, the earliest planned arrival
+// riding it first, in departure order (planned times carry seconds: 11:41:00 and 11:41:24 are one
+// minute). choosePlan picks among them; on the autumn change the minute occurs at two offsets.
 func (d *Day) planned(from, to int, date, dep string, minTransfer int64) []Journey {
-	var offsets []string
-	byOffset := map[string][]departure{}
+	out := []Journey{}
+	seen := map[int]bool{}
 	for _, x := range d.departures(modePlanned)[from] {
-		if localTime(x.time*1000) != dep || localDate(x.time*1000) != date {
+		if localTime(x.time*1000) != dep || localDate(x.time*1000) != date || seen[x.run] {
 			continue
 		}
-		offset := iso(x.time)[19:]
-		if _, seen := byOffset[offset]; !seen {
-			offsets = append(offsets, offset)
-		}
-		byOffset[offset] = append(byOffset[offset], x)
-	}
-	out := []Journey{}
-	for _, o := range offsets {
-		same := byOffset[o]
-		if l := d.search(same, to, modePlanned, minTransfer, same[0].time+horizonS, nil); l != nil {
+		seen[x.run] = true
+		if l := d.search([]departure{x}, to, modePlanned, minTransfer, x.time+horizonS, nil); l != nil {
 			out = append(out, d.journey(l, modePlanned))
 		}
 	}

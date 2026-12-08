@@ -1,0 +1,18 @@
+exit 3
+{
+  "error": {
+    "code": "claim_not_eligible",
+    "message": "not claiming: the result is not definite: another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40); the plan is IC 1001 (planned arrival 08:30), the earliest arrival, and the traveller may have been booked on it instead; pass --force to print the values anyway",
+    "actualArrival": "2026-12-01T09:32:00+01:00",
+    "delayMinutes": 62,
+    "certainty": {
+      "definite": false,
+      "reasons": [
+        "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40); the plan is IC 1001 (planned arrival 08:30), the earliest arrival, and the traveller may have been booked on it instead"
+      ],
+      "nextSteps": [
+        "Rerun check with --train TRAIN for the train you took, or log it with `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train TRAIN` and rerun."
+      ]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "--train names the train taken; pick its departure with --dep, not a window"
+  }
+}

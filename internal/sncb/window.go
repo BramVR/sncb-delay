@@ -313,7 +313,7 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []s
 
 // windowUnknown is itinerary_unknown for a window: Infrabel holds only trains that ran.
 func windowUnknown(q checkQuery, w departureWindow, irailFailure string, nearest []Journey) *CliError {
-	e := itineraryUnknown(q, irailFailure, nearest)
+	e := itineraryUnknown(q, "", irailFailure, nearest)
 	e.Message = fmt.Sprintf("iRail failed (%s) and no train in the Infrabel data for %s left %s for %s between %s and %s; a train canceled that day is absent from Infrabel data, so the planned departures are unknown", irailFailure, q.date, q.from, q.to, w.From, w.To)
 	e.Details = append(Obj{{"window", w}}, e.Details...)
 	return e
