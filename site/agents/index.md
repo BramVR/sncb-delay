@@ -217,7 +217,7 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
 | Code | Exit | What to do |
 | --- | --- | --- |
 | `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
-| `no_matching_train` | 2 | No connection leaving `--dep` includes the named train (`--train` or `log confirm --train`), and it is not among the trains taken, or it is (a reroute) but another first train leaves then too, so the booked one is unknown. Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
+| `no_matching_train` | 2 | No connection leaving `--dep` includes the named train (`--train` or `log confirm --train`), and it is not among the trains taken. Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
 | `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
 | `ambiguous_window` | 2 | Several departures in the window and none confirmed: show `error.candidates` and ask which one the traveller boarded. Never pick one. |
 | `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |

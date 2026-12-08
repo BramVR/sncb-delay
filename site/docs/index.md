@@ -877,7 +877,8 @@ Every check carries `certainty`: `{ "definite", "reasons", "nextSteps" }`. It sa
 - the itinerary was derived from Infrabel data because the iRail timetable was unavailable (`planned.basis: "infrabel-planned"`): a canceled train is invisible there;
 - the arrival rests on a reroute train assumed on time (`fastestAlternative.assumedOnTime`), or a faster unverified route would put the delay in another band (`fasterIfOnTime`; bands under 30, 30 to 59, 60+);
 - the alternative search skipped a stop that has a planned time but no official one;
-- iRail failed during the search for a faster alternative, on a date with no cached Infrabel data: a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept, and the next step is to rerun when iRail answers.
+- iRail failed during the search for a faster alternative, on a date with no cached Infrabel data: a faster train found before the failure still sets the arrival, otherwise the arrival already in hand is kept, and the next step is to rerun when iRail answers;
+- several trains leave in the `--dep` minute and the plan may not be yours (`certainty.planOpen`): only the train you name settles which one you took. Name the first train you were booked on, with `--train` or `log confirm --train`; a later train of the journey, or one you were rerouted onto, does not settle it. On a date with no cached Infrabel data, a train no iRail reply lists leaving then stays unseen.
 
 `claim` refuses (exit 3) for three reasons: the actual arrival is unknown, the delay is below 60 minutes, or the check is not definite. `--force` prints the values anyway with a warning listing every reason. `scan` reports a date that is not definite as `unknown`.
 
@@ -955,7 +956,7 @@ The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/s
 
 - `0`: success, also when actuals are unavailable.
 - `1`: usage or input error, iRail, store or station error, or `not_published`.
-- `2`: no matching departure (`no_matching_departure`), a named train that does not leave then, unless it was taken as a reroute from the only train leaving then (`no_matching_train`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
+- `2`: no matching departure (`no_matching_departure`), a named train on no connection leaving then and not among the trains taken (`no_matching_train`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
 - `3`: `claim` refused (`claim_not_eligible`).
 
 Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines). The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.
