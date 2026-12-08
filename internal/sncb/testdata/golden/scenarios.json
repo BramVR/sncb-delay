@@ -4064,5 +4064,100 @@
     ]
    }
   ]
+ },
+ {
+  "name": "claim-pack-unscanned",
+  "steps": [
+   {
+    "name": "profile-add",
+    "args": [
+     "profile",
+     "add",
+     "--name",
+     "commute",
+     "--ticket",
+     "season",
+     "--leg",
+     "home",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06"
+    ]
+   },
+   {
+    "name": "log-confirm-return",
+    "args": [
+     "log",
+     "confirm",
+     "--date",
+     "2026-10-07",
+     "--from",
+     "Turnhout",
+     "--to",
+     "Puurs",
+     "--dep",
+     "19:21"
+    ]
+   },
+   {
+    "name": "pack",
+    "args": [
+     "claim",
+     "pack",
+     "--profile",
+     "commute",
+     "--since",
+     "2026-10-01",
+     "--until",
+     "2026-10-31"
+    ]
+   },
+   {
+    "name": "pack-text",
+    "args": [
+     "claim",
+     "pack",
+     "--profile",
+     "commute",
+     "--since",
+     "2026-10-01",
+     "--until",
+     "2026-10-31",
+     "--format",
+     "text"
+    ]
+   },
+   {
+    "name": "pack-note",
+    "args": [
+     "claim",
+     "pack",
+     "--ticket",
+     "season",
+     "--since",
+     "2026-11-01",
+     "--until",
+     "2026-11-30"
+    ]
+   },
+   {
+    "name": "pack-note-text",
+    "args": [
+     "claim",
+     "pack",
+     "--ticket",
+     "season",
+     "--since",
+     "2026-11-01",
+     "--until",
+     "2026-11-30",
+     "--format",
+     "text"
+    ]
+   }
+  ]
  }
 ]

@@ -186,7 +186,7 @@ func judge(s step, want, raw, got, early, note, today string) (string, string) {
 	if early == "BLOCKED" {
 		return early, note
 	}
-	wantN, gotN := normalize(want), normalize(got)
+	wantN, gotN := maskToday(normalize(want), goldenNow[:10]), maskToday(normalize(got), today)
 	switch {
 	case wantN == gotN:
 		return "PASS", ""
@@ -274,13 +274,14 @@ const proxyRefused = "proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connectio
 
 var (
 	ingestedAt  = regexp.MustCompile(`"ingestedAt":"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"`)
+	loggedAt    = regexp.MustCompile(`"loggedAt": "(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"`)
 	goldenIrail = regexp.MustCompile(`unmapped iRail request in test: https://[^\s)"\\]+`)
 	usageError  = regexp.MustCompile(`^exit \d+\n\{\n  "error": \{\n    "code": "usage"`)
 )
 
 // normalize masks what differs only because the golden run used a fixed clock and a fixture fetcher:
-// an ingest timestamp in day files that is a real instant in the stored format, and the text of the
-// iRail failure.
+// an ingest timestamp in day files and a travel-log entry's loggedAt, each a real instant in the
+// stored format, and the text of the iRail failure.
 func normalize(out string) string {
 	// Doubling every "<" first means a mask (always a single "<") never equals output that printed the
 	// mask's text literally.
@@ -291,8 +292,22 @@ func normalize(out string) string {
 		}
 		return `"ingestedAt":"<now>"`
 	})
+	out = loggedAt.ReplaceAllStringFunc(out, func(m string) string {
+		if _, err := time.Parse("2006-01-02T15:04:05.000Z", loggedAt.FindStringSubmatch(m)[1]); err != nil {
+			return m
+		}
+		return `"loggedAt": "<now>"`
+	})
 	out = goldenIrail.ReplaceAllString(out, "<iRail unreachable>")
 	return strings.ReplaceAll(out, proxyRefused, "<iRail unreachable>")
+}
+
+// maskToday masks the run's date where a command echoes it (`"today"` in JSON, `today:` in text), but
+// only when it is date, the clock the output was made at: the golden date for the golden output, the
+// replay's for the binary's. A wrong date stays visible; what the clock decides shows in other fields.
+func maskToday(out, date string) string {
+	out = strings.ReplaceAll(out, `"today": "`+date+`"`, `"today": "<today>"`)
+	return strings.ReplaceAll(out, "\ntoday: "+date+"\n", "\ntoday: <today>\n")
 }
 
 // The clock every golden step without "now" ran at (golden_test.go goldenNow).

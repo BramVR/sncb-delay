@@ -53,7 +53,13 @@ var verdicts = []struct {
 		"Infrabel publishes 1980-01 around 1980-02-05; then `sncb-delay ingest --month 1980-01`"), today: later, want: "DIFF"},
 	{name: "suggested --month alone moved", step: "cached/check-no-day-advice", got: replace("ingest --month 2026-12", "ingest --month 2026-11"), today: later, want: "DIFF"},
 
+	{name: "loggedAt not a timestamp", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("not-a-timestamp"), want: "DIFF"},
+	{name: "today other than the replay's date", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "2026-11-30"`), today: later, want: "DIFF"},
+	{name: "text today other than the replay's date", step: "claim-pack-unscanned/pack-text", got: replace("\ntoday: 2026-12-06\n", "\ntoday: 2026-11-30\n"), today: later, want: "DIFF"},
+
 	// Output that prints a mask's own text must not equal the masked golden.
+	{name: "literal <now> as loggedAt", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("<now>"), want: "DIFF"},
+	{name: "literal <today>", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "<today>"`), today: later, want: "DIFF"},
 	{name: "literal <now> as ingestedAt", step: "ticket-validity/store", got: ingestedAtAs("<now>"), want: "DIFF"},
 	{name: "literal <iRail unreachable>", step: "cached/scan-october", got: func(want string) string {
 		return goldenIrail.ReplaceAllString(want, "<iRail unreachable>")
@@ -65,6 +71,9 @@ var verdicts = []struct {
 
 	{name: "identical", step: "nostore/help", got: func(want string) string { return want }, want: "PASS"},
 	{name: "ingestedAt at another instant", step: "ticket-validity/store", got: ingestedAtAs("2026-12-07T00:17:11.123Z"), want: "PASS"},
+	{name: "loggedAt at another instant", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("2026-12-07T10:17:11.123Z"), want: "PASS"},
+	{name: "today the replay's date", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "`+later+`"`), today: later, want: "PASS"},
+	{name: "text today the replay's date", step: "claim-pack-unscanned/pack-text", got: replace("\ntoday: 2026-12-06\n", "\ntoday: "+later+"\n"), today: later, want: "PASS"},
 	{name: "iRail failure worded by the dead proxy", step: "cached/scan-october", got: func(want string) string {
 		return goldenIrail.ReplaceAllString(want, proxyRefused)
 	}, want: "PASS"},
@@ -182,6 +191,11 @@ func replace(old, new string) func(string) string {
 // ingestedAtAs gives every stored day file's ingestedAt (the golden clock) this value.
 func ingestedAtAs(value string) func(string) string {
 	return replace(`"ingestedAt":"2026-12-06T08:00:00.000Z"`, `"ingestedAt":"`+value+`"`)
+}
+
+// loggedAtAs gives the logged entry's loggedAt (the golden clock) this value.
+func loggedAtAs(value string) func(string) string {
+	return replace(`"loggedAt": "2026-12-06T08:00:00.000Z"`, `"loggedAt": "`+value+`"`)
 }
 
 // irailError is what check prints when the dead proxy refuses its iRail request.
