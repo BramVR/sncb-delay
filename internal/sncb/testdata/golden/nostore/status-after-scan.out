@@ -5,7 +5,7 @@ exit 0
     "path": "$STORE",
     "exists": true,
     "daySchema": "sncb-delay/day@2",
-    "logSchemaVersion": 3
+    "logSchemaVersion": 4
   },
   "today": "2026-12-06",
   "since": "2026-11-28",

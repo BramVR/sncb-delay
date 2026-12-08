@@ -204,14 +204,14 @@ func TestStatusProfileKeepsAlternateDepartures(t *testing.T) {
 	}
 }
 
-// A definite scan settles a trip only when it is provably the trip's train: a saved scan names no
-// train, so a trip logged with --train keeps its reminder; one logged without a train is settled.
+// A definite scan settles a trip only when it is provably the trip's train: a trip logged with --train
+// keeps its reminder even when its scan planned on that train (#55); one logged without a train is settled.
 func TestStatusDefiniteScanSettlesOnlyAnUnnamedTrain(t *testing.T) {
 	d := statusDeps(t)
 	mustRun(t, []string{"log", "confirm", "--date", "2026-12-04", "--from", outward.from, "--to", outward.to, "--dep", outward.dep, "--train", "IC 1002"}, d, 0)
 	mustRun(t, []string{"log", "confirm", "--date", "2026-12-04", "--from", back.from, "--to", back.to, "--dep", back.dep}, d, 0)
-	seedLog(t, d, outward, logUnlogged, 75, true, "2026-12-04") // scans only; the trips stay as confirmed above
-	seedLog(t, d, back, logUnlogged, 75, true, "2026-12-04")
+	seedScan(t, d, outward, scanRecord{date: "2026-12-04", delayMinutes: ptr(75), definite: true, reached: true, train: "IC1002", rulesVersion: rulesVersion})
+	seedLog(t, d, back, logUnlogged, 75, true, "2026-12-04") // scans only; the trip stays as confirmed above
 	items := listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow")
 	if got := certificateKeys(items); !reflect.DeepEqual(got, []string{"2026-12-04 Alpha>Beta"}) {
 		t.Fatalf("certificateWindow: %v", got)
@@ -234,7 +234,7 @@ func TestStatusLegacyDefiniteScanWithoutDelaySettlesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := l.saveScans(outward, scanAttempts{checked: []scanRecord{{"2026-12-04", nil, true, false, nil, nil}}}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(outward, scanAttempts{checked: []scanRecord{{"2026-12-04", nil, true, false, nil, nil, "", rulesVersion}}}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 	l.close()

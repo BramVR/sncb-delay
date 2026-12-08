@@ -289,7 +289,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
 			default:
-				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds})
+				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, trainKey(c.check.Query.Train), c.check.RulesVersion})
 			}
 		}
 	}

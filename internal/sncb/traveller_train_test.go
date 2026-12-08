@@ -253,3 +253,51 @@ func TestClaimRefusesEveryCheckBeforeRulesVersion4(t *testing.T) {
 		t.Errorf("rulesVersion 3 --force: exit %d", got)
 	}
 }
+
+// Finding 3: a saved scan is definite only for the train logged now. Scanned with IC 1002 logged it is
+// a definite 52; once the log names no train or another one, it settles nothing until rescanned, so
+// status reminds of the certificate and claim pack lists the trip, and a rescan replaces it.
+func TestSavedScanFollowsTheLoggedTrain(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	confirm := func(train ...string) {
+		args := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+		if len(train) > 0 {
+			args = append(args, "--train", train[0])
+		}
+		mustRun(t, args, d, 0)
+	}
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	scanned := func() (bool, any) {
+		t.Helper()
+		e := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]
+		check := e["check"].(map[string]any)
+		return check["certainty"].(map[string]any)["definite"].(bool), check["delayMinutes"]
+	}
+	reminded := func() bool {
+		return len(listOf(t, mustRun(t, append([]string{"status"}, dates...), d, 0), "certificateWindow")) > 0
+	}
+	packed := func() bool {
+		return len(listOf(t, mustRun(t, append([]string{"claim", "pack"}, dates...), d, 0), "skipped")) > 0
+	}
+	scan := onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate)
+
+	confirm("IC 1002")
+	mustRun(t, scan, d, 0)
+	if definite, delay := scanned(); !definite || delay != 52.0 || packed() {
+		t.Fatalf("scanned with IC 1002 logged: definite %v, delay %v", definite, delay)
+	}
+	confirm("IC 1001") // not rescanned
+	if definite, _ := scanned(); definite || !reminded() || !packed() {
+		t.Errorf("IC 1001 logged after the scan: definite %v", definite)
+	}
+	confirm()
+	if definite, _ := scanned(); definite || !reminded() {
+		t.Errorf("no train logged after the scan: definite %v", definite)
+	}
+	mustRun(t, scan, d, 0) // two trains leave 08:00: not definite, and it replaces the definite row
+	confirm("IC 1002")
+	if definite, delay := scanned(); definite || delay != 62.0 {
+		t.Errorf("rescanned with no train, then IC 1002 logged: definite %v, delay %v", definite, delay)
+	}
+}

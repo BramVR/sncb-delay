@@ -10,7 +10,7 @@ exit 0
     "check": {
       "delayMinutes": 52,
       "certainty": {
-        "definite": true
+        "definite": false
       },
       "reached": false,
       "scannedAt": "2026-12-06T08:00:00.000Z"

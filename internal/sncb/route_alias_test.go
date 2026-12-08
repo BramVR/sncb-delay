@@ -412,7 +412,7 @@ func TestUpgradeMergesRowsSavedUnderTwoNames(t *testing.T) {
 	}
 
 	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
-	if got := userVersion(t, d); got != "3" {
+	if got := userVersion(t, d); got != fmt.Sprint(logSchemaVersion) {
 		t.Errorf("user_version %s after a write", got)
 	}
 	trips := []string{"2026-10-05 " + berchemID, "2026-10-06 " + berchemID, "2026-10-07 " + berchemID, "2026-10-08 " + berchemID,
@@ -469,7 +469,7 @@ func TestUpgradeIsAllOrNothing(t *testing.T) {
 	}
 	db.Close()
 	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
-	if got := shownTrips(t, d, "--until", "2026-10-08"); userVersion(t, d) != "3" || !reflect.DeepEqual(got, berchemMerged) {
+	if got := shownTrips(t, d, "--until", "2026-10-08"); userVersion(t, d) != fmt.Sprint(logSchemaVersion) || !reflect.DeepEqual(got, berchemMerged) {
 		t.Errorf("the next write: %v", got)
 	}
 }
@@ -481,7 +481,7 @@ func TestIngestPinsRowsSavedBeforeTheCatalog(t *testing.T) {
 	d := profileDeps(t, nil)
 	writeLogV2(t, d.StoreDir, v2Trip(claimDate, claimNL, logConfirmed, earlyAt), v2Trip(claimDate, claimFR, logSkipped, lateAt))
 	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
-	if got := userVersion(t, d); got != "3" {
+	if got := userVersion(t, d); got != fmt.Sprint(logSchemaVersion) {
 		t.Fatalf("user_version %s", got)
 	}
 	if got := claimExits(t, d); got != [2]int{0, 3} {
@@ -719,7 +719,7 @@ func readerStores(t *testing.T) map[string]Deps {
 	add("schema 3, catalog refreshed outside sncb-delay", func(d Deps) { build3(d); withCatalog(t, d, refreshedCatalog(t)) })
 	add("schema 3, rows saved before the catalog arrived outside sncb-delay", func(d Deps) {
 		seedRows(t, d, loggedRow(claimDate, claimNL, logConfirmed, earlyAt), loggedRow(claimDate, claimFR, logSkipped, lateAt),
-			scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-11-03", delayMinutes: ptr(61), definite: true, reached: true}))
+			scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-11-03", delayMinutes: ptr(61), definite: true, reached: true, rulesVersion: rulesVersion}))
 		withCatalog(t, d, fixturePoints(t))
 	})
 	return stores
@@ -769,8 +769,8 @@ func TestReadsNeverWrite(t *testing.T) {
 func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 	d := profileDeps(t, nil)
 	seedRows(t, d,
-		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true}),
-		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true}),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true, rulesVersion: rulesVersion}),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true, rulesVersion: rulesVersion}),
 		scannedRow(berchemNL, lateAt, scanRecord{date: "2026-10-07"}),
 		loggedRow("2026-10-06", berchemNL, logConfirmed, earlyAt),
 		loggedRow("2026-10-07", berchemNL, logConfirmed, earlyAt),
@@ -804,14 +804,14 @@ func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 // can replace a 60), and otherwise the later wins: the rule saveScans applies to one key (#42).
 func TestTwoScansOfOneTripKeepTheMeasuredDelay(t *testing.T) {
 	d := profileDeps(t, nil)
-	measured60 := scanRecord{delayMinutes: ptr(60), definite: true, reached: true}
+	measured60 := scanRecord{delayMinutes: ptr(60), definite: true, reached: true, rulesVersion: rulesVersion}
 	cases := []struct {
 		date        string
 		first, last scanRecord
 		want        any
 	}{
-		{"2026-10-05", measured60, scanRecord{definite: true}, 60.0},
-		{"2026-10-06", measured60, scanRecord{delayMinutes: ptr(0), definite: true}, 0.0},
+		{"2026-10-05", measured60, scanRecord{definite: true, rulesVersion: rulesVersion}, 60.0},
+		{"2026-10-06", measured60, scanRecord{delayMinutes: ptr(0), definite: true, rulesVersion: rulesVersion}, 0.0},
 		{"2026-10-07", measured60, scanRecord{delayMinutes: ptr(0)}, 60.0},
 		{"2026-10-08", scanRecord{delayMinutes: ptr(25)}, scanRecord{}, nil},
 	}
@@ -1459,7 +1459,7 @@ func TestIngestNeverDependsOnTheLog(t *testing.T) {
 		},
 		"newer": func(t *testing.T, d Deps) {
 			mustRun(t, onRoute(claimNL, "log", "skip", "--date", claimDate), d, 0)
-			sqlRows(t, d, "PRAGMA user_version = 4")
+			sqlRows(t, d, fmt.Sprintf("PRAGMA user_version = %d", logSchemaVersion+1))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1489,7 +1489,7 @@ func TestFailedIngestLeavesTheLogAlone(t *testing.T) {
 		t.Errorf("%v: schema %s, log %s", doc, userVersion(t, d), after.diff(before))
 	}
 	mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, d, 0)
-	if got := userVersion(t, d); got != "3" {
+	if got := userVersion(t, d); got != fmt.Sprint(logSchemaVersion) {
 		t.Errorf("after an ingest that stored the month: schema %s", got)
 	}
 }
@@ -1522,7 +1522,7 @@ func TestUnloggedScanBorrowsTheLatestNamesOfItsRoute(t *testing.T) {
 	const early, late, scanned = "2026-09-01", "2026-12-01", "2026-11-03"
 	v3 := func(t *testing.T, d Deps) {
 		seedRows(t, d, loggedRow(early, berchemNL, logConfirmed, earlyAt), loggedRow(late, berchemFR, logConfirmed, lateAt),
-			scannedRow(berchemNL, earlyAt, scanRecord{date: scanned, delayMinutes: ptr(61), definite: true, reached: true}))
+			scannedRow(berchemNL, earlyAt, scanRecord{date: scanned, delayMinutes: ptr(61), definite: true, reached: true, rulesVersion: rulesVersion}))
 		withCatalog(t, d, fixturePoints(t))
 	}
 	for name, build := range map[string]func(*testing.T, Deps){

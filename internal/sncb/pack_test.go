@@ -156,6 +156,8 @@ func TestPackFrequentBundle(t *testing.T) {
 	seedTrips(t, d, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, 35, "19:13:00", append(dates, "2026-04-15", "2026-11-02")...)
 	seedTrips(t, d, route{"Turnhout", "Puurs", "19:21"}, logConfirmed, 35, "21:00:00", "2026-04-15")
 	mustRun(t, append([]string{"log", "confirm", "--date", "2026-04-03", "--train", "IC 2107"}, fixtureTrip...), d, 0)
+	// A scan before the train was logged settles nothing for it; rescanned, it planned on IC 2107.
+	seedScan(t, d, route{"Puurs", "Turnhout", "17:06"}, scanRecord{"2026-04-03", ptr(35), true, false, ptr(toIso(brusselsToEpochSeconds("2026-04-03", "19:13:00") * 1000)), ptr(int64(35 * 60)), "IC2107", rulesVersion})
 
 	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
 	f := doc["frequent"].(map[string]any)
@@ -317,6 +319,36 @@ func TestPackLoggedTrain(t *testing.T) {
 	d.ReadInput = func(string) (string, error) { return saved.String(), nil }
 	if got := mustRun(t, []string{"claim"}, d, 0)["form"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("claim: %v", got)
+	}
+}
+
+// Two trains leave Berchem at 08:00 for Lier: IC 1001 due 08:30, in at 09:50 (80 late), and IC 1002 due
+// 08:40, in at 09:45. The log names IC 1002, so the pack's form is IC 1002's trip, 65 minutes late,
+// written out here rather than read from check. With no train logged neither scan nor pack settles it.
+// SYNTHETIC: made-up iRail reply and Infrabel day (traveller_train_test.go).
+func TestPackSameMinuteLoggedTrain(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 80*60), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 65*60)
+	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+	mustRun(t, confirm, d, 0)
+	mustRun(t, onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate), d, 0)
+	if doc := mustRun(t, append([]string{"claim", "pack"}, dates...), d, 0); len(doc["occasional"].([]any)) != 0 || len(listOf(t, doc, "skipped")) != 1 {
+		t.Errorf("no train logged: %v", doc)
+	}
+	mustRun(t, append(confirm, "--train", "IC 1002"), d, 0)
+	mustRun(t, onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate), d, 0)
+	doc := mustRun(t, append([]string{"claim", "pack"}, dates...), d, 0)
+	forms := doc["occasional"].([]any)
+	if len(forms) != 1 || len(listOf(t, doc, "skipped")) != 0 {
+		t.Fatalf("IC 1002 logged: %v", doc)
+	}
+	form := forms[0].(map[string]any)
+	for key, want := range map[string]any{"travelDate": ttDate, "plannedDeparture": "08:00", "plannedArrival": "08:40", "actualArrival": "09:45",
+		"delayMinutes": 65.0, "trains": []any{"IC 1002"}, "trainsTaken": []any{"IC 1002"}} {
+		if !reflect.DeepEqual(form[key], want) {
+			t.Errorf("form %s: %v, want %v", key, form[key], want)
+		}
 	}
 }
 
