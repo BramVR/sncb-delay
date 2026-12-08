@@ -1,0 +1,21 @@
+exit 0
+{
+  "logged": {
+    "date": "2026-10-07",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "leg": "home",
+    "status": "confirmed",
+    "check": {
+      "delayMinutes": 60,
+      "certainty": {
+        "definite": true
+      },
+      "reached": true,
+      "scannedAt": "2026-12-06T08:00:00.000Z"
+    },
+    "loggedAt": "2026-12-06T08:00:00.000Z"
+  },
+  "previous": null
+}

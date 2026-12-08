@@ -1,0 +1,35 @@
+exit 0
+My NMBS claim pack (this tool never logs in or submits; paste each value and submit it yourself):
+submit: manual: log in to My NMBS and paste these values
+store: $STORE
+profile: commute
+ticket: season
+today: 2026-12-06
+since: 2026-10-01
+until: 2026-10-31
+
+== 60+ delay forms
+none: no confirmed, definite 60+ delay in this period
+
+== frequent delays
+route: Puurs <-> Turnhout
+reached: false
+count: 0
+needed: 10
+nextStep: sncb-delay tally --profile commute --since 2026-10-01 --until 2026-10-31
+notCounted: 2026-10-07 Turnhout -> Puurs 19:21: confirmed in the travel log but never scanned; nextStep: rerun `sncb-delay scan --from Turnhout --to Puurs --dep 19:21 --since 2026-10-07 --until 2026-10-07` and follow its nextStep
+
+== checklist
+- Have your MoBIB card number or season-ticket number ready.
+- File each 60+ claim within 3 months of its travel date (its claimDeadline).
+- File frequent delays only inside the filing window, 6 to 9 months after the first qualifying delay, and never paste a trip listed under excluded (the 2-hour rule).
+- The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a delay is the journey you took, so confirm each one and enter the train from your ticket.
+- Leave out trips whose delay De Lijn, TEC or STIB caused, and trips on a free-travel ticket.
+- For a trip you abandoned, use "refund for other reasons" on the compensation page, not this pack.
+- sncb-delay stores no ticket or MoBIB numbers: type them into My NMBS yourself. It never logs in or submits.
+
+== links
+compensationNl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+compensationEn: https://www.belgiantrain.be/en/support/customer-service/compensation
+delayCertificate: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+note: A pack is values to paste, not a claim: log in to My NMBS yourself, paste each form's values and submit it there. sncb-delay never logs in or submits.

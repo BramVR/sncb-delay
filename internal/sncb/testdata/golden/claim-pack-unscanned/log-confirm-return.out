@@ -1,0 +1,13 @@
+exit 0
+{
+  "logged": {
+    "date": "2026-10-07",
+    "from": "Turnhout",
+    "to": "Puurs",
+    "dep": "19:21",
+    "status": "confirmed",
+    "check": null,
+    "loggedAt": "2026-12-06T08:00:00.000Z"
+  },
+  "previous": null
+}

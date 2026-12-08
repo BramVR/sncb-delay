@@ -1,11 +1,11 @@
 ---
 name: verify-sncb-delay
-description: "Drive the built sncb-delay CLI (check, claim, ingest, scan, log, deadlines, tally, status, profile) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
+description: "Drive the built sncb-delay CLI (check, claim, claim pack, ingest, scan, log, deadlines, tally, status, profile) against recorded fixtures, the golden outputs, or live iRail. Use to prove a CLI change works through the real binary, reproduce a reported output, or check a build before a PR."
 ---
 
 # Verify sncb-delay
 
-The surface is one Go binary that prints one JSON object per command (`claim --format text`, `deadlines --format ics` and `status --format text` excepted) and exits 0 ok, 1 error, 2 no matching departure, 3 not eligible. Every drive goes through [`sncb.sh`](sncb.sh), run from the repo root. It builds the binary into a run dir, gives every command an isolated store and home, saves argv, exit code and stdout as evidence, and in `offline` mode blocks the network with a dead proxy.
+The surface is one Go binary that prints one JSON object per command (`claim --format text`, `claim pack --format text`, `deadlines --format ics` and `status --format text` excepted) and exits 0 ok, 1 error, 2 no matching departure, 3 not eligible. Every drive goes through [`sncb.sh`](sncb.sh), run from the repo root. It builds the binary into a run dir, gives every command an isolated store and home, saves argv, exit code and stdout as evidence, and in `offline` mode blocks the network with a dead proxy.
 
 `go test ./...` replays every golden scenario in-process with a pinned clock and recorded HTTP. This skill proves the same behaviour through the built binary: real argv, real stdin, a real store on disk, real env resolution, real network or its absence.
 
@@ -13,7 +13,7 @@ The surface is one Go binary that prints one JSON object per command (`claim --f
 
 - Routes, dates and departures come from the recorded data (`sncb.sh scenarios`, `test/fixtures/check-*.json` `query`) or from the report or PR under test. Write none into this skill or its helpers.
 - Delay values come from Infrabel data, a recorded fixture, or a traveller's delay certificate. A `--delay`, `--observed-arrival` or `--actuals` value you made up proves nothing about a real trip; label any synthetic value as synthetic in the evidence.
-- `claim` output is the end of the path: values a traveller pastes into My NMBS. Drive nothing past it, and never open or log in to My NMBS.
+- `claim` and `claim pack` output is the end of the path: values a traveller pastes into My NMBS. Drive nothing past it, and never open or log in to My NMBS.
 - Run the binary only through `sncb.sh`, which refuses `--store`. A bare `sncb-delay ingest` writes to the user's real store (`~/Library/Application Support/sncb-delay` on macOS).
 - `live` mode calls iRail (and Infrabel for `ingest` without `--file`). The client already keeps under 3 requests per second; run live commands one at a time. `ingest --month` without `--file` streams about 340 MB: use it only when the change is in the download path.
 
@@ -39,7 +39,7 @@ Requires: binary present, build stamp matches the checkout (rebuild after every 
 Pick the feature file in [`features/`](features/README.md) and follow its recipe. The three drives:
 
 - **Replay goldens through the binary** (hermetic, about 3 s): `sncb.sh replay [-group REGEXP]`. Each step of `internal/sncb/testdata/golden/scenarios.json` runs through the binary with the network blocked, in a fresh store, and its exit code plus stdout is compared with the golden `.out`. Verdicts:
-  - `PASS`: byte-identical after masking the day files' `ingestedAt` and the wording of the iRail failure.
+  - `PASS`: byte-identical after masking the day files' `ingestedAt`, a travel-log entry's `loggedAt` (only the step's pinned clock in the golden output and an instant on the replay's date in Brussels in the binary's; a trip-date or epoch stamp stays a `DIFF`), the run's date where a command echoes it (`"today"`, `today:`; the golden date in the golden output, the replay's date in the binary's), and the wording of the iRail failure.
   - `DIFF`: a real difference. The command exits 1, and `.out` (binary) and `.want` (golden) sit side by side in the evidence dir.
   - `CLOCK`: the outputs are equal once the wall-clock values are masked (`deadlinePassed`, the ingest-advice sentences), on a date after the golden clock 2026-12-06. Confirm with `go test ./internal/sncb -run TestGolden`.
   - `NEEDS-HTTP`: the golden run had a recorded iRail or Infrabel response, and the binary's output shows its request hit the dead proxy (same exit code, exit 1, or exit 2 `ambiguous_window`: a window listed without iRail never settles on its one departure). Covered by `go test`; drive the live path when the change touches it. A step that differs without reaching the network is `DIFF`, and so is one with a `usage` error on either side: the CLI raises those from argv, before any request.

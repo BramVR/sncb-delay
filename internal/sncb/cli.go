@@ -62,6 +62,8 @@ Usage:
                    [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
+  sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+                        [--min-transfer MIN] [--format json|text] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
@@ -763,25 +765,9 @@ func runClaim(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 
-	var why []string
-	switch {
-	case c.actualArrival == nil:
-		why = append(why, "actual arrival is unknown")
-	case !c.reached || !atLeastSixty(c.delayMinutes):
-		why = append(why, fmt.Sprintf("delay of %s min is below 60", jsValueString(c.delayMinutes)))
-	}
-	if !c.definite {
-		why = append(why, "the result is not definite: "+strings.Join(c.reasons, "; "))
-	}
-	var logged logStatus
-	if c.trip != nil {
-		reason, status, err := claimLogReason(d.store(f.str("store")), f.str("store"), c.date, *c.trip)
-		if err != nil {
-			return nil, err
-		}
-		if reason != "" {
-			why, logged = append(why, reason), status
-		}
+	why, logged, err := claimRefusal(c, d.store(f.str("store")), f.str("store"))
+	if err != nil {
+		return nil, err
 	}
 	if len(why) > 0 && !f.bools["force"] {
 		var actual any
@@ -830,10 +816,41 @@ func runClaim(args []string, d Deps) (any, error) {
 	if warning != "" {
 		lines = append(lines, "WARNING: "+warning)
 	}
+	lines = append(lines, formLines(form)...)
+	lines = append(lines, "submit: "+submit)
+	return strings.Join(lines, "\n") + "\n", nil
+}
+
+// claimRefusal lists why claim must not print a form for c, and the travel-log status behind a log
+// reason ("" when the log allows the claim).
+func claimRefusal(c claimable, store string, storeFlag *string) ([]string, logStatus, error) {
+	var why []string
+	switch {
+	case c.actualArrival == nil:
+		why = append(why, "actual arrival is unknown")
+	case !c.reached || !atLeastSixty(c.delayMinutes):
+		why = append(why, fmt.Sprintf("delay of %s min is below 60", jsValueString(c.delayMinutes)))
+	}
+	if !c.definite {
+		why = append(why, "the result is not definite: "+strings.Join(c.reasons, "; "))
+	}
+	if c.trip == nil {
+		return why, "", nil
+	}
+	reason, status, err := claimLogReason(store, storeFlag, c.date, *c.trip)
+	if err != nil || reason == "" {
+		return why, "", err
+	}
+	return append(why, reason), status, nil
+}
+
+// formLines are a form's key: value lines as claim --format text prints them.
+func formLines(form ClaimForm) []string {
 	var actual any
 	if form.ActualArrival != nil {
 		actual = *form.ActualArrival
 	}
+	var lines []string
 	for _, kv := range []KV{
 		{"travelDate", form.TravelDate}, {"from", form.From}, {"to", form.To}, {"plannedDeparture", form.PlannedDeparture},
 		{"plannedArrival", form.PlannedArrival}, {"trains", form.Trains}, {"trainsTaken", form.TrainsTaken}, {"actualArrival", actual},
@@ -850,8 +867,7 @@ func runClaim(args []string, d Deps) (any, error) {
 		}
 		lines = append(lines, kv.Key+": "+value)
 	}
-	lines = append(lines, "submit: "+submit)
-	return strings.Join(lines, "\n") + "\n", nil
+	return lines
 }
 
 // oneLine escapes every line break a line splitter knows (Python's str.splitlines is the widest), so a
@@ -920,6 +936,8 @@ func Main(argv []string, d Deps, stdout io.Writer) int {
 	switch {
 	case command == "check":
 		output, err = runCheck(rest, d)
+	case command == "claim" && len(rest) > 0 && rest[0] == "pack":
+		output, err = runClaimPack(rest[1:], d)
 	case command == "claim":
 		output, err = runClaim(rest, d)
 	case command == "ingest":

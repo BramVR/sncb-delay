@@ -9,12 +9,13 @@ Checks SNCB/NMBS journeys for delay and prepares My NMBS compensation form value
 
 Install with Go 1.24 or newer: `go install github.com/BramVR/sncb-delay@latest`, or `go build -o sncb-delay .` (or `go run . ...`) in a clone.
 
-Output: `check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines`, `tally` and `status` print one JSON object on stdout (`claim --format text`, `deadlines --format ics` and `status --format text` print text). Errors print `{"error": {"code", "message", ...}}` on stdout; a `claim --format text` refusal prints them as `key: value` lines. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching departure or an ambiguous departure or window, 3 claim refused.
+Output: `check`, `claim`, `claim pack`, `ingest`, `scan`, `profile`, `log`, `deadlines`, `tally` and `status` print one JSON object on stdout (`claim --format text`, `claim pack --format text`, `deadlines --format ics` and `status --format text` print text). Errors print `{"error": {"code", "message", ...}}` on stdout; a `claim --format text` refusal prints them as `key: value` lines. Exit codes: 0 ok (also when the actual arrival is unknown), 1 error, 2 no matching departure or an ambiguous departure or window, 3 claim refused.
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
       [--ticket single|return|flex|student-flex|season] [--price EUR] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM] [--min-transfer MIN] [--offline] [--store DIR]
 claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
+claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--min-transfer MIN] [--format json|text] [--store DIR]
 ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
 ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
@@ -126,6 +127,10 @@ A traveller who sometimes takes a later train: `scan ... --dep HH:MM --window MI
 ## Catching up
 
 Run `deadlines` first (`--profile NAME` for a saved commute). It lists every claim window from the travel log, soonest first, with `daysRemaining`; it reads only the local log, so it knows only dates a `scan` covered. Add `--include unlogged` to see scanned trips that still need a `log confirm` (or `log skip`); ask the traveller about each. Start with `status: "expires-soon"` items. Never present an item with `confirmed: false` as ready to file: confirm the trip first. One with `certaintyDefinite: false` needs the same follow-up as a scan date that is not definite. For each ready `occasional-long-delay` item, run `check` and `claim` for that date. `--format ics` gives the traveller a calendar file, one all-day event per item (the closing day, or the whole filing window for `frequent-delays`); with no items it exits 1 with `no_deadlines`. It is a reminder, and nothing is filed.
+
+## Filing: the claim pack
+
+Once the traveller has confirmed or skipped the trips, run `claim pack --format text` (`--profile NAME` for a saved commute, the same `--store` as `scan` and `log`) and hand the traveller its text. It holds one form per confirmed 60+ trip, each exactly what `check | claim --format text` prints for that trip, the frequent-delays bundle when `tally` says it is reached (its `verify` line: these are candidates from scans by route and departure, so the traveller confirms each delay is the journey they took before counting or pasting it; its filing windows, each with the trips to paste into it and the train the travel log names for each, as logged and never checked against the measured delay, so the traveller enters the train from their ticket, and the `excluded` 2-hour pairs, neither trip of which may be pasted), a checklist of what to have ready, and the official links. It reruns `check` for each confirmed 60+ trip whose claim deadline has not passed, and calls nothing else. Each `skipped` trip has its reasons and a `nextStep`: ask the traveller about an unconfirmed trip and log the answer, rescan a trip whose result is not definite (ask first when it is not confirmed), ask which train they took when the logged train is in neither the check's planned trains nor its trains taken, then run the pack again. An unreached bundle lists no dates to paste, only the `count`, the delays still `needed`, the `tally` command for the same dates and its unsettled 2-hour pairs (`notCounted (2-hour pair, unsettled)`, `unsettledPairs` in JSON), each with the `nextStep` that settles it. Reached or not, the bundle's `notCounted` trips (`unloggedDelayed`, `unknown` in JSON) need the traveller or a rescan before they can count; never paste them. The traveller logs in to My NMBS, pastes the values and submits each claim themselves. Never offer to log in, use itsme, submit or file for them, and never ask for or store ticket or MoBIB numbers: the checklist asks the traveller to have them ready.
 
 ## Season tickets: frequent delays
 

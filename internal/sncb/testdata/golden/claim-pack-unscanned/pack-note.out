@@ -1,0 +1,29 @@
+exit 0
+{
+  "schema": "sncb-delay/claim-pack@1",
+  "submit": "manual: log in to My NMBS and paste these values",
+  "store": "$STORE",
+  "ticket": "season",
+  "today": "2026-12-06",
+  "since": "2026-11-01",
+  "until": "2026-11-30",
+  "occasional": [],
+  "frequent": null,
+  "frequentNote": "frequent delays count on one corridor: pass --profile NAME, or run `sncb-delay tally --from STATION --to STATION`",
+  "skipped": [],
+  "checklist": [
+    "Have your MoBIB card number or season-ticket number ready.",
+    "File each 60+ claim within 3 months of its travel date (its claimDeadline).",
+    "File frequent delays only inside the filing window, 6 to 9 months after the first qualifying delay, and never paste a trip listed under excluded (the 2-hour rule).",
+    "The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a delay is the journey you took, so confirm each one and enter the train from your ticket.",
+    "Leave out trips whose delay De Lijn, TEC or STIB caused, and trips on a free-travel ticket.",
+    "For a trip you abandoned, use \"refund for other reasons\" on the compensation page, not this pack.",
+    "sncb-delay stores no ticket or MoBIB numbers: type them into My NMBS yourself. It never logs in or submits."
+  ],
+  "links": {
+    "compensationNl": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
+    "compensationEn": "https://www.belgiantrain.be/en/support/customer-service/compensation",
+    "delayCertificate": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+  },
+  "note": "A pack is values to paste, not a claim: log in to My NMBS yourself, paste each form's values and submit it there. sncb-delay never logs in or submits."
+}

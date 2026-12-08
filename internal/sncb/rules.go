@@ -7,6 +7,7 @@ import "slices"
 // The site answers automated fetches with HTTP 403, so the CLI cannot re-fetch them.
 const (
 	compensationURLNL   = "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+	compensationURLEN   = "https://www.belgiantrain.be/en/support/customer-service/compensation"
 	delayCertificateURL = "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
 )
 

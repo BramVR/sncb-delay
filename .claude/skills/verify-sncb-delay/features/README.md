@@ -30,6 +30,7 @@ Each feature file has an H1, one paragraph on the user-visible behaviour, then `
 
 - [check](check.md): one trip, planned connection, actual arrival, missed transfers, compensation tracks, certainty.
 - [claim](claim.md): My NMBS form values from a saved check; refusal below 60 min, unknown, not definite, or a scanned trip the travel log does not confirm.
+- [claim pack](claim-pack.md): confirmed 60+ forms, each equal to `check | claim`, the frequent-delays bundle when reached, skipped trips with next steps, a checklist and links, for manual filing.
 - [deadlines](deadlines.md): claim windows from the travel log, soonest first, as JSON or an iCalendar file.
 - [ingest](ingest.md): official Infrabel actuals into the local store, monthly or D-1.
 - [log](log.md): the travel log; confirm or skip a trip, show what is logged; station names pinned to Infrabel points.

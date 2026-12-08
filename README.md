@@ -44,7 +44,7 @@ Website: `site/` is published to GitHub Pages. Its examples, rule numbers, insta
 
 ## Output and exit codes
 
-`check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines`, `tally` and `status` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, `sncb-delay/profile@1` for `profile show`, `sncb-delay/log@1` for `log show`, `sncb-delay/deadlines@1` for `deadlines`, `sncb-delay/tally@1` for `tally`, and `sncb-delay/status@1` for `status`. `profile list`, `add` and `remove`, and `log confirm` and `skip`, print a small object without a schema. Four outputs are text: `claim --format text`, the iCalendar file that `deadlines --format ics` prints, `status --format text`, and the usage that `sncb-delay --help` prints.
+`check`, `claim`, `ingest`, `scan`, `profile`, `log`, `deadlines`, `tally` and `status` print one JSON object on stdout, indented with 2 spaces. Results name their schema: `sncb-delay/check@1`, `sncb-delay/claim@1`, `sncb-delay/scan@1` and `sncb-delay/ingest@1`, `sncb-delay/check-set@1` and `sncb-delay/scan-set@1` for `--profile`, `sncb-delay/profile@1` for `profile show`, `sncb-delay/log@1` for `log show`, `sncb-delay/deadlines@1` for `deadlines`, `sncb-delay/tally@1` for `tally`, `sncb-delay/status@1` for `status`, and `sncb-delay/claim-pack@1` for `claim pack`. `profile list`, `add` and `remove`, and `log confirm` and `skip`, print a small object without a schema. Five outputs are text: `claim --format text`, `claim pack --format text`, the iCalendar file that `deadlines --format ics` prints, `status --format text`, and the usage that `sncb-delay --help` prints.
 
 An error prints `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines), sometimes with more fields such as `nearest`, `departures`, `candidates` or `nextSteps`. Only an unexpected internal failure writes to stderr.
 
@@ -481,6 +481,81 @@ The check above without actuals is refused (golden `claim-unknown-arrival.out`, 
     }
   }
 }
+```
+
+### Claim pack
+
+```sh
+sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+                      [--min-transfer MIN] [--format json|text] [--store DIR]
+```
+
+Puts every claim of a period in one document for filing by hand (`sncb-delay/claim-pack@1`): one `occasional` form per confirmed 60+ trip, the frequent-delays bundle (`frequent`), the trips it left out (`skipped`), a filing `checklist` and the official `links`. You log in to My NMBS, paste the values and submit them yourself; `claim pack` never logs in, never uses itsme, never submits, and prints no amounts. The period defaults to the last 9 months through today, the longest a claim stays open.
+
+- `occasional`: for each trip in the [travel log](#travel-log) that a scan found 60 minutes late, `claim pack` runs `check` again (with the profile's ticket, else `--ticket`, default `single`) and puts its output through `claim`'s own parser and refusal rules, so each form is exactly what `sncb-delay check ... | sncb-delay claim` prints for that trip.
+- `skipped`: a 60+ trip not confirmed in the travel log, a scanned trip whose result is not definite (confirmed or not, since its delay may still reach 60 minutes), a trip whose 3-month claim deadline passed (no check is run), a confirmed trip that was never scanned, a trip `claim` would refuse, and a trip whose log names a train (`log confirm --train`) that is in neither the check's `trains` nor its `trainsTaken` (compared without case or extra spaces), each with its `reasons` and a `nextStep`. Skipped trips in the log (`log skip`) are left out.
+- `frequent`: with `--profile` on a ticket with the frequent-delays track, the [tally](#tally) of the profile's corridor. Only a reached tally lists its `filingWindows` (with `verify`: the values are candidates from scans by route and departure, so confirm each delay is the journey you took before you count or paste it), each with the `trips` to paste into it (every counted trip from `first` to `last`, with `loggedTrain`, the train the travel log names for it, else `null`; tally counts by route and departure as scanned and never checks that train against the delay it measured, so text prints it as `logged train X (as logged; not checked against this delay)` and the checklist says to confirm each delay and enter the train from your ticket), and its `excluded` 2-hour pairs (paste neither trip); a counted trip in no filing window is in none. Otherwise it gives the `count`, the delays still `needed`, the `tally` command for the same dates and `unsettledPairs`, tally's excluded pairs still waiting on the traveller or a scan (text: `notCounted (2-hour pair, unsettled):` with its `nextStep`), so nothing unreached can be pasted; settled pairs stay hidden until it is reached. Either way it lists tally's `unloggedDelayed` and `unknown` trips, with their reasons and next steps, never to paste. Without a profile, on a ticket without that track, or on a profile with legs on more than one station pair, `frequent` is `null` and `frequentNote` says why.
+- `checklist`: what to have ready for your ticket type (ticket or photo or ticket number; MoBIB or season-ticket number), the 3-month deadline and the 6-to-9-month window, entering the train from your ticket for frequent delays, the exclusions the tool does not check (delays caused by De Lijn, TEC or STIB, free-travel tickets) and "refund for other reasons" for an abandoned trip. sncb-delay stores no ticket or MoBIB numbers.
+
+`--format text` prints the same as sections of `key: value` lines, each form exactly as `claim --format text` prints it. Exit 0 whenever the pack is built, with forms or without.
+
+Real output of `sncb-delay claim pack --profile commute --since 2026-10-01 --until 2026-10-31 --format text` on the recorded October 2026 data, with a season profile on Puurs → Turnhout 17:06, a scan of 5 to 12 October and 7 and 12 October confirmed (golden `pack-text.out`):
+
+<!-- golden: claim-pack/pack-text.out -->
+```text
+My NMBS claim pack (this tool never logs in or submits; paste each value and submit it yourself):
+submit: manual: log in to My NMBS and paste these values
+store: $STORE
+profile: commute
+ticket: season
+today: 2026-12-06
+since: 2026-10-01
+until: 2026-10-31
+
+== 60+ delay form 1 of 1
+travelDate: 2026-10-07
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+trains: S32 2567 -> IC 4238
+trainsTaken: S32 2367 -> IC 4239
+actualArrival: 19:38
+delayMinutes: 60
+ticketType: season
+track: occasional-long-delay
+claimDeadline: 2027-01-07
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+
+== frequent delays
+route: Puurs <-> Turnhout
+reached: false
+count: 1
+needed: 9
+nextStep: sncb-delay tally --profile commute --since 2026-10-01 --until 2026-10-31
+notCounted: 2026-10-06 Puurs -> Turnhout 17:06: a 59 min delay not in the travel log; nextStep: ask the traveller, then run `sncb-delay log confirm --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06` or `sncb-delay log skip --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06`
+notCounted: 2026-10-12 Puurs -> Turnhout 17:06: the scan result is not definite; nextStep: rerun `sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-12 --until 2026-10-12` and follow its nextStep
+
+== skipped
+skipped: 2026-10-12 Puurs -> Turnhout 17:06 (log confirmed, leg home)
+reason: the scan result is not definite, so the delay may still reach 60 minutes
+nextStep: rerun `sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-12 --until 2026-10-12` and follow its nextStep
+
+== checklist
+- Have your MoBIB card number or season-ticket number ready.
+- File each 60+ claim within 3 months of its travel date (its claimDeadline).
+- File frequent delays only inside the filing window, 6 to 9 months after the first qualifying delay, and never paste a trip listed under excluded (the 2-hour rule).
+- The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a delay is the journey you took, so confirm each one and enter the train from your ticket.
+- Leave out trips whose delay De Lijn, TEC or STIB caused, and trips on a free-travel ticket.
+- For a trip you abandoned, use "refund for other reasons" on the compensation page, not this pack.
+- sncb-delay stores no ticket or MoBIB numbers: type them into My NMBS yourself. It never logs in or submits.
+
+== links
+compensationNl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+compensationEn: https://www.belgiantrain.be/en/support/customer-service/compensation
+delayCertificate: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+note: A pack is values to paste, not a claim: log in to My NMBS yourself, paste each form's values and submit it there. sncb-delay never logs in or submits.
 ```
 
 ## Manual actuals

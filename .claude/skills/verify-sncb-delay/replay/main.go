@@ -111,15 +111,23 @@ func main() {
 		store := filepath.Join(tmp, "store")
 		expand := strings.NewReplacer("$FIX", fix, "$STORE", store, "$TMP", tmp)
 		unexpand := strings.NewReplacer(store, "$STORE", tmp, "$TMP", fix, "$FIX")
-		blocked := "" // set once a step that changes the store could not run as recorded
+		blocked := ""    // set once a step that changes the store could not run as recorded
+		scanMissed := "" // set once a scan could not run as recorded: the travel log holds other results
 		for _, s := range g.Steps {
-			verdict, note, raw, got := runStep(s, binPath, tmp, store, fix, points, expand, unexpand, blocked)
+			by := blocked
+			if by == "" && scanMissed != "" && readsScans(s.Args) {
+				by = scanMissed
+			}
+			verdict, note, raw, got := runStep(s, binPath, tmp, store, fix, points, expand, unexpand, by)
 			want, err := os.ReadFile(filepath.Join(goldenDir, g.Name, s.Name+".out"))
 			check(err)
 			verdict, note = judge(s, string(want), raw, got, verdict, note, today)
 			// A store-writing step that did not reproduce leaves later steps on a different store.
 			if verdict != "PASS" && len(s.Args) > 0 && s.Args[0] == "ingest" && strings.HasPrefix(string(want), "exit 0") && blocked == "" {
 				blocked = s.Name
+			}
+			if verdict != "PASS" && len(s.Args) > 0 && s.Args[0] == "scan" && scanMissed == "" {
+				scanMissed = s.Name
 			}
 			counts[verdict]++
 			dir := filepath.Join(*out, g.Name)
@@ -156,13 +164,36 @@ func main() {
 	}
 }
 
+// readsScans: the step prints scan results the travel log holds, so a scan that ran without its
+// recorded responses changes its output. claim reads only whether a trip was scanned, which an
+// unrecorded scan saves too.
+func readsScans(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "log", "deadlines", "tally", "status":
+		return true
+	case "claim":
+		return len(args) > 1 && args[1] == "pack"
+	}
+	return false
+}
+
 // judge compares a step's golden output (want) with the binary's (raw as printed, got as compared).
 // early and note come from runStep; today is the replay's date in Brussels.
 func judge(s step, want, raw, got, early, note, today string) (string, string) {
 	if early == "BLOCKED" {
 		return early, note
 	}
-	wantN, gotN := normalize(want), normalize(got)
+	pinned := goldenNow
+	if s.Now != "" {
+		pinned = s.Now
+	}
+	clock, err := time.Parse(time.RFC3339, pinned)
+	check(err)
+	wantN := maskLoggedAt(maskToday(normalize(want), goldenNow[:10]), func(at time.Time) bool { return at.Equal(clock) })
+	gotN := maskLoggedAt(maskToday(normalize(got), today), func(at time.Time) bool { return at.In(brussels()).Format("2006-01-02") == today })
 	switch {
 	case wantN == gotN:
 		return "PASS", ""
@@ -250,13 +281,14 @@ const proxyRefused = "proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connectio
 
 var (
 	ingestedAt  = regexp.MustCompile(`"ingestedAt":"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"`)
+	loggedAt    = regexp.MustCompile(`"loggedAt": "(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"`)
 	goldenIrail = regexp.MustCompile(`unmapped iRail request in test: https://[^\s)"\\]+`)
 	usageError  = regexp.MustCompile(`^exit \d+\n\{\n  "error": \{\n    "code": "usage"`)
 )
 
 // normalize masks what differs only because the golden run used a fixed clock and a fixture fetcher:
-// an ingest timestamp in day files that is a real instant in the stored format, and the text of the
-// iRail failure.
+// an ingest timestamp in day files, a real instant in the stored format, and the text of the iRail
+// failure. maskLoggedAt masks a travel-log entry's loggedAt.
 func normalize(out string) string {
 	// Doubling every "<" first means a mask (always a single "<") never equals output that printed the
 	// mask's text literally.
@@ -269,6 +301,27 @@ func normalize(out string) string {
 	})
 	out = goldenIrail.ReplaceAllString(out, "<iRail unreachable>")
 	return strings.ReplaceAll(out, proxyRefused, "<iRail unreachable>")
+}
+
+// maskToday masks the run's date where a command echoes it (`"today"` in JSON, `today:` in text), but
+// only when it is date, the clock the output was made at: the golden date for the golden output, the
+// replay's for the binary's. A wrong date stays visible; what the clock decides shows in other fields.
+func maskToday(out, date string) string {
+	out = strings.ReplaceAll(out, `"today": "`+date+`"`, `"today": "<today>"`)
+	return strings.ReplaceAll(out, "\ntoday: "+date+"\n", "\ntoday: <today>\n")
+}
+
+// maskLoggedAt masks a travel-log entry's loggedAt only when clock says the run's clock stamped it:
+// for the golden output, the step's pinned instant; for the binary's, an instant on the replay's date in
+// Brussels. Like maskToday, a stamp from anywhere else (a trip date, the epoch) stays visible.
+func maskLoggedAt(out string, clock func(time.Time) bool) string {
+	return loggedAt.ReplaceAllStringFunc(out, func(m string) string {
+		at, err := time.Parse("2006-01-02T15:04:05.000Z", loggedAt.FindStringSubmatch(m)[1])
+		if err != nil || !clock(at) {
+			return m
+		}
+		return `"loggedAt": "<now>"`
+	})
 }
 
 // The clock every golden step without "now" ran at (golden_test.go goldenNow).

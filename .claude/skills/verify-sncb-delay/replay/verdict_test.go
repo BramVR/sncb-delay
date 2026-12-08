@@ -20,12 +20,13 @@ const (
 // Every row is a hole a review of the replay found, or a verdict that must stay. got is built from the
 // real golden output, so a row breaks when the replay's masks stop fitting the goldens.
 var verdicts = []struct {
-	name  string
-	step  string // group/step in scenarios.json
-	got   func(want string) string
-	early string // runStep's verdict
-	today string
-	want  string
+	name   string
+	step   string                   // group/step in scenarios.json
+	golden func(want string) string // the golden output as another run recorded it; nil: as on disk
+	got    func(want string) string
+	early  string // runStep's verdict
+	today  string
+	want   string
 }{
 	// A step that never fetches cannot be NEEDS-HTTP, whatever the binary now prints.
 	{name: "scan-inverted runs the scan and exits 0", step: "nostore/scan-inverted", got: func(string) string {
@@ -53,7 +54,21 @@ var verdicts = []struct {
 		"Infrabel publishes 1980-01 around 1980-02-05; then `sncb-delay ingest --month 1980-01`"), today: later, want: "DIFF"},
 	{name: "suggested --month alone moved", step: "cached/check-no-day-advice", got: replace("ingest --month 2026-12", "ingest --month 2026-11"), today: later, want: "DIFF"},
 
+	{name: "loggedAt not a timestamp", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("not-a-timestamp"), want: "DIFF"},
+	// The binary's loggedAt is masked only on the replay's date in Brussels, the golden's only at its
+	// pinned clock: a trip-date or epoch stamp on either side is a bug, not clock noise.
+	{name: "loggedAt on the trip date", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("2026-10-07T17:21:00.000Z"), want: "DIFF"},
+	{name: "loggedAt at the epoch", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("1970-01-01T00:00:00.000Z"), want: "DIFF"},
+	{name: "golden loggedAt on the trip date", step: "claim-pack-unscanned/log-confirm-return", golden: loggedAtAs("2026-10-07T17:21:00.000Z"),
+		got: loggedAtAs("2026-12-07T10:17:11.123Z"), want: "DIFF"},
+	{name: "golden loggedAt at the epoch", step: "claim-pack-unscanned/log-confirm-return", golden: loggedAtAs("1970-01-01T00:00:00.000Z"),
+		got: loggedAtAs("2026-12-07T10:17:11.123Z"), want: "DIFF"},
+	{name: "today other than the replay's date", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "2026-11-30"`), today: later, want: "DIFF"},
+	{name: "text today other than the replay's date", step: "claim-pack-unscanned/pack-text", got: replace("\ntoday: 2026-12-06\n", "\ntoday: 2026-11-30\n"), today: later, want: "DIFF"},
+
 	// Output that prints a mask's own text must not equal the masked golden.
+	{name: "literal <now> as loggedAt", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("<now>"), want: "DIFF"},
+	{name: "literal <today>", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "<today>"`), today: later, want: "DIFF"},
 	{name: "literal <now> as ingestedAt", step: "ticket-validity/store", got: ingestedAtAs("<now>"), want: "DIFF"},
 	{name: "literal <iRail unreachable>", step: "cached/scan-october", got: func(want string) string {
 		return goldenIrail.ReplaceAllString(want, "<iRail unreachable>")
@@ -65,6 +80,10 @@ var verdicts = []struct {
 
 	{name: "identical", step: "nostore/help", got: func(want string) string { return want }, want: "PASS"},
 	{name: "ingestedAt at another instant", step: "ticket-validity/store", got: ingestedAtAs("2026-12-07T00:17:11.123Z"), want: "PASS"},
+	{name: "loggedAt at another instant", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("2026-12-07T10:17:11.123Z"), want: "PASS"},
+	{name: "loggedAt on the replay's date in Brussels, the day before in UTC", step: "claim-pack-unscanned/log-confirm-return", got: loggedAtAs("2026-12-06T23:30:00.000Z"), want: "PASS"},
+	{name: "today the replay's date", step: "claim-pack-unscanned/pack", got: replace(`"today": "2026-12-06"`, `"today": "`+later+`"`), today: later, want: "PASS"},
+	{name: "text today the replay's date", step: "claim-pack-unscanned/pack-text", got: replace("\ntoday: 2026-12-06\n", "\ntoday: "+later+"\n"), today: later, want: "PASS"},
 	{name: "iRail failure worded by the dead proxy", step: "cached/scan-october", got: func(want string) string {
 		return goldenIrail.ReplaceAllString(want, proxyRefused)
 	}, want: "PASS"},
@@ -100,6 +119,9 @@ func TestJudge(t *testing.T) {
 			}
 			want := string(text)
 			got := row.got(want)
+			if row.golden != nil {
+				want = row.golden(want)
+			}
 			if got == want && row.want != "PASS" && row.early == "" {
 				t.Fatalf("got equals the golden: %s no longer fits it", row.step)
 			}
@@ -116,6 +138,21 @@ func TestJudge(t *testing.T) {
 }
 
 // A -group that matches nothing must fail, not report an empty success.
+// After a scan that ran without its recorded responses, the steps that print the travel log's scan
+// results are BLOCKED; claim on a saved check is not.
+func TestReadsScans(t *testing.T) {
+	for _, args := range [][]string{{"log", "confirm"}, {"deadlines"}, {"tally"}, {"status"}, {"claim", "pack", "--format", "text"}} {
+		if !readsScans(args) {
+			t.Errorf("%v reads scans", args)
+		}
+	}
+	for _, args := range [][]string{{"claim"}, {"claim", "--check", "-"}, {"check"}, {"scan"}, {"ingest"}, {"profile", "add"}, nil} {
+		if readsScans(args) {
+			t.Errorf("%v does not read scans", args)
+		}
+	}
+}
+
 func TestNoMatchingGroupFails(t *testing.T) {
 	for _, args := range [][]string{
 		{"-bin", "unused", "-out", t.TempDir(), "-group", "^no-such-group$"},
@@ -167,6 +204,11 @@ func replace(old, new string) func(string) string {
 // ingestedAtAs gives every stored day file's ingestedAt (the golden clock) this value.
 func ingestedAtAs(value string) func(string) string {
 	return replace(`"ingestedAt":"2026-12-06T08:00:00.000Z"`, `"ingestedAt":"`+value+`"`)
+}
+
+// loggedAtAs gives the logged entry's loggedAt (the golden clock) this value.
+func loggedAtAs(value string) func(string) string {
+	return replace(`"loggedAt": "2026-12-06T08:00:00.000Z"`, `"loggedAt": "`+value+`"`)
 }
 
 // irailError is what check prints when the dead proxy refuses its iRail request.
