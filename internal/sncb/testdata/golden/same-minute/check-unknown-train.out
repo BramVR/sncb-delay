@@ -2,7 +2,7 @@ exit 2
 {
   "error": {
     "code": "no_matching_train",
-    "message": "no connection from Antwerpen-Berchem to Lier departing at 08:00 on 2026-12-01 includes IC 9999, the train --train names, nor do the trains taken (IC 1002); leaving then: IC 1001, IC 1002",
+    "message": "no connection from Antwerpen-Berchem to Lier departing at 08:00 on 2026-12-01 starts on IC 9999, the train --train names; first trains leaving then: IC 1001, IC 1002",
     "train": "IC 9999",
     "departing": [
       {
@@ -18,11 +18,8 @@ exit 2
         ]
       }
     ],
-    "trainsTaken": [
-      "IC 1002"
-    ],
     "nextSteps": [
-      "Check the train on your ticket and rerun check with --train naming one of the trains leaving at 08:00, or without --train."
+      "Check the first train on your ticket and rerun check with --train naming it: one of the trains leaving at 08:00."
     ]
   }
 }

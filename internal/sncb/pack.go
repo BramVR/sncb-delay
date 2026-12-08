@@ -189,39 +189,38 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 }
 
 // packForm runs check on a confirmed 60+ trip and puts its JSON through claim's parser and gate. It
-// returns claim's form, or the reasons claim would refuse and what settles them, and whether the
-// fresh check settled the trip (no error, definite as claim reads it).
-func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, bool, error) {
+// returns claim's form, or the reasons claim would refuse and what settles them.
+func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
 	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
-	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil, nil}, ctx)
+	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil}, ctx)
 	if err != nil {
 		ce, ok := asCliError(err, "")
 		if !ok {
-			return nil, nil, "", false, err
+			return nil, nil, "", err
 		}
-		return nil, []string{ce.Message}, rerun + " and follow its advice", false, nil
+		return nil, []string{ce.Message}, rerun + " and follow its advice", nil
 	}
 	var doc bytes.Buffer
 	if err := writeJSON(&doc, out, "  "); err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, "", err
 	}
 	c, err := parseCheck(doc.String())
 	if err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, "", err
 	}
 	why, _, err := claimRefusal(&c, store, ctx.storeFlag)
 	switch {
 	case err != nil:
-		return nil, nil, "", false, err
+		return nil, nil, "", err
 	case len(why) == 0:
 		form := claimForm(c)
-		return &form, nil, "", true, nil
+		return &form, nil, "", nil
 	case c.definite:
-		return nil, why, "", true, nil
+		return nil, why, "", nil
 	case len(out.Certainty.NextSteps) > 0:
-		return nil, why, strings.Join(out.Certainty.NextSteps, " "), false, nil
+		return nil, why, strings.Join(out.Certainty.NextSteps, " "), nil
 	}
-	return nil, why, rerun + " and follow its certainty.nextSteps", false, nil
+	return nil, why, rerun + " and follow its certainty.nextSteps", nil
 }
 
 func packChecklist(ticket string) []string {
@@ -295,22 +294,19 @@ func runClaimPack(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if l != nil {
+		defer l.close()
+	}
 	ids := logStations(l, stations)
 	var legs map[string]string
 	if p != nil {
 		legs = ids.legs(*p)
 	}
 	trips, err := packTrips(l, legs, since, until)
-	if l != nil {
-		// The fresh checks below write what they see to the log; a read held open would block them.
-		l.close()
-	}
 	if err != nil {
 		return nil, err
 	}
 	ctx := d.context(storeFlag)
-	// Trips whose fresh check does not settle them count in neither section.
-	unsettled := map[tripID]string{}
 	for _, t := range trips {
 		skip := packSkip{Date: t.date, From: t.route.from, To: t.route.to, Dep: t.route.dep, Leg: t.leg, Track: trackLongDelay, Log: t.status}
 		scan := "rerun `" + scanCommand(t.date, t.route, storeFlag) + "` and follow its nextStep"
@@ -327,12 +323,9 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		case !t.reached: // confirmed, its scan not settled
 			skip.Reasons, skip.NextStep = []string{"the scan result is not definite, so the delay may still reach 60 minutes"}, scan
 		default:
-			form, why, next, settled, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
+			form, why, next, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
 			if err != nil {
 				return nil, err
-			}
-			if !settled {
-				unsettled[tripID{t.date, ids.routeID(t.route)}] = "claim pack's fresh check of it is not definite: " + strings.Join(why, "; ")
 			}
 			if form != nil {
 				pack.Occasional = append(pack.Occasional, *form)
@@ -356,14 +349,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		} else if err != nil {
 			return nil, err
 		}
-		// Read after the fresh checks, so the tally holds each scan against what they saw too.
-		if l, err = stations.openLog(false); err != nil {
-			return nil, err
-		}
-		if l != nil {
-			defer l.close()
-		}
-		r, err := computeTally(l, c, legs, since, until, today, storeFlag, unsettled)
+		r, err := computeTally(l, c, legs, since, until, today, storeFlag)
 		if err != nil {
 			return nil, err
 		}

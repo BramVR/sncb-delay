@@ -171,11 +171,10 @@ func windowEnd(date, hhmm string) int64 {
 // window. nearest is what to show when the window holds no departure; irailFailure is set when
 // iRail failed and the minutes come from the store alone, gap when paging could not reach every minute.
 // pageErr is the iRail failure on a date the store lacks: what to return when nothing is left to check.
-// listing is every journey the pages list: each minute's check holds its plan against them (judgePlan).
-func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest, listing []Journey, irailFailure, gap string, pageErr, err error) {
+func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes []string, nearest []Journey, irailFailure, gap string, pageErr, err error) {
 	day, err := ctx.day(q.date)
 	if err != nil {
-		return nil, nil, nil, "", "", nil, err
+		return nil, nil, "", "", nil, err
 	}
 	found := newSet()
 	inWindow := func(ms int64) bool {
@@ -188,7 +187,7 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		if err != nil {
 			ce, isIrail := asCliError(err, "irail_error")
 			if !isIrail {
-				return nil, nil, nil, "", "", nil, err
+				return nil, nil, "", "", nil, err
 			}
 			// With the day, Infrabel still lists the trains. Without it, the departures of earlier pages
 			// (and any the travel log confirms) are still checked, each on its own request.
@@ -202,7 +201,6 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 		if nearest == nil {
 			nearest = c.Journeys
 		}
-		listing = append(listing, c.Journeys...)
 		last := int64(math.MinInt64)
 		for _, j := range c.Journeys {
 			ms := fromIso(j.Legs[0].From.Planned)
@@ -248,13 +246,13 @@ func windowMinutes(q checkQuery, w departureWindow, ctx *checkContext) (minutes 
 	}
 	minutes = found.values()
 	slices.Sort(minutes)
-	return minutes, nearest, listing, irailFailure, gap, pageErr, nil
+	return minutes, nearest, irailFailure, gap, pageErr, nil
 }
 
 // checkEach runs a direct check of every departure in the window, in departure order. A minute whose
 // check finds no departure is dropped; any other error stays as that candidate's result.
 func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []string) (windowChecks, error) {
-	minutes, nearest, listing, irailFailure, gap, pageErr, err := windowMinutes(q, w, ctx)
+	minutes, nearest, irailFailure, gap, pageErr, err := windowMinutes(q, w, ctx)
 	if err != nil {
 		return windowChecks{}, err
 	}
@@ -272,7 +270,7 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []s
 	cands := []candidateCheck{}
 	for _, m := range minutes {
 		one := q
-		one.dep, one.seen = m, listing
+		one.dep = m
 		c, err := checkTrip(one, ctx)
 		var ce *CliError
 		if err != nil {
@@ -342,7 +340,7 @@ func confirmedInWindow(c *catalog, from, to string, w departureWindow, since, un
 	return out, nil
 }
 
-// readLogs sets each candidate's travel-log status; check never creates the log.
+// readLogs sets each candidate's travel-log status; check only reads the log, never creates it.
 func readLogs(c *catalog, date string, q checkQuery, cands []candidateCheck) error {
 	l, err := c.openLog(false)
 	if err != nil || l == nil {
@@ -374,14 +372,6 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 	}
 	if err := readLogs(ctx.catalog, q.date, q, found.cands); err != nil {
 		return nil, err
-	}
-	// Each candidate as the travel log reads now that all are checked, not as it read when its turn came.
-	for _, c := range found.cands {
-		if c.check != nil {
-			if err := ctx.rejudge(c.check); err != nil {
-				return nil, err
-			}
-		}
 	}
 	if c := resolveWindow(found); c != nil {
 		if c.err != nil {

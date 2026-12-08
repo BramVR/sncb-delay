@@ -86,14 +86,9 @@ exit 0
   "delayMinutes": 62,
   "delaySeconds": 3720,
   "certainty": {
-    "definite": false,
-    "reasons": [
-      "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40); the plan is IC 1001 (planned arrival 08:30), and the traveller may have been booked on it instead"
-    ],
-    "nextSteps": [
-      "Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train FIRSTTRAIN` and rerun."
-    ],
-    "planOpen": true
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
   },
   "missedConnections": [
     {

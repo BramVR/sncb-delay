@@ -171,6 +171,6 @@ exit 0
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv).",
     "IC 1001 not in Infrabel data for 2026-12-01: did not run or did not stop; treated as canceled.",
     "Official arrival 09:32:00 against planned 08:30:00: 62 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
-    "Planned on ic1001, the train --train names: of the connections departing at 08:00, the earliest planned arrival that includes it."
+    "Planned on ic1001, the train --train names: of the connections departing at 08:00, the earliest planned arrival that starts on it."
   ]
 }

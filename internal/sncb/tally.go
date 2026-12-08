@@ -55,7 +55,6 @@ type tallyTrip struct {
 	scanned       bool
 	actualArrival *string
 	train         string // the train log confirm --train named
-	unsettled     string // why a fresh check of it (claim pack's) does not settle it, "" for none
 }
 
 func (t tallyTrip) route() route { return route{t.From, t.To, t.Dep} }
@@ -104,8 +103,6 @@ func classifyTally(t tallyTrip) (tallyClass, string) {
 	switch {
 	case !t.scanned:
 		return unknownTrip, "confirmed in the travel log but never scanned"
-	case t.unsettled != "":
-		why = t.unsettled
 	case !t.Certainty.Definite:
 		why = "the scan result is not definite"
 	case t.DelayMinutes == nil:
@@ -320,8 +317,8 @@ func profileCorridor(p profile, ids stationIDs, storeFlag *string) (corridor, ma
 }
 
 // corridorTrips lists the corridor's scanned trips and its confirmed trips never scanned, in date
-// and departure order. Skipped trips are left out. unsettled says why a fresh check leaves a trip open.
-func corridorTrips(l *travelLog, c corridor, legs map[string]string, since, until string, unsettled map[tripID]string) ([]tallyTrip, error) {
+// and departure order. Skipped trips are left out.
+func corridorTrips(l *travelLog, c corridor, legs map[string]string, since, until string) ([]tallyTrip, error) {
 	trips := []tallyTrip{}
 	if l == nil {
 		return trips, nil
@@ -338,7 +335,7 @@ func corridorTrips(l *travelLog, c corridor, legs map[string]string, since, unti
 		trips = append(trips, tallyTrip{
 			Date: s.date, Leg: legs[s.key], From: s.route.from, To: s.route.to, Dep: s.route.dep, Log: s.status,
 			DelayMinutes: s.delayMinutes, DelaySeconds: s.delaySeconds, Certainty: definiteOnly{s.definite},
-			key: s.key, outbound: outbound, scanned: true, actualArrival: s.actualArrival, train: s.train, unsettled: unsettled[tripID{s.date, s.key}],
+			key: s.key, outbound: outbound, scanned: true, actualArrival: s.actualArrival, train: s.train,
 		})
 	}
 	entries, err := l.entries(since, until)
@@ -381,7 +378,7 @@ func runTally(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := computeTally(l, c, legs, since, until, today, storeFlag, nil)
+	r, err := computeTally(l, c, legs, since, until, today, storeFlag)
 	if err != nil {
 		return nil, err
 	}
@@ -413,15 +410,14 @@ type tallyResult struct {
 	unknown    []tallyFollowUp
 }
 
-// computeTally counts the corridor's frequent delays dated since through until; a trip unsettled names
-// (claim pack's fresh check left it open) counts as unknown.
-func computeTally(l *travelLog, c corridor, legs map[string]string, since, until, today string, storeFlag *string, unsettled map[tripID]string) (tallyResult, error) {
+// computeTally counts the corridor's frequent delays dated since through until.
+func computeTally(l *travelLog, c corridor, legs map[string]string, since, until, today string, storeFlag *string) (tallyResult, error) {
 	// A day either side of the range, so a pair across a range boundary is seen.
 	after := addDays(until, 1)
 	if len(after) > len(until) {
 		after = until // 9999-12-31: year 10000 would sort before every date
 	}
-	trips, err := corridorTrips(l, c, legs, addDays(since, -1), after, unsettled)
+	trips, err := corridorTrips(l, c, legs, addDays(since, -1), after)
 	if err != nil {
 		return tallyResult{}, err
 	}

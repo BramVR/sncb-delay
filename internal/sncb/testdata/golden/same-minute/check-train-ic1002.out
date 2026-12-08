@@ -130,6 +130,6 @@ exit 0
   ],
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv).",
-    "Planned on IC 1002, the train --train names: of the connections departing at 08:00, the earliest planned arrival that includes it."
+    "Planned on IC 1002, the train --train names: of the connections departing at 08:00, the earliest planned arrival that starts on it."
   ]
 }

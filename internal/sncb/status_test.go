@@ -234,7 +234,7 @@ func TestStatusLegacyDefiniteScanWithoutDelaySettlesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := l.saveScans(outward, scanAttempts{checked: withPlan([]scanRecord{{"2026-12-04", nil, true, false, nil, nil, "", rulesVersion, sighting{}}})}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(outward, scanAttempts{checked: []scanRecord{{"2026-12-04", nil, true, false, nil, nil, "", rulesVersion}}}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 	l.close()

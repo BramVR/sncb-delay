@@ -61,8 +61,8 @@ exit 0
       "weekday": "tue",
       "status": "unknown",
       "log": "confirmed",
-      "reason": "no connection from Antwerpen-Berchem to Lier departing at 08:00 on 2026-12-01 includes IC 9999, the train the travel log (log confirm --train) names, nor do the trains taken (IC 1002); leaving then: IC 1001, IC 1002",
-      "nextStep": "If the travel log names the wrong train, run `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train TRAIN` with the train taken, then rerun."
+      "reason": "no connection from Antwerpen-Berchem to Lier departing at 08:00 on 2026-12-01 starts on IC 9999, the train the travel log (log confirm --train) names; first trains leaving then: IC 1001, IC 1002",
+      "nextStep": "If the travel log names the wrong train, run `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train FIRSTTRAIN` with the first train on your ticket, then rerun."
     }
   ],
   "attribution": [

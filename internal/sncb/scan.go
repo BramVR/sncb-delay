@@ -244,7 +244,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
 		}
-		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.MinTransfer, false, nil, nil}
+		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.MinTransfer, false, nil}
 		d := scannedDate{date: date}
 		var err error
 		if q.Window != nil {
@@ -289,7 +289,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
 			default:
-				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, trainKey(c.check.Query.Train), c.check.RulesVersion, sightingOf(Journey{c.check.Planned.Legs})})
+				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, trainKey(c.check.Query.Train), c.check.RulesVersion})
 			}
 		}
 	}
@@ -305,27 +305,21 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 // log it labels the day with, so the check measured another train than the one logged now. The row it
 // saves keeps the check's train, so later reads see it as stale too.
 func trainMoved(c *CheckOutput, entry logEntry) string {
-	logged := ""
+	logged, planned := "", c.Query.Train
 	if entry.Status == logConfirmed {
 		logged = entry.Train
 	}
-	return logMoved(c.Query.Train, logged, "this scan's check", "scan")
-}
-
-// doubted says why a definite check of a trip is not when held against what was seen leaving its plan's
-// minute now (seen): a check running beside this one may have seen a train this one's replies left out.
-func doubted(c *CheckOutput, seen func(sighting) []sighting, storeFlag *string) openPlan {
-	if !c.Certainty.Definite {
-		return openPlan{}
+	if trainKey(logged) == trainKey(planned) {
+		return ""
 	}
-	plan := sightingOf(Journey{c.Planned.Legs})
-	train := namedTrain{}
-	if c.Query.Train != "" {
-		train = namedTrain{c.Query.Train, logTrainSource, trainFromLog}
+	now, on := "no train", "named no train"
+	if logged != "" {
+		now = logged
 	}
-	r := route{c.Query.From, c.Query.To, c.Query.Dep}
-	step := fmt.Sprintf("Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `%s --train FIRSTTRAIN` and rerun.", logCommand("confirm", c.Query.Date, r, storeFlag))
-	return doubtPlan(plan, train.name, seen(plan)).explain(c.Query.Date, c.Query.Dep, c.Planned.Legs[0].From.Station.Name, plan, train, step)
+	if planned != "" {
+		on = "planned on " + planned
+	}
+	return fmt.Sprintf("the travel log names %s for this trip now, but this scan's check %s: the log changed while scan ran", now, on)
 }
 
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
@@ -354,12 +348,10 @@ func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *check
 			entry := logged.entry(r, d.date)
 			c.log = entry.Status
 			// Before any candidate is projected, counted or resolved: a check of a train the log no longer
-			// names settles nothing, nor one whose plan what was seen leaving its minute now leaves open.
+			// names settles nothing.
 			if c.check != nil {
 				if moved := trainMoved(c.check, entry); moved != "" {
 					c.check, c.err = nil, cliError("train_moved", moved, KV{"nextSteps", []string{"rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}})
-				} else if open := doubted(c.check, logged.held, ctx.storeFlag); len(open.reasons) > 0 {
-					c.check, c.err = nil, cliError("plan_open", strings.Join(open.reasons, "; "), KV{"nextSteps", open.steps})
 				}
 			}
 		}

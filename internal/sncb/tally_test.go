@@ -24,7 +24,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 	defer l.close()
 	var scans []scanRecord
 	for _, date := range dates {
-		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), "", rulesVersion, sighting{}}
+		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), "", rulesVersion}
 		if arrival != "" {
 			rec.actualArrival = ptr(toIso(brusselsToEpochSeconds(date, arrival) * 1000))
 		}
@@ -35,7 +35,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 			}
 		}
 	}
-	if err := l.saveScans(r, scanAttempts{checked: withPlan(scans)}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -48,21 +48,9 @@ func seedScan(t *testing.T, d Deps, r route, rec scanRecord) {
 		t.Fatal(err)
 	}
 	defer l.close()
-	if err := l.saveScans(r, scanAttempts{checked: withPlan([]scanRecord{rec})}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// withPlan gives each record without one a plan, as scan saves with every check result: a row without
-// its plan's facts settles nothing.
-func withPlan(recs []scanRecord) []scanRecord {
-	for i := range recs {
-		if recs[i].plan.departure == "" {
-			at := recs[i].date + "T08:00:00+01:00"
-			recs[i].plan = sighting{train: "irail BE.NMBS.IC1", name: "IC 1", departure: at, arrival: at, trains: "IC 1"}
-		}
-	}
-	return recs
 }
 
 func listOf(t *testing.T, doc map[string]any, field string) []map[string]any {

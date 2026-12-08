@@ -86,14 +86,9 @@ exit 0
   "delayMinutes": 40,
   "delaySeconds": 2400,
   "certainty": {
-    "definite": false,
-    "reasons": [
-      "another train leaves Antwerpen-Berchem at 10:00 too: IC 9201 (planned arrival 10:15); the plan is L 9203 (planned arrival 10:40), and the traveller may have been booked on it instead"
-    ],
-    "nextSteps": [
-      "Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `sncb-delay log confirm --date 2026-12-02 --from Antwerpen-Berchem --to Lier --dep 10:00 --train FIRSTTRAIN` and rerun."
-    ],
-    "planOpen": true
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
   },
   "missedConnections": [],
   "fastestAlternative": {

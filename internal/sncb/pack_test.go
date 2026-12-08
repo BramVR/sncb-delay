@@ -157,7 +157,7 @@ func TestPackFrequentBundle(t *testing.T) {
 	seedTrips(t, d, route{"Turnhout", "Puurs", "19:21"}, logConfirmed, 35, "21:00:00", "2026-04-15")
 	mustRun(t, append([]string{"log", "confirm", "--date", "2026-04-03", "--train", "IC 2107"}, fixtureTrip...), d, 0)
 	// A scan before the train was logged settles nothing for it; rescanned, it planned on IC 2107.
-	seedScan(t, d, route{"Puurs", "Turnhout", "17:06"}, scanRecord{"2026-04-03", ptr(35), true, false, ptr(toIso(brusselsToEpochSeconds("2026-04-03", "19:13:00") * 1000)), ptr(int64(35 * 60)), "IC2107", rulesVersion, sighting{}})
+	seedScan(t, d, route{"Puurs", "Turnhout", "17:06"}, scanRecord{"2026-04-03", ptr(35), true, false, ptr(toIso(brusselsToEpochSeconds("2026-04-03", "19:13:00") * 1000)), ptr(int64(35 * 60)), "IC2107", rulesVersion})
 
 	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
 	f := doc["frequent"].(map[string]any)
@@ -285,8 +285,9 @@ func TestPackSkipsUnconfirmedAndUncertain(t *testing.T) {
 	}
 }
 
-// A confirmed trip whose log names a train neither planned nor taken in the check gets no form: the
-// log or the check is wrong. A logged train in either list, spelt in any case or spacing, keeps it.
+// A confirmed trip whose log names a train no connection leaving --dep starts on gets no form: check
+// plans on the booked first train, and a later train of the plan or one taken is none. The first train,
+// spelt in any case or spacing, keeps it.
 func TestPackLoggedTrain(t *testing.T) {
 	d := depsAt(t, packDeps(t, nil), "2026-11-20T09:00:00+01:00")
 	pack := func(train string) map[string]any {
@@ -298,27 +299,21 @@ func TestPackLoggedTrain(t *testing.T) {
 	if code := Main(checkArgs, d, &saved); code != 0 {
 		t.Fatalf("check: exit %d\n%s", code, saved.String())
 	}
-	want := claimFormOf(t, d, checkArgs[1:])
-	for _, train := range []string{"IC 4238", "ic  4238", "IC4238"} { // planned; planned, other spellings
+	want := claimFormOf(t, d, append(checkArgs[1:], "--train", "S32 2567"))
+	for _, train := range []string{"S32 2567", "s32  2567", "S322567"} { // the first train, in other spellings
 		if doc := pack(train); !reflect.DeepEqual(doc["occasional"], []any{want}) || len(listOf(t, doc, "skipped")) != 0 {
 			t.Errorf("train %q: %v", train, doc)
 		}
 	}
-	// S32 2367 is only among the trains taken: a reroute and a booked transfer look alike, and neither says
-	// which train leaving 17:06 the traveller was booked on, so the pack lists the trip, not a form. The
-	// log names the booked train: log confirm --train S32 2567 or IC 4238.
-	doc := pack("S32 2367")
-	skipped := listOf(t, doc, "skipped")
-	if len(doc["occasional"].([]any)) != 0 || len(skipped) != 1 || !reasonsContain(skipped[0]["reasons"], "S32 2367, the train the travel log (log confirm --train) names, is among the trains taken") {
-		t.Errorf("logged S32 2367: %v", doc)
-	}
-	// check plans on the logged train: one neither leaving 17:06 nor taken is no trip of this check's.
-	doc = pack("IC 9999")
-	skipped = listOf(t, doc, "skipped")
-	if len(doc["occasional"].([]any)) != 0 || len(skipped) != 1 || skipped[0]["date"] != "2026-10-07" ||
-		!reflect.DeepEqual(skipped[0]["reasons"], []any{"no connection from Puurs to Turnhout departing at 17:06 on 2026-10-07 includes IC 9999, the train the travel log (log confirm --train) names, nor do the trains taken (S32 2367, IC 4239); leaving then: S32 2567 + IC 4238"}) ||
-		skipped[0]["nextStep"] != "rerun `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket single` and follow its advice" {
-		t.Errorf("logged IC 9999: %v", doc)
+	// IC 4238 is the plan's second train, S32 2367 one taken, IC 9999 none of them: no plan starts on any.
+	for _, train := range []string{"IC 4238", "S32 2367", "IC 9999"} {
+		doc := pack(train)
+		skipped := listOf(t, doc, "skipped")
+		if len(doc["occasional"].([]any)) != 0 || len(skipped) != 1 || skipped[0]["date"] != "2026-10-07" ||
+			!reflect.DeepEqual(skipped[0]["reasons"], []any{"no connection from Puurs to Turnhout departing at 17:06 on 2026-10-07 starts on " + train + ", the train the travel log (log confirm --train) names; first trains leaving then: S32 2567"}) ||
+			skipped[0]["nextStep"] != "rerun `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket single` and follow its advice" {
+			t.Errorf("logged %s: %v", train, doc)
+		}
 	}
 	if got := mustRun(t, checkArgs, d, 2); errorCode(got) != "no_matching_train" {
 		t.Errorf("check with IC 9999 logged: %v", got)
@@ -343,11 +338,6 @@ func TestPackSameMinuteLoggedTrain(t *testing.T) {
 	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
 	dates := []string{"--since", ttDate, "--until", ttDate}
 	confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
-	mustRun(t, confirm, d, 0)
-	mustRun(t, onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate), d, 0)
-	if doc := mustRun(t, append([]string{"claim", "pack"}, dates...), d, 0); len(doc["occasional"].([]any)) != 0 || len(listOf(t, doc, "skipped")) != 1 {
-		t.Errorf("no train logged: %v", doc)
-	}
 	mustRun(t, append(confirm, "--train", "IC 1002"), d, 0)
 	mustRun(t, onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate), d, 0)
 	doc := mustRun(t, append([]string{"claim", "pack"}, dates...), d, 0)
@@ -393,10 +383,4 @@ func mustText(t *testing.T, d Deps, args ...string) string {
 		t.Fatalf("%v: exit %d\n%s", args, code, out.String())
 	}
 	return out.String()
-}
-
-// reasonsContain reports whether some reason in a decoded JSON list contains part.
-func reasonsContain(list any, part string) bool {
-	items, _ := list.([]any)
-	return slices.ContainsFunc(items, func(r any) bool { s, _ := r.(string); return strings.Contains(s, part) })
 }

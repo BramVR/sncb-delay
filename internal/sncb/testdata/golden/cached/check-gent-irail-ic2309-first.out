@@ -86,14 +86,9 @@ exit 0
   "delayMinutes": 2,
   "delaySeconds": 149,
   "certainty": {
-    "definite": false,
-    "reasons": [
-      "another train leaves Gent-Sint-Pieters at 11:41 too: IC 2309 (planned arrival 12:32); the plan is IC 2810 (planned arrival 12:22), and the traveller may have been booked on it instead"
-    ],
-    "nextSteps": [
-      "Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `sncb-delay log confirm --date 2026-09-09 --from Gent-Sint-Pieters --to Brussel-Noord --dep 11:41 --train FIRSTTRAIN` and rerun."
-    ],
-    "planOpen": true
+    "definite": true,
+    "reasons": [],
+    "nextSteps": []
   },
   "missedConnections": [],
   "fastestAlternative": null,
