@@ -204,6 +204,28 @@ func TestStatusProfileKeepsAlternateDepartures(t *testing.T) {
 	}
 }
 
+// A definite scan settles a trip only when it is provably the trip's train: a saved scan names no
+// train, so a trip logged with --train keeps its reminder; one logged without a train is settled.
+func TestStatusDefiniteScanSettlesOnlyAnUnnamedTrain(t *testing.T) {
+	d := statusDeps(t)
+	mustRun(t, []string{"log", "confirm", "--date", "2026-12-04", "--from", outward.from, "--to", outward.to, "--dep", outward.dep, "--train", "IC 1002"}, d, 0)
+	mustRun(t, []string{"log", "confirm", "--date", "2026-12-04", "--from", back.from, "--to", back.to, "--dep", back.dep}, d, 0)
+	seedLog(t, d, outward, logUnlogged, 75, true, "2026-12-04") // scans only; the trips stay as confirmed above
+	seedLog(t, d, back, logUnlogged, 75, true, "2026-12-04")
+	items := listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow")
+	if got := certificateKeys(items); !reflect.DeepEqual(got, []string{"2026-12-04 Alpha>Beta"}) {
+		t.Fatalf("certificateWindow: %v", got)
+	}
+	it := items[0]
+	if !reflect.DeepEqual(it["fieldsToEnter"], map[string]any{"date": "2026-12-04", "train": "IC 1002"}) ||
+		!strings.HasSuffix(it["reason"].(string), "; its definite check in the travel log names no train, so it does not show that it covers IC 1002, the train you logged") {
+		t.Errorf("named train: %v", it)
+	}
+	if step := toStrings(it["nextSteps"])[0]; step != "Run `sncb-delay check --date 2026-12-04 --from Alpha --to Beta --dep 08:00` first: if it is definite and its trainsTaken include IC 1002, no certificate is needed." {
+		t.Errorf("first step: %s", step)
+	}
+}
+
 // statusFixture: a weekday profile with two legs, a weekend trip outside it, and the travel log
 // entries and scans that rule trips in or out of the certificate window.
 func statusFixture(t *testing.T) Deps {

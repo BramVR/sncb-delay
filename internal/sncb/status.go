@@ -260,9 +260,13 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 	items := []certificateItem{}
 	for _, t := range trips {
 		day := coverage[t.item.Date]
+		// A definite scan settles the trip only when it is provably the trip's train. check refuses a
+		// minute with two departures (ambiguous_departure), so a definite scan is that minute's one
+		// train: the trip's, unless the traveller logged a train, which a saved scan cannot be tied to.
+		unmatched := t.definite && len(t.item.Trains) > 0
 		// The spring-forward hour never happens, so no train left then and check rejects the time,
 		// whichever source (profile, log confirm, scan) named it.
-		if t.item.Log == logSkipped || t.definite || len(brusselsInstants(t.item.Date, t.item.Dep)) == 0 {
+		if t.item.Log == logSkipped || (t.definite && !unmatched) || len(brusselsInstants(t.item.Date, t.item.Dep)) == 0 {
 			continue
 		}
 		it := t.item
@@ -287,7 +291,10 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 			actuals, ingest = fmt.Sprintf("Infrabel published %s around %s but it is not ingested", month, expectedPublication(month)), "sncb-delay ingest --month "+month+storeArg
 		}
 		check := "no check of this trip in the travel log"
-		if t.scanned {
+		switch {
+		case unmatched:
+			check = fmt.Sprintf("its definite check in the travel log names no train, so it does not show that it covers %s, the train you logged", train)
+		case t.scanned:
 			check = "its check in the travel log is not definite"
 		}
 		if day.State == dayPresent {
@@ -303,6 +310,8 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 			command += " --price " + numString(*t.price)
 		}
 		switch {
+		case unmatched:
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` first: if it is definite and its trainsTaken include %s, no certificate is needed.", command, storeArg, train))
 		case day.State == dayPresent:
 			scanHint := ""
 			if it.Profile != "" {
