@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strconv"
@@ -142,7 +143,8 @@ func TestNamedTrainOnlyInALaterReplyIsNotPlanned(t *testing.T) {
 // Finding 4: the reply for 08:00 lists IC 1001 + IC 1002 via Herentals; IC 1003, the traveller's booked
 // connection from Herentals, shows only in the reply at Herentals, where IC 1001's delay sends them onto
 // it. Among the trains taken, IC 1003 looks like a reroute; it may be the booking. The result is open,
-// and asks for the first train booked. With the reply listing IC 1001 + IC 1003, that is the plan: 59.
+// and asks for the first train booked. Round 5: with the reply listing IC 1001 + IC 1003 too, a later
+// train still chooses no plan (it may be the reroute off IC 1001 + IC 1002), so the result stays open.
 func TestNamedTransferOnlyAtTheTransferStation(t *testing.T) {
 	a := ttLeg("IC 1001", ttTrip.from, "Herentals", "08:00", "08:15", 1200)
 	y, x := ttLeg("IC 1002", "Herentals", ttTrip.to, "08:20", "08:35", 120), ttLeg("IC 1003", "Herentals", ttTrip.to, "08:40", "08:55", 3540)
@@ -166,7 +168,7 @@ func TestNamedTransferOnlyAtTheTransferStation(t *testing.T) {
 	}
 	booked = true
 	_, doc, _ = ttCheck(t, d, ttTrip, "--train", "IC 1003")
-	if definite, reasons := certaintyOfDoc(doc); !definite || doc["delayMinutes"] != 59.0 {
+	if definite, reasons := certaintyOfDoc(doc); definite || !isPlanOpen(doc) || !strings.Contains(fmt.Sprint(doc["certainty"]), "--train naming the first train you were booked on") {
 		t.Errorf("booked connection listed: delay %v, definite %v %q", doc["delayMinutes"], definite, reasons)
 	}
 }

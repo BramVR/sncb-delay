@@ -6,6 +6,7 @@ package sncb
 // (traveller_train_test.go and plan_open_test.go have the helpers).
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,5 +28,35 @@ func TestTrainsSharingANumberAreTwoTrains(t *testing.T) {
 	_, doc, _ = ttCheck(t, d, ttTrip, "--train", "IC 1001")
 	if definite, reasons := certaintyOfDoc(doc); !definite || doc["delayMinutes"] != 62.0 {
 		t.Errorf("--train IC 1001: delay %v, definite %v %q", doc["delayMinutes"], definite, reasons)
+	}
+}
+
+// Finding 5: the reply for 08:00 lists IC 1001 + IC 1002 (due 08:35) and IC 1001 + IC 1003 (due 08:45)
+// via Herentals; IC 1001's delay sends the traveller onto IC 1003. Named, IC 1003 chose the 08:45
+// itinerary: a definite 52 where the booked one is 62. A later train names no plan, booked or a
+// reroute: the plan is the earliest arrival, IC 1001 + IC 1002, open until the first train is named.
+func TestNamedLaterTrainChoosesNoPlan(t *testing.T) {
+	a := ttLeg("IC 1001", ttTrip.from, "Herentals", "08:00", "08:15", 1200)
+	x, y := ttLeg("IC 1002", "Herentals", ttTrip.to, "08:20", "08:35", 120), ttLeg("IC 1003", "Herentals", ttTrip.to, "08:40", "08:45", 3120)
+	d := ttIrail(ttDeps(t), func(from string) []any {
+		if from == ttStations["Herentals"].id {
+			return []any{ttConnection(x), ttConnection(y)}
+		}
+		return []any{ttConnection(a, x), ttConnection(a, y)}
+	})
+	code, doc, raw := ttCheck(t, d, ttTrip, "--train", "IC 1003")
+	definite, reasons := certaintyOfDoc(doc)
+	if code != 0 || definite || !isPlanOpen(doc) || !slices.Equal(plannedTrains(doc), []string{"IC 1001", "IC 1002"}) ||
+		!strings.Contains(reasons, "IC 1003, the train --train names, is among the trains taken (IC 1001, IC 1003) but not on the plan, IC 1001 + IC 1002") {
+		t.Errorf("--train IC 1003: exit %d, plan %v, delay %v, definite %v %q", code, plannedTrains(doc), doc["delayMinutes"], definite, reasons)
+	}
+	if got := claimOf(t, d, raw); got != 3 {
+		t.Errorf("claim: exit %d, want 3", got)
+	}
+	for _, named := range []string{"IC 1001", "IC 1002"} {
+		_, doc, _ = ttCheck(t, d, ttTrip, "--train", named)
+		if definite, reasons := certaintyOfDoc(doc); !definite || doc["delayMinutes"] != 62.0 {
+			t.Errorf("--train %s: delay %v, definite %v %q", named, doc["delayMinutes"], definite, reasons)
+		}
 	}
 }

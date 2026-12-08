@@ -376,17 +376,12 @@ const derivedBasis = "infrabel-planned"
 // selectPlan picks the plan among the journeys leaving the --dep minute that the reply for --dep and
 // Infrabel's planned times list, the reply first: Infrabel's planned times plan only when the reply has
 // none that qualifies. A named train that is some journey's first train plans on the earliest arrival
-// starting on it; one only a later leg names, on the earliest carrying it; one on none, as if unnamed.
+// starting on it. Any other plans as if unnamed: a later train does not say which connection the
+// traveller was booked on.
 func selectPlan(q checkQuery, train string, seen []sighting) (*sighting, error) {
 	match := func(Journey) bool { return true }
-	has := func(f func(Journey, string) bool) bool {
-		return train != "" && slices.ContainsFunc(seen, func(s sighting) bool { return f(s.journey, train) })
-	}
-	switch {
-	case has(startsOn):
+	if train != "" && slices.ContainsFunc(seen, func(s sighting) bool { return startsOn(s.journey, train) }) {
 		match = func(j Journey) bool { return startsOn(j, train) }
-	case has(carries):
-		match = func(j Journey) bool { return carries(j, train) }
 	}
 	for _, derived := range []bool{false, true} {
 		var tier []Journey
@@ -413,12 +408,12 @@ type openPlan struct {
 }
 
 // judgePlan holds the plan against every journey a source listed leaving its origin (the same station,
-// however spelled) in the --dep wall minute, at either UTC offset. Only the traveller's named train
-// settles which first train they took: the result can be definite only when the named train is the
-// plan's first train, or when one first train at one instant leaves then and the traveller named none
-// or one the plan carries later; and the plan must be the earliest planned arrival on that first train
-// (with the named train) any iRail reply lists. unseen: the named train is on no journey leaving then
-// and not among the trains taken.
+// however spelled) in the --dep wall minute, at either UTC offset. Only the traveller's named first
+// train settles which first train they took: the result can be definite only when the named train is
+// the plan's first train, or when one first train at one instant leaves then and the traveller named
+// none or one the plan carries later; and the plan must be the earliest planned arrival on that first
+// train any iRail reply lists. unseen: the named train is on no journey leaving then and not among the
+// trains taken.
 func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, seen []sighting, sameStation func(a, b StationRef) bool, storeFlag *string) (open openPlan, unseen bool) {
 	first := plan.Legs[0]
 	origin, offset := first.From.Station, first.From.Planned[19:]
@@ -436,18 +431,24 @@ func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, see
 	confirm := logCommand("confirm", q.date, route{q.from, q.to, q.dep}, storeFlag)
 	if named != "" && !carries(plan, named) {
 		switch {
-		// Only a reply check got after it planned lists it leaving then: the plan never saw it.
-		case slices.ContainsFunc(leaving, func(s sighting) bool { return carries(s.journey, named) }):
+		// Only a reply check got after it planned lists it first leaving then: the plan never saw it.
+		case slices.ContainsFunc(leaving, func(s sighting) bool { return startsOn(s.journey, named) }):
 			open.reasons = append(open.reasons, fmt.Sprintf("a connection with %s, the train %s names, leaves %s at %s in a reply check got after it planned, not in the reply for %s, so the plan, %s, does not include it",
 				named, train.source, origin.Name, q.dep, q.dep, strings.Join(trainsOf(plan.Legs), " + ")))
 			open.steps = append(open.steps, fmt.Sprintf("Get the delay certificate for the train you took (%s, about 7 days back).", delayCertificateURL))
-		case slices.ContainsFunc(taken, func(t string) bool { return trainKey(t) == trainKey(named) }):
+		// A later train, booked or a reroute, chooses no plan: only the first train booked says which.
+		case slices.ContainsFunc(taken, func(t string) bool { return trainKey(t) == trainKey(named) }),
+			slices.ContainsFunc(leaving, func(s sighting) bool { return carries(s.journey, named) }):
 			step := fmt.Sprintf("Rerun check with --train naming the first train you were booked on, leaving %s at %s (your ticket shows it).", origin.Name, q.dep)
 			if train.kind == trainFromLog {
 				step = fmt.Sprintf("Run `%s --train FIRSTTRAIN` naming the first train you were booked on, leaving %s at %s (your ticket shows it), then rerun.", confirm, origin.Name, q.dep)
 			}
-			open.reasons = append(open.reasons, fmt.Sprintf("%s, the train %s names, is among the trains taken (%s) but not on the plan, %s: a reroute and a booked transfer look alike, and neither says which train leaving %s at %s the traveller was booked on",
-				named, train.source, takenList(taken), strings.Join(trainsOf(plan.Legs), " + "), origin.Name, q.dep))
+			where := fmt.Sprintf("a later train of another connection leaving %s at %s", origin.Name, q.dep)
+			if slices.ContainsFunc(taken, func(t string) bool { return trainKey(t) == trainKey(named) }) {
+				where = fmt.Sprintf("among the trains taken (%s)", takenList(taken))
+			}
+			open.reasons = append(open.reasons, fmt.Sprintf("%s, the train %s names, is %s but not on the plan, %s: a reroute and a booked transfer look alike, and neither says which train leaving %s at %s the traveller was booked on",
+				named, train.source, where, strings.Join(trainsOf(plan.Legs), " + "), origin.Name, q.dep))
 			open.steps = append(open.steps, step)
 		default:
 			unseen = true
@@ -498,13 +499,13 @@ func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, see
 			open.steps = append(open.steps, fmt.Sprintf("Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `%s --train FIRSTTRAIN` and rerun.", confirm))
 		}
 	}
-	// The plan is the earliest arrival on its first train (with the named train) in the reply for --dep;
+	// The plan is the earliest arrival on its first train in the reply for --dep;
 	// another iRail reply listing an earlier one means the traveller's planned itinerary may be that one.
 	// Infrabel's planned times search their own transfers, so they are no timetable itinerary here.
 	var earlier *Journey
 	for _, s := range leaving {
 		j := s.journey
-		if s.basis != derivedBasis && trainID(j.Legs[0]) == trainID(first) && j.Legs[0].From.Planned[19:] == offset && (named == "" || carries(j, named)) &&
+		if s.basis != derivedBasis && trainID(j.Legs[0]) == trainID(first) && j.Legs[0].From.Planned[19:] == offset &&
 			fromIso(j.last().To.Planned) < fromIso(plan.last().To.Planned) && (earlier == nil || fromIso(j.last().To.Planned) < fromIso(earlier.last().To.Planned)) {
 			earlier = &j
 		}
