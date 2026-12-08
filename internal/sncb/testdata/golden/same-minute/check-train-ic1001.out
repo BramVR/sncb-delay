@@ -8,6 +8,7 @@ exit 0
     "to": "Lier",
     "dep": "08:00",
     "train": "ic1001",
+    "trainSource": "flag",
     "ticket": "single",
     "minTransfer": 2,
     "offline": false

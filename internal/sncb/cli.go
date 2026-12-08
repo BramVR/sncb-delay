@@ -692,6 +692,17 @@ func parseCheck(text string) (claimable, error) {
 	if ok1 && ok2 && ok3 {
 		c.trip = &route{from, to, dep}
 	}
+	// Optional too: absent before rulesVersion 4, and when no train was named.
+	if train, has := field(raw, "query", "train"); has {
+		if c.train, ok = train.(string); !ok {
+			return claimable{}, invalid
+		}
+	}
+	if source, has := field(raw, "query", "trainSource"); has {
+		if c.trainSource, ok = source.(string); !ok {
+			return claimable{}, invalid
+		}
+	}
 	if c.departure, ok = str(planned, "departure"); !ok || !isInstantString(c.departure) {
 		return claimable{}, invalid
 	}
@@ -790,7 +801,7 @@ func runClaim(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 
-	why, logged, err := claimRefusal(c, d.store(f.str("store")), f.str("store"))
+	why, logged, err := claimRefusal(&c, d.store(f.str("store")), f.str("store"))
 	if err != nil {
 		return nil, err
 	}
@@ -847,8 +858,32 @@ func runClaim(args []string, d Deps) (any, error) {
 }
 
 // claimRefusal lists why claim must not print a form for c, and the travel-log status behind a log
-// reason ("" when the log allows the claim).
-func claimRefusal(c claimable, store string, storeFlag *string) ([]string, logStatus, error) {
+// reason ("" when the log allows the claim). A train the travel log names now that is not the one c
+// planned on makes c not definite (staleTrain), so c's certainty says so too.
+func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logStatus, error) {
+	reason, status := "", logStatus("")
+	if c.trip != nil {
+		l, err := openLog(store, false)
+		if err != nil {
+			return nil, "", err
+		}
+		if l != nil {
+			defer l.close()
+			entry, err := l.trip(c.date, *c.trip)
+			if err != nil {
+				return nil, "", err
+			}
+			if stale := staleTrain(entry, c.train, c.trainSource); stale != "" {
+				steps, _ := field(c.certainty, "nextSteps")
+				list, _ := steps.([]any)
+				c.definite, c.reasons = false, append(slices.Clone(c.reasons), stale)
+				c.certainty = Obj{{"definite", false}, {"reasons", c.reasons}, {"nextSteps", append(slices.Clone(list), "Rerun check: it plans on the train the travel log names now.")}}
+			}
+			if reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry); err != nil {
+				return nil, "", err
+			}
+		}
+	}
 	var why []string
 	switch {
 	case c.actualArrival == nil:
@@ -859,14 +894,30 @@ func claimRefusal(c claimable, store string, storeFlag *string) ([]string, logSt
 	if !c.definite {
 		why = append(why, "the result is not definite: "+strings.Join(c.reasons, "; "))
 	}
-	if c.trip == nil {
+	if reason == "" {
 		return why, "", nil
 	}
-	reason, status, err := claimLogReason(store, storeFlag, c.date, *c.trip)
-	if err != nil || reason == "" {
-		return why, "", err
-	}
 	return append(why, reason), status, nil
+}
+
+// staleTrain: a check is the train it planned on (query.train, none when not named). The trip's travel
+// log entry that confirms another train, or a check that read its train from the log (trainSource
+// "log") when the log no longer names it, means it measured a train that is not the traveller's now.
+// A train given with --train stands while the log names none: the traveller said it.
+func staleTrain(entry *logEntry, train, source string) string {
+	logged := ""
+	if entry != nil && entry.Status == logConfirmed {
+		logged = entry.Train
+	}
+	switch {
+	case logged != "" && train == "":
+		return fmt.Sprintf("the travel log now names %s for this trip, and the check named no train; rerun check", logged)
+	case logged != "" && trainKey(logged) != trainKey(train):
+		return fmt.Sprintf("the travel log now names %s for this trip, not %s, the train the check planned on; rerun check", logged, train)
+	case logged == "" && train != "" && source == trainFromLog:
+		return fmt.Sprintf("the travel log no longer names %s for this trip, the train the check read from it; rerun check", train)
+	}
+	return ""
 }
 
 // formLines are a form's key: value lines as claim --format text prints them.

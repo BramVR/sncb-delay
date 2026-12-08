@@ -208,7 +208,7 @@ func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx 
 	if err != nil {
 		return nil, nil, "", err
 	}
-	why, _, err := claimRefusal(c, store, ctx.storeFlag)
+	why, _, err := claimRefusal(&c, store, ctx.storeFlag)
 	switch {
 	case err != nil:
 		return nil, nil, "", err

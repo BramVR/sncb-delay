@@ -315,10 +315,14 @@ func TestPackLoggedTrain(t *testing.T) {
 	if got := mustRun(t, checkArgs, d, 2); errorCode(got) != "no_matching_train" {
 		t.Errorf("check with IC 9999 logged: %v", got)
 	}
-	// claim on its own does not read the logged train: a saved check stays the traveller's word.
+	// claim holds a saved check against the train logged now: this one named none, so it is not
+	// definite until check reruns; --force still prints its form.
 	d.ReadInput = func(string) (string, error) { return saved.String(), nil }
-	if got := mustRun(t, []string{"claim"}, d, 0)["form"]; !reflect.DeepEqual(got, want) {
+	if got := mustRun(t, []string{"claim"}, d, 3); !strings.Contains(errorMessage(got), "the travel log now names IC 9999 for this trip, and the check named no train") {
 		t.Errorf("claim: %v", got)
+	}
+	if got := mustRun(t, []string{"claim", "--force"}, d, 0)["form"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("claim --force: %v", got)
 	}
 }
 

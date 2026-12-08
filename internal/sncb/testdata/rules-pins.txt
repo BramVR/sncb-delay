@@ -71,11 +71,11 @@ ffd3ffa6e8312df6 nostore/price-huge-hex.out
 246443c88e480429 repeated-hour-old-file/check-s1-1974.out
 d7e0b2334c95d17c reroute-missing-departure/check.out
 24621837c0c15613 same-minute/check-irail-no-train.out
-eb64519807489fa0 same-minute/check-irail-train-ic1002.out
-5dcd3b01fe97144a same-minute/check-logged-train.out
+e4719c2ed6a21f17 same-minute/check-irail-train-ic1002.out
+a1076edead5dd82f same-minute/check-logged-train.out
 48f464afe9576a73 same-minute/check-no-train.out
-d8b1fe7abf10225b same-minute/check-train-ic1001.out
-5dcd3b01fe97144a same-minute/check-train-ic1002.out
+284a5f8ab38f6611 same-minute/check-train-ic1001.out
+73d78545a5719861 same-minute/check-train-ic1002.out
 35facdf8a0916652 ticket-validity/check-domestic-only.out
 0f2bda8daafcfa12 ticket-validity/check-no-ice-unicode-space.out
 6ecb57964281f0fc ticket-validity/check-no-ice.out

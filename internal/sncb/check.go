@@ -28,6 +28,7 @@ type QueryOut struct {
 	To          string   `json:"to"`
 	Dep         string   `json:"dep"`
 	Train       string   `json:"train,omitempty"`
+	TrainSource string   `json:"trainSource,omitempty"` // what named Train: "flag" (--train) or "log" (log confirm --train)
 	Ticket      string   `json:"ticket"`
 	PriceEur    *float64 `json:"priceEur,omitempty"`
 	MinTransfer float64  `json:"minTransfer"`
@@ -67,7 +68,9 @@ type ActualsStatus struct {
 // rulesVersion says which rules computed a check@1 document. 2: the store reads actual times in the
 // repeated autumn hour as missing. 3: a flex ticket gets the frequent-delays track. 4: the plan is the
 // traveller's train among those leaving the --dep minute, and without one named another train leaving
-// then makes the result not definite. Documents without it predate 2.
+// then makes the result not definite; query.train and query.trainSource say which train it planned on,
+// and claim holds them against the train the travel log names now (claimRefusal). Documents without it
+// predate 2.
 const rulesVersion = 4
 
 // certaintyRulesVersion is the first rulesVersion whose certainty claim trusts as computed, save the
@@ -1103,7 +1106,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	out := &CheckOutput{
 		Schema:             "sncb-delay/check@1",
 		RulesVersion:       rulesVersion,
-		Query:              QueryOut{q.date, q.from, q.to, q.dep, train.name, q.ticket, q.price, q.minTransfer, q.offline},
+		Query:              QueryOut{q.date, q.from, q.to, q.dep, train.name, train.kind, q.ticket, q.price, q.minTransfer, q.offline},
 		Planned:            PlannedOut{plan.basis, first.From.Planned, last.To.Planned, planned.Legs},
 		Actuals:            actuals,
 		MissedConnections:  ev.MissedConnections,
@@ -1163,6 +1166,7 @@ type claimable struct {
 	definite                 bool
 	reasons                  []string
 	trip                     *route // the query as the traveller gave it, for the travel log; nil when the document lacks it
+	train, trainSource       string // query.train and query.trainSource: the train check planned on, and what named it
 }
 
 type ClaimForm struct {
@@ -1211,5 +1215,5 @@ func (c *CheckOutput) claimable() claimable {
 		}
 	}
 	legs := c.Planned.Legs
-	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons, nil}
+	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons, nil, c.Query.Train, c.Query.TrainSource}
 }

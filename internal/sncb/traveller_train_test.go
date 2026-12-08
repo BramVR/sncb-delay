@@ -413,3 +413,51 @@ func TestSavedScanFollowsTheLoggedTrain(t *testing.T) {
 		t.Errorf("rescanned with no train, then IC 1002 logged: definite %v, delay %v", definite, delay)
 	}
 }
+
+// Round 3, finding 2: a saved check is the train it planned on. Once the travel log names another train
+// for the trip, or no longer names the one the check read from it, claim refuses the saved check until
+// check reruns; --force still prints it. A train given with --train stands while the log names none.
+func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	confirm := func(train ...string) {
+		mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), train...), d, 0)
+	}
+	saved := func(flags ...string) string {
+		t.Helper()
+		code, doc, raw := ttCheck(t, d, ttTrip, flags...)
+		if definite, reasons := certaintyOfDoc(doc); code != 0 || !definite || doc["delayMinutes"] != 62.0 {
+			t.Fatalf("check %v: exit %d, delay %v, definite %v %q", flags, code, doc["delayMinutes"], definite, reasons)
+		}
+		return raw
+	}
+	refused := func(raw, why string) {
+		t.Helper()
+		d.ReadInput = func(string) (string, error) { return raw, nil }
+		code, doc := runCLI(t, []string{"claim"}, d)
+		if code != 3 || !strings.Contains(errorMessage(doc), why) {
+			t.Errorf("claim: exit %d, want 3 with %q: %v", code, why, doc)
+		}
+		if got := claimOf(t, d, raw, "--force"); got != 0 {
+			t.Errorf("claim --force: exit %d", got)
+		}
+	}
+
+	confirm("--train", "IC 1001")
+	logged := saved()
+	flagged := saved("--train", "IC 1001")
+	confirm("--train", "IC 1002")
+	refused(logged, "the travel log now names IC 1002 for this trip, not IC 1001")
+	refused(flagged, "the travel log now names IC 1002 for this trip, not IC 1001")
+	confirm()
+	refused(logged, "the travel log no longer names IC 1001 for this trip")
+	if got := claimOf(t, d, flagged); got != 0 {
+		t.Errorf("--train IC 1001 with no train logged: claim exit %d, want 0", got)
+	}
+
+	// A check that named no train, once the log names one.
+	d = ttIrail(ttDeps(t, ic1001), func(string) []any { return []any{ttConnection(ic1001)} })
+	unnamed := saved()
+	confirm("--train", "IC 1001")
+	refused(unnamed, "the travel log now names IC 1001 for this trip, and the check named no train")
+}
