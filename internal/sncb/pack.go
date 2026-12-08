@@ -36,26 +36,61 @@ type packLinks struct {
 	DelayCertificate string `json:"delayCertificate"`
 }
 
-// packFrequent is the frequent-delays bundle. Only a reached tally carries its dates, so nothing
-// unreached can be pasted.
+// packFrequent is the frequent-delays bundle. Only a reached tally carries its filing windows, their
+// trips and its excluded pairs, so nothing unreached can be pasted; the trips that need the traveller
+// or another scan are listed either way.
 type packFrequent struct {
 	from, to string
 	tally    tallyResult
 	nextStep string
 }
 
+// packWindow is a filing window with the trips to paste into it: every counted trip dated first to last.
+type packWindow struct {
+	tallyWindow
+	Trips []packWindowTrip `json:"trips"`
+}
+
+// packWindowTrip is a counted trip with the train the travel log names for it, null when it names none.
+type packWindowTrip struct {
+	tallyTrip
+	Train *string `json:"train"`
+}
+
 func (f packFrequent) reached() bool { return f.tally.reached != nil && *f.tally.reached }
+
+// windows are a reached tally's filing windows with their trips, none for an unreached one. A bundle
+// holds every counted trip dated first to last, so the date range picks its trips.
+func (f packFrequent) windows() []packWindow {
+	out := []packWindow{}
+	if !f.reached() {
+		return out
+	}
+	for _, w := range f.tally.windows {
+		pw := packWindow{w, []packWindowTrip{}}
+		for _, t := range f.tally.qualifying {
+			if t.Date >= w.First && t.Date <= w.Last {
+				var train *string
+				if t.train != "" {
+					train = ptr(t.train)
+				}
+				pw.Trips = append(pw.Trips, packWindowTrip{t, train})
+			}
+		}
+		out = append(out, pw)
+	}
+	return out
+}
 
 func (f packFrequent) MarshalJSON() ([]byte, error) {
 	r := f.tally
 	doc := Obj{{"route", Obj{{"from", f.from}, {"to", f.to}}}, {"reached", r.reached}, {"count", r.best.Count}}
 	if f.reached() {
-		doc = append(doc, KV{"filingWindows", r.windows}, KV{"qualifying", r.qualifying}, KV{"excluded", r.excluded},
-			KV{"unloggedDelayed", r.unlogged}, KV{"unknown", r.unknown})
+		doc = append(doc, KV{"filingWindows", f.windows()}, KV{"excluded", r.excluded})
 	} else {
 		doc = append(doc, KV{"needed", frequentCount - r.best.Count}, KV{"nextStep", f.nextStep})
 	}
-	return doc.MarshalJSON()
+	return append(doc, KV{"unloggedDelayed", r.unlogged}, KV{"unknown", r.unknown}).MarshalJSON()
 }
 
 type claimPack struct {
@@ -356,14 +391,16 @@ func (p claimPack) text() string {
 		lines = append(lines, oneLine("route: "+f.from+" <-> "+f.to), "reached: "+reached, fmt.Sprintf("count: %d", r.best.Count))
 		if !f.reached() {
 			lines = append(lines, fmt.Sprintf("needed: %d", frequentCount-r.best.Count), "nextStep: "+oneLine(f.nextStep))
-			r = tallyResult{} // an unreached bundle lists no dates
+			r.excluded = nil // an unreached bundle lists no dates to paste or leave out
 		}
-		for _, w := range r.windows {
+		for _, w := range f.windows() {
 			lines = append(lines, fmt.Sprintf("filingWindow: first %s, last %s, opens %s, closes %s, status %s", w.First, w.Last, w.Opens, w.Closes, w.Status))
-			for _, t := range r.qualifying {
-				if t.Date >= w.First && t.Date <= w.Last {
-					lines = append(lines, oneLine(fmt.Sprintf("date: %s, delay %d min", tripLine(t.Date, t.route()), *t.DelayMinutes)))
+			for _, t := range w.Trips {
+				train := "train unknown"
+				if t.Train != nil {
+					train = "train " + *t.Train
 				}
+				lines = append(lines, oneLine(fmt.Sprintf("date: %s, delay %d min, %s", tripLine(t.Date, t.route()), *t.DelayMinutes, train)))
 			}
 		}
 		for _, x := range r.excluded {
@@ -373,12 +410,11 @@ func (p claimPack) text() string {
 			}
 			lines = append(lines, oneLine(line))
 		}
-		for _, u := range slices.Concat(r.unlogged, r.unknown) {
-			line := "notCounted: " + tripLine(u.Date, u.route())
-			if u.Reason != "" {
-				line += ": " + u.Reason
-			}
-			lines = append(lines, oneLine(line+"; nextStep: "+u.NextStep))
+		for _, u := range r.unlogged {
+			lines = append(lines, oneLine(fmt.Sprintf("notCounted: %s: a %d min delay not in the travel log; nextStep: %s", tripLine(u.Date, u.route()), *u.DelayMinutes, u.NextStep)))
+		}
+		for _, u := range r.unknown {
+			lines = append(lines, oneLine("notCounted: "+tripLine(u.Date, u.route())+": "+u.Reason+"; nextStep: "+u.NextStep))
 		}
 	}
 	lines = append(lines, "")

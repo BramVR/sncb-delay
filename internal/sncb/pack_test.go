@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -109,9 +110,25 @@ func TestPackFormsMatchCheckAndClaim(t *testing.T) {
 	if len(forms) != 1 || !reflect.DeepEqual(forms[0], claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "season"}, fixtureTrip...))) {
 		t.Errorf("profile pack forms: %v", forms)
 	}
-	wantFrequent := map[string]any{"route": map[string]any{"from": "Puurs", "to": "Turnhout"}, "reached": false, "count": 1.0, "needed": 9.0, "nextStep": "sncb-delay tally --profile commute"}
+	// Below 10 the bundle lists no dates to paste, but still the trips tally says need the traveller
+	// or another scan, exactly as tally lists them.
+	tallied := mustRun(t, []string{"tally", "--profile", "commute"}, d, 0)
+	wantFrequent := map[string]any{"route": map[string]any{"from": "Puurs", "to": "Turnhout"}, "reached": false, "count": 1.0, "needed": 9.0,
+		"nextStep": "sncb-delay tally --profile commute", "unloggedDelayed": tallied["unloggedDelayed"], "unknown": tallied["unknown"]}
 	if !reflect.DeepEqual(doc["frequent"], wantFrequent) {
-		t.Errorf("frequent: %v", doc["frequent"])
+		t.Errorf("frequent: %v\nwant %v", doc["frequent"], wantFrequent)
+	}
+	if len(listOf(t, tallied, "unloggedDelayed")) == 0 || len(listOf(t, tallied, "unknown")) == 0 {
+		t.Fatalf("the October scan should leave follow-ups: %v", tallied)
+	}
+	text = mustText(t, d, "claim", "pack", "--profile", "commute", "--format", "text")
+	for _, u := range slices.Concat(listOf(t, tallied, "unloggedDelayed"), listOf(t, tallied, "unknown")) {
+		if !strings.Contains(text, "\nnotCounted: "+u["date"].(string)+" Puurs -> Turnhout 17:06") {
+			t.Errorf("text lacks notCounted %s:\n%s", u["date"], text)
+		}
+	}
+	if strings.Contains(text, "\ndate: ") || strings.Contains(text, "filingWindow:") {
+		t.Errorf("an unreached bundle lists dates to paste:\n%s", text)
 	}
 	if code, doc := runCLI(t, []string{"claim", "pack", "--profile", "commute", "--ticket", "season"}, d); code != 1 || errorCode(doc) != "usage" {
 		t.Errorf("--ticket with --profile: exit %d %v", code, doc)
@@ -120,6 +137,8 @@ func TestPackFormsMatchCheckAndClaim(t *testing.T) {
 
 // Acceptance 2: ten confirmed 30+ delays on one corridor within 6 months make the bundle, with its
 // filing window, and a 2-hour outward/return pair stays out of qualifying and is listed under excluded.
+// A counted delay in no filing window is in neither paste list, and each pasted trip names the train
+// the log holds for it, if any.
 // SYNTHETIC: the scan results below are made up; no fixture holds ten 30+ delays.
 func TestPackFrequentBundle(t *testing.T) {
 	d := octoberDeps(t)
@@ -128,20 +147,33 @@ func TestPackFrequentBundle(t *testing.T) {
 	for day := "2026-04-01"; day <= "2026-04-10"; day = addDays(day, 1) {
 		dates = append(dates, day)
 	}
-	seedTrips(t, d, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, 35, "19:13:00", append(dates, "2026-04-15")...)
+	// 2026-11-02 counts but sits more than 6 months after 2026-04-01, alone: it opens no filing window.
+	seedTrips(t, d, route{"Puurs", "Turnhout", "17:06"}, logConfirmed, 35, "19:13:00", append(dates, "2026-04-15", "2026-11-02")...)
 	seedTrips(t, d, route{"Turnhout", "Puurs", "19:21"}, logConfirmed, 35, "21:00:00", "2026-04-15")
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-04-03", "--train", "IC 2107"}, fixtureTrip...), d, 0)
 
 	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
 	f := doc["frequent"].(map[string]any)
-	if f["reached"] != true || f["count"] != 10.0 || f["needed"] != nil || f["nextStep"] != nil {
+	if f["reached"] != true || f["count"] != 10.0 || f["needed"] != nil || f["nextStep"] != nil || f["qualifying"] != nil {
 		t.Fatalf("frequent: %v", f)
 	}
-	if got := tripKeys(listOf(t, f, "qualifying")); len(got) != 10 || got[0] != "2026-04-01 Puurs 17:06" || got[9] != "2026-04-10 Puurs 17:06" {
-		t.Errorf("qualifying: %v", got)
+	if counted := tripKeys(listOf(t, mustRun(t, []string{"tally", "--profile", "commute"}, d, 0), "qualifying")); !slices.Contains(counted, "2026-11-02 Puurs 17:06") {
+		t.Fatalf("tally should count 2026-11-02: %v", counted)
 	}
 	windows := listOf(t, f, "filingWindows")
-	if len(windows) != 1 || windows[0]["first"] != "2026-04-01" || windows[0]["last"] != "2026-04-10" || windows[0]["opens"] != "2026-10-01" || windows[0]["closes"] != "2027-01-01" {
-		t.Errorf("filing windows: %v", windows)
+	if len(windows) != 1 || windows[0]["first"] != "2026-04-01" || windows[0]["last"] != "2026-04-10" || windows[0]["opens"] != "2026-10-01" || windows[0]["closes"] != "2027-01-01" || windows[0]["count"] != 10.0 {
+		t.Fatalf("filing windows: %v", windows)
+	}
+	trips := listOf(t, windows[0], "trips")
+	var windowDates []string
+	for _, trip := range trips {
+		windowDates = append(windowDates, trip["date"].(string))
+	}
+	if !reflect.DeepEqual(windowDates, dates) {
+		t.Errorf("window trips: %v", windowDates)
+	}
+	if trips[2]["train"] != "IC 2107" || trips[0]["train"] != nil || trips[0]["delayMinutes"] != 35.0 || trips[0]["log"] != "confirmed" {
+		t.Errorf("window trips: %v", trips)
 	}
 	excluded := listOf(t, f, "excluded")
 	if len(excluded) != 1 || excluded[0]["date"] != "2026-04-15" || excluded[0]["settled"] != true || excluded[0]["gapMinutes"] != 8.0 {
@@ -152,11 +184,15 @@ func TestPackFrequentBundle(t *testing.T) {
 	}
 	text := mustText(t, d, "claim", "pack", "--profile", "commute", "--format", "text")
 	wantLines := []string{"reached: true", "count: 10", "filingWindow: first 2026-04-01, last 2026-04-10, opens 2026-10-01, closes 2027-01-01, status open"}
-	for _, day := range dates {
-		wantLines = append(wantLines, "date: "+day+" Puurs -> Turnhout 17:06, delay 35 min")
+	for _, day := range windowDates {
+		train := "train unknown"
+		if day == "2026-04-03" {
+			train = "train IC 2107"
+		}
+		wantLines = append(wantLines, "date: "+day+" Puurs -> Turnhout 17:06, delay 35 min, "+train)
 	}
 	wantLines = append(wantLines, "excluded (2-hour rule, paste neither): 2026-04-15 Puurs -> Turnhout 17:06 and 2026-04-15 Turnhout -> Puurs 19:21")
-	if !strings.Contains(text, "\n"+strings.Join(wantLines, "\n")+"\n") || strings.Contains(text, "date: 2026-04-15") {
+	if !strings.Contains(text, "\n"+strings.Join(wantLines, "\n")+"\n") || strings.Count(text, "\ndate: ") != len(windowDates) || strings.Contains(text, "2026-11-02") {
 		t.Errorf("frequent text:\n%s", text)
 	}
 
@@ -195,7 +231,8 @@ func TestPackSkipsUnconfirmedAndUncertain(t *testing.T) {
 		skipped[1]["leg"] != "home" || skipped[1]["track"] != trackLongDelay {
 		t.Errorf("skipped: %v", skipped)
 	}
-	if f := doc["frequent"].(map[string]any); f["reached"] != false || f["qualifying"] != nil {
+	if f := doc["frequent"].(map[string]any); f["reached"] != false || f["filingWindows"] != nil || f["excluded"] != nil ||
+		!reflect.DeepEqual(tripKeys(listOf(t, f, "unknown")), []string{"2026-10-12 Puurs 17:06", "2026-10-13 Puurs 17:06"}) {
 		t.Errorf("frequent: %v", f)
 	}
 }

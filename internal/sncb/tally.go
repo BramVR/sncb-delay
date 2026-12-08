@@ -54,6 +54,7 @@ type tallyTrip struct {
 	outbound      bool
 	scanned       bool
 	actualArrival *string
+	train         string // the train log confirm --train named
 }
 
 func (t tallyTrip) route() route { return route{t.From, t.To, t.Dep} }
@@ -334,7 +335,7 @@ func corridorTrips(l *travelLog, c corridor, legs map[string]string, since, unti
 		trips = append(trips, tallyTrip{
 			Date: s.date, Leg: legs[s.key], From: s.route.from, To: s.route.to, Dep: s.route.dep, Log: s.status,
 			DelayMinutes: s.delayMinutes, DelaySeconds: s.delaySeconds, Certainty: definiteOnly{s.definite},
-			key: s.key, outbound: outbound, scanned: true, actualArrival: s.actualArrival,
+			key: s.key, outbound: outbound, scanned: true, actualArrival: s.actualArrival, train: s.train,
 		})
 	}
 	entries, err := l.entries(since, until)
