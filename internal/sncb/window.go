@@ -342,7 +342,7 @@ func confirmedInWindow(c *catalog, from, to string, w departureWindow, since, un
 	return out, nil
 }
 
-// readLogs sets each candidate's travel-log status; check only reads the log, never creates it.
+// readLogs sets each candidate's travel-log status; check never creates the log.
 func readLogs(c *catalog, date string, q checkQuery, cands []candidateCheck) error {
 	l, err := c.openLog(false)
 	if err != nil || l == nil {
