@@ -37,8 +37,8 @@ type packLinks struct {
 }
 
 // packFrequent is the frequent-delays bundle. Only a reached tally carries its filing windows, their
-// trips and its excluded pairs, so nothing unreached can be pasted; the trips that need the traveller
-// or another scan are listed either way.
+// trips and its excluded pairs, so nothing unreached can be pasted; an unreached one lists its unsettled
+// pairs instead, and the trips that need the traveller or another scan are listed either way.
 type packFrequent struct {
 	from, to string
 	tally    tallyResult
@@ -52,9 +52,10 @@ type packWindow struct {
 }
 
 // packWindowTrip is a counted trip with the train the travel log names for it, null when it names none.
+// Tally counts by route and departure, so nothing checks that train against the delay it measured.
 type packWindowTrip struct {
 	tallyTrip
-	Train *string `json:"train"`
+	LoggedTrain *string `json:"loggedTrain"`
 }
 
 func (f packFrequent) reached() bool { return f.tally.reached != nil && *f.tally.reached }
@@ -82,13 +83,28 @@ func (f packFrequent) windows() []packWindow {
 	return out
 }
 
+// unsettledPairs are an unreached tally's excluded pairs still waiting on the traveller or a scan,
+// none for a reached one, which lists every excluded pair.
+func (f packFrequent) unsettledPairs() []tallyPair {
+	out := []tallyPair{}
+	if f.reached() {
+		return out
+	}
+	for _, p := range f.tally.excluded {
+		if !p.Settled {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (f packFrequent) MarshalJSON() ([]byte, error) {
 	r := f.tally
 	doc := Obj{{"route", Obj{{"from", f.from}, {"to", f.to}}}, {"reached", r.reached}, {"count", r.best.Count}}
 	if f.reached() {
 		doc = append(doc, KV{"filingWindows", f.windows()}, KV{"excluded", r.excluded})
 	} else {
-		doc = append(doc, KV{"needed", frequentCount - r.best.Count}, KV{"nextStep", f.nextStep})
+		doc = append(doc, KV{"needed", frequentCount - r.best.Count}, KV{"nextStep", f.nextStep}, KV{"unsettledPairs", f.unsettledPairs()})
 	}
 	return append(doc, KV{"unloggedDelayed", r.unlogged}, KV{"unknown", r.unknown}).MarshalJSON()
 }
@@ -237,7 +253,8 @@ func packChecklist(ticket string) []string {
 	}
 	list = append(list, "File each 60+ claim within 3 months of its travel date (its claimDeadline).")
 	if hasFrequentTrack(ticket) {
-		list = append(list, "File frequent delays only inside the filing window, 6 to 9 months after the first qualifying delay, and never paste a trip listed under excluded (the 2-hour rule).")
+		list = append(list, "File frequent delays only inside the filing window, 6 to 9 months after the first qualifying delay, and never paste a trip listed under excluded (the 2-hour rule).",
+			"The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a logged train is the one whose delay it measured, so enter the train from your ticket.")
 	}
 	return append(list,
 		"Leave out trips whose delay De Lijn, TEC or STIB caused, and trips on a free-travel ticket.",
@@ -397,8 +414,8 @@ func (p claimPack) text() string {
 			lines = append(lines, fmt.Sprintf("filingWindow: first %s, last %s, opens %s, closes %s, status %s", w.First, w.Last, w.Opens, w.Closes, w.Status))
 			for _, t := range w.Trips {
 				train := "train unknown"
-				if t.Train != nil {
-					train = "train " + *t.Train
+				if t.LoggedTrain != nil {
+					train = "logged train " + *t.LoggedTrain + " (as logged; not checked against this delay)"
 				}
 				lines = append(lines, oneLine(fmt.Sprintf("date: %s, delay %d min, %s", tripLine(t.Date, t.route()), *t.DelayMinutes, train)))
 			}
@@ -409,6 +426,9 @@ func (p claimPack) text() string {
 				line += "; nextStep: " + x.NextStep
 			}
 			lines = append(lines, oneLine(line))
+		}
+		for _, x := range f.unsettledPairs() {
+			lines = append(lines, oneLine(fmt.Sprintf("notCounted (2-hour pair, unsettled): %s and %s; nextStep: %s", tripLine(x.Outward.Date, x.Outward.route()), tripLine(x.Return.Date, x.Return.route()), x.NextStep)))
 		}
 		for _, u := range r.unlogged {
 			lines = append(lines, oneLine(fmt.Sprintf("notCounted: %s: a %d min delay not in the travel log; nextStep: %s", tripLine(u.Date, u.route()), *u.DelayMinutes, u.NextStep)))

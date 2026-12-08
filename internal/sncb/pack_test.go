@@ -114,7 +114,7 @@ func TestPackFormsMatchCheckAndClaim(t *testing.T) {
 	// or another scan, exactly as tally lists them.
 	tallied := mustRun(t, []string{"tally", "--profile", "commute"}, d, 0)
 	wantFrequent := map[string]any{"route": map[string]any{"from": "Puurs", "to": "Turnhout"}, "reached": false, "count": 1.0, "needed": 9.0,
-		"nextStep": "sncb-delay tally --profile commute", "unloggedDelayed": tallied["unloggedDelayed"], "unknown": tallied["unknown"]}
+		"nextStep": "sncb-delay tally --profile commute", "unsettledPairs": []any{}, "unloggedDelayed": tallied["unloggedDelayed"], "unknown": tallied["unknown"]}
 	if !reflect.DeepEqual(doc["frequent"], wantFrequent) {
 		t.Errorf("frequent: %v\nwant %v", doc["frequent"], wantFrequent)
 	}
@@ -138,7 +138,7 @@ func TestPackFormsMatchCheckAndClaim(t *testing.T) {
 // Acceptance 2: ten confirmed 30+ delays on one corridor within 6 months make the bundle, with its
 // filing window, and a 2-hour outward/return pair stays out of qualifying and is listed under excluded.
 // A counted delay in no filing window is in neither paste list, and each pasted trip names the train
-// the log holds for it, if any.
+// the log holds for it, if any, as logged and unchecked.
 // SYNTHETIC: the scan results below are made up; no fixture holds ten 30+ delays.
 func TestPackFrequentBundle(t *testing.T) {
 	d := octoberDeps(t)
@@ -172,7 +172,7 @@ func TestPackFrequentBundle(t *testing.T) {
 	if !reflect.DeepEqual(windowDates, dates) {
 		t.Errorf("window trips: %v", windowDates)
 	}
-	if trips[2]["train"] != "IC 2107" || trips[0]["train"] != nil || trips[0]["delayMinutes"] != 35.0 || trips[0]["log"] != "confirmed" {
+	if trips[2]["loggedTrain"] != "IC 2107" || trips[0]["loggedTrain"] != nil || trips[0]["train"] != nil || trips[0]["delayMinutes"] != 35.0 || trips[0]["log"] != "confirmed" {
 		t.Errorf("window trips: %v", trips)
 	}
 	excluded := listOf(t, f, "excluded")
@@ -187,13 +187,19 @@ func TestPackFrequentBundle(t *testing.T) {
 	for _, day := range windowDates {
 		train := "train unknown"
 		if day == "2026-04-03" {
-			train = "train IC 2107"
+			train = "logged train IC 2107 (as logged; not checked against this delay)"
 		}
 		wantLines = append(wantLines, "date: "+day+" Puurs -> Turnhout 17:06, delay 35 min, "+train)
 	}
 	wantLines = append(wantLines, "excluded (2-hour rule, paste neither): 2026-04-15 Puurs -> Turnhout 17:06 and 2026-04-15 Turnhout -> Puurs 19:21")
 	if !strings.Contains(text, "\n"+strings.Join(wantLines, "\n")+"\n") || strings.Count(text, "\ndate: ") != len(windowDates) || strings.Contains(text, "2026-11-02") {
 		t.Errorf("frequent text:\n%s", text)
+	}
+	if !strings.Contains(text, "\n- The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a logged train is the one whose delay it measured, so enter the train from your ticket.\n") {
+		t.Errorf("checklist lacks the logged-train line:\n%s", text)
+	}
+	if text := mustText(t, d, "claim", "pack", "--ticket", "single", "--format", "text"); strings.Contains(text, "logged train") {
+		t.Errorf("a ticket without the frequent track gets the logged-train line:\n%s", text)
 	}
 
 	// A ticket without the frequent-delays track, and legs on two station pairs, give a note instead.
@@ -204,6 +210,41 @@ func TestPackFrequentBundle(t *testing.T) {
 		if got, _ := doc["frequentNote"].(string); doc["frequent"] != nil || !strings.HasPrefix(got, note) {
 			t.Errorf("%s: frequent %v, note %q", name, doc["frequent"], got)
 		}
+	}
+}
+
+// An unreached bundle lists its unsettled 2-hour pairs as follow-ups, never its settled pairs or any date
+// to paste. SYNTHETIC: the scan results below are made up. Eight confirmed 35-minute delays count; the
+// 04-09 outward was scanned before the travel log stored actual arrivals, so its pair with the 10:00
+// return cannot be measured and holds back two confirmed delays; the 04-12 pair is measured at 60 minutes.
+func TestPackUnsettledPairs(t *testing.T) {
+	d := octoberDeps(t)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06"}, d, 0)
+	var dates []string
+	for day := "2026-04-01"; day <= "2026-04-08"; day = addDays(day, 1) {
+		dates = append(dates, day)
+	}
+	ab, ba := route{"Puurs", "Turnhout", "07:00"}, route{"Turnhout", "Puurs", "10:00"}
+	seedTrips(t, d, fixtureRoute, logConfirmed, 35, "19:13:00", dates...)
+	seedTrips(t, d, ab, logConfirmed, 40, "", "2026-04-09")
+	seedTrips(t, d, ab, logConfirmed, 40, "09:00:00", "2026-04-12")
+	seedTrips(t, d, ba, logConfirmed, 35, "11:00:00", "2026-04-09", "2026-04-12")
+
+	tallied := mustRun(t, []string{"tally", "--profile", "commute"}, d, 0)
+	ex := listOf(t, tallied, "excluded")
+	if len(ex) != 2 || ex[0]["date"] != "2026-04-09" || ex[0]["settled"] != false || ex[1]["date"] != "2026-04-12" || ex[1]["settled"] != true {
+		t.Fatalf("tally excluded: %v", ex)
+	}
+	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
+	f := doc["frequent"].(map[string]any)
+	if f["reached"] == true || f["count"] != 8.0 || f["needed"] != 2.0 || f["filingWindows"] != nil || f["excluded"] != nil ||
+		!reflect.DeepEqual(f["unsettledPairs"], []any{tallied["excluded"].([]any)[0]}) {
+		t.Fatalf("frequent: %v", f)
+	}
+	text := mustText(t, d, "claim", "pack", "--profile", "commute", "--format", "text")
+	want := "\nnotCounted (2-hour pair, unsettled): 2026-04-09 Puurs -> Turnhout 07:00 and 2026-04-09 Turnhout -> Puurs 10:00; nextStep: " + ex[0]["nextStep"].(string) + "\n"
+	if !strings.Contains(text, want) || strings.Contains(text, "2026-04-12") || strings.Contains(text, "\ndate: ") || strings.Contains(text, "\nexcluded (") {
+		t.Errorf("text:\n%s", text)
 	}
 }
 
