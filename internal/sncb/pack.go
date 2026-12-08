@@ -294,15 +294,16 @@ func runClaimPack(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if l != nil {
-		defer l.close()
-	}
 	ids := logStations(l, stations)
 	var legs map[string]string
 	if p != nil {
 		legs = ids.legs(*p)
 	}
 	trips, err := packTrips(l, legs, since, until)
+	if l != nil {
+		// The fresh checks below write what they see to the log; a read held open would block them.
+		l.close()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -348,6 +349,13 @@ func runClaimPack(args []string, d Deps) (any, error) {
 			break
 		} else if err != nil {
 			return nil, err
+		}
+		// Read after the fresh checks, so the tally holds each scan against what they saw too.
+		if l, err = stations.openLog(false); err != nil {
+			return nil, err
+		}
+		if l != nil {
+			defer l.close()
 		}
 		r, err := computeTally(l, c, legs, since, until, today, storeFlag)
 		if err != nil {

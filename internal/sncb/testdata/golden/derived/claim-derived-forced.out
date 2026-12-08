@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
-  "warning": "forced: the result is not definite: iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 65 min against it, not proof)",
+  "warning": "forced: the result is not definite: iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 65 min against it, not proof); another train leaves Antwerpen-Berchem at 10:00 too: L 9203 (planned arrival 10:40); the plan is IC 9201 (planned arrival 10:15), and the traveller may have been booked on it instead",
   "form": {
     "travelDate": "2026-12-02",
     "from": "Antwerpen-Berchem",

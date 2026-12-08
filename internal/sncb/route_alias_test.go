@@ -109,7 +109,9 @@ func loggedRow(date string, r route, status logStatus, at string) func(*travelLo
 }
 
 func scannedRow(r route, at string, rec scanRecord) func(*travelLog) error {
-	return func(l *travelLog) error { return l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, at) }
+	return func(l *travelLog) error {
+		return l.saveScans(r, scanAttempts{checked: withPlan([]scanRecord{rec})}, at)
+	}
 }
 
 // logSchemaV2 is the travel log as schema 2 wrote it (sncb-delay up to #41): every row keyed on the

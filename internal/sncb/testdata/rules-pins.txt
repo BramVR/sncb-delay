@@ -30,9 +30,9 @@ d9dba016acc4c659 cached/check-station-exact.out
 7025b79ad0c06d0e derived/check-65-not-proof.out
 f7ab561ab36f8486 derived/check-derived-other-first-train.out
 302fa632cdc949e0 derived/check-timetable-first-train.out
-e1df1e5cb22807f8 irail-repeated-hour/check-same-instant.out
-f8badfc6e9906eac irail-repeated-hour/check-same-minute-earlier-first.out
-f8badfc6e9906eac irail-repeated-hour/check-same-minute-earlier-second.out
+8406180e47081073 irail-repeated-hour/check-same-instant.out
+d77a31252bd63b47 irail-repeated-hour/check-same-minute-earlier-first.out
+d77a31252bd63b47 irail-repeated-hour/check-same-minute-earlier-second.out
 341d676a6ee7ef78 missing-official-times/check-2026-12-01.out
 96cb6782b14cf787 missing-official-times/check-2026-12-02.out
 ae1496de2d7f561f missing-official-times/check-2026-12-03.out

@@ -31,14 +31,14 @@ func seedLog(t *testing.T, d Deps, r route, status logStatus, delay int, definit
 	defer l.close()
 	scans := []scanRecord{}
 	for _, date := range dates {
-		scans = append(scans, scanRecord{date, ptr(delay), definite, delay >= longDelayMinutes, nil, nil, "", rulesVersion, false})
+		scans = append(scans, scanRecord{date, ptr(delay), definite, delay >= longDelayMinutes, nil, nil, "", rulesVersion, sighting{}})
 		if status != logUnlogged {
 			if _, err := l.setTrip(date, r, status, "", "", "2026-12-06T08:00:00.000Z"); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	if err := l.saveScans(r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(r, scanAttempts{checked: withPlan(scans)}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }

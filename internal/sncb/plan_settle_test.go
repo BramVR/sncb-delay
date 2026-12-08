@@ -132,7 +132,7 @@ func TestPlanOpenStaysUntilATrainIsNamed(t *testing.T) {
 			t.Errorf("%s rescan: claim exit %d, want 3", reply, got)
 		}
 	}
-	if day := listOf(t, mustRun(t, scan, d, 0), "days")[0]; !strings.Contains(fmt.Sprint(day["reason"]), "found that the plan may not be the traveller's train") ||
+	if day := listOf(t, mustRun(t, scan, d, 0), "days")[0]; !strings.Contains(fmt.Sprint(day["reason"]), "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40)") ||
 		!strings.Contains(fmt.Sprint(day["nextStep"]), "--train FIRSTTRAIN") {
 		t.Errorf("short rescan: %v", day)
 	}
@@ -205,7 +205,7 @@ func TestSavedNamedCheckYieldsToAnOpenScan(t *testing.T) {
 	mustRun(t, scan, d, 0)
 	d.ReadInput = func(string) (string, error) { return saved, nil }
 	code, res := runCLI(t, []string{"claim"}, d)
-	if why := fmt.Sprint(res); code != 3 || !strings.Contains(why, "found that the plan may not be the traveller's train") || !strings.Contains(why, "--train FIRSTTRAIN") {
+	if why := fmt.Sprint(res); code != 3 || !strings.Contains(why, "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40)") || !strings.Contains(why, "--train FIRSTTRAIN") {
 		t.Errorf("claim after the open scan: exit %d %s", code, res)
 	}
 	mustRun(t, append(confirm, "--train", "IC 1001"), d, 0)

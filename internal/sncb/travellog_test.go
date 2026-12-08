@@ -194,6 +194,7 @@ func TestSaveScansKeepsResults(t *testing.T) {
 		{unresolved: []string{"2026-10-06"}},
 	}
 	for _, a := range steps {
+		a.checked = withPlan(a.checked)
 		if err := l.saveScans(r, a, at); err != nil {
 			t.Fatal(err)
 		}
@@ -208,11 +209,11 @@ func TestSaveScansKeepsResults(t *testing.T) {
 // definite delay; every other rescan replaces (#42).
 func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 	const date = "2026-10-06"
-	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200)), "", rulesVersion, false}
-	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860)), "", rulesVersion, false}
-	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720)), "", rulesVersion, false}
-	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840)), "", rulesVersion, false}
-	unmeasured := scanRecord{date, nil, true, false, nil, nil, "", rulesVersion, false} // a definite check with no arrival: timetable only
+	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200)), "", rulesVersion, sighting{}}
+	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860)), "", rulesVersion, sighting{}}
+	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720)), "", rulesVersion, sighting{}}
+	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840)), "", rulesVersion, sighting{}}
+	unmeasured := scanRecord{date, nil, true, false, nil, nil, "", rulesVersion, sighting{}} // a definite check with no arrival: timetable only
 	for _, c := range []struct {
 		name                string
 		saved, rescan, want scanRecord
@@ -232,7 +233,7 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 			}
 			defer l.close()
 			for _, s := range []scanRecord{c.saved, c.rescan} {
-				if err := l.saveScans(fixtureRoute, scanAttempts{checked: []scanRecord{s}}, "2026-12-06T08:00:00.000Z"); err != nil {
+				if err := l.saveScans(fixtureRoute, scanAttempts{checked: withPlan([]scanRecord{s})}, "2026-12-06T08:00:00.000Z"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -240,7 +241,7 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 			if err != nil || len(trips) != 1 {
 				t.Fatalf("%+v %v", trips, err)
 			}
-			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds, "", rulesVersion, false}
+			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds, "", rulesVersion, sighting{}}
 			if !reflect.DeepEqual(got, c.want) {
 				t.Errorf("saved %v min definite %v reached %v, want %v min definite %v reached %v",
 					savedMinutes(got.delayMinutes), got.definite, got.reached, savedMinutes(c.want.delayMinutes), c.want.definite, c.want.reached)
@@ -501,7 +502,7 @@ func TestLogReadsAfterCrashedWriter(t *testing.T) {
 	}
 	// A one-page cache spills the change into the database file, as a large transaction would.
 	for _, stmt := range []string{"PRAGMA cache_size = 1", "UPDATE trips SET status = 'skipped'",
-		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '', NULL, NULL, NULL, NULL, NULL, NULL FROM trips, n"} {
+		"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO scanned SELECT date || '-' || i, route, NULL, 0, 0, '', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM trips, n"} {
 		if _, err := tx.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}
@@ -602,6 +603,7 @@ func octoberDeps(t *testing.T) Deps {
 func TestScanSavesArrivalAndSeconds(t *testing.T) {
 	d := octoberDeps(t)
 	mustRun(t, append([]string{"scan", "--since", "2026-10-07", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
+	check := mustRun(t, append([]string{"check", "--date", "2026-10-07"}, fixtureTrip...), d, 0)
 	l, err := openLog(d.StoreDir, false)
 	if err != nil {
 		t.Fatal(err)
@@ -611,7 +613,6 @@ func TestScanSavesArrivalAndSeconds(t *testing.T) {
 	if err != nil || len(trips) != 1 {
 		t.Fatalf("%+v %v", trips, err)
 	}
-	check := mustRun(t, append([]string{"check", "--date", "2026-10-07"}, fixtureTrip...), d, 0)
 	arrival, _ := check["actualArrival"].(string)
 	seconds, _ := check["delaySeconds"].(float64)
 	if arrival == "" || trips[0].actualArrival == nil || *trips[0].actualArrival != arrival ||

@@ -94,7 +94,7 @@ func TestRescanThatFindsARivalUnsettlesTheTrip(t *testing.T) {
 		t.Errorf("rescan: %v", day)
 	}
 	check := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]["check"].(map[string]any)
-	if check["certainty"].(map[string]any)["definite"] != false || check["planOpen"] != true {
+	if check["certainty"].(map[string]any)["definite"] != false {
 		t.Errorf("log show: %v", check)
 	}
 	tally := mustRun(t, append([]string{"tally", "--from", ttTrip.from, "--to", ttTrip.to}, dates...), d, 0)
@@ -105,7 +105,7 @@ func TestRescanThatFindsARivalUnsettlesTheTrip(t *testing.T) {
 	}
 	d.ReadInput = func(string) (string, error) { return saved, nil }
 	code, doc := runCLI(t, []string{"claim"}, d)
-	if code != 3 || !strings.Contains(errorMessage(doc), "found that the plan may not be the traveller's train") {
+	if code != 3 || !strings.Contains(errorMessage(doc), "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40)") {
 		t.Errorf("claim of the check saved before: exit %d %v", code, doc)
 	}
 }
@@ -276,8 +276,9 @@ func TestWindowCandidateOfAChangedLogIsNotSettled(t *testing.T) {
 
 // Round 3, finding (b): the trip is scanned as Anvers-Berchem with IC 1002 logged (52), then as
 // Antwerpen-Berchem with IC 1001 logged (62). Once the catalog makes them one trip, the traveller
-// confirms IC 1002 again: the merge ranks the scans against that confirmation, so IC 1002's scan stays.
-func TestConfirmDuringAliasMergeKeepsItsTrainsScan(t *testing.T) {
+// confirms IC 1002 again: the merge keeps the later scan, IC 1001's, which settles nothing for IC 1002,
+// and a rescan settles the trip on IC 1002.
+func TestConfirmDuringAliasMergeNeedsARescan(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-05T09:00:00+01:00"), func(string) []any {
 		return []any{ttConnection(ic1001), ttConnection(ic1002)}
@@ -300,7 +301,12 @@ func TestConfirmDuringAliasMergeKeepsItsTrainsScan(t *testing.T) {
 		t.Fatalf("entries %v", entries)
 	}
 	check := entries[0]["check"].(map[string]any)
-	if entries[0]["train"] != "IC 1002" || check["delayMinutes"] != 52.0 || check["certainty"].(map[string]any)["definite"] != true {
-		t.Errorf("%v", entries[0])
+	if entries[0]["train"] != "IC 1002" || check["delayMinutes"] != 62.0 || check["certainty"].(map[string]any)["definite"] != false {
+		t.Errorf("merged: %v", entries[0])
+	}
+	scan(d, alias)
+	check = entriesOf(t, mustRun(t, []string{"log", "show", "--since", ttDate, "--until", ttDate}, d, 0))[0]["check"].(map[string]any)
+	if check["delayMinutes"] != 52.0 || check["certainty"].(map[string]any)["definite"] != true {
+		t.Errorf("rescanned: %v", check)
 	}
 }

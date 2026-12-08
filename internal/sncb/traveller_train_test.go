@@ -357,7 +357,9 @@ func TestClaimRefusesEveryCheckBeforeRulesVersion4(t *testing.T) {
 
 // Finding 3: a saved scan is definite only for the train logged now. Scanned with IC 1002 logged it is
 // a definite 52; once the log names no train or another one, it settles nothing until rescanned, so
-// status reminds of the certificate and claim pack lists the trip, and a rescan replaces it.
+// status reminds of the certificate and claim pack lists the trip. A rescan that is not definite (two
+// trains leave 08:00 and none is named) replaces no measured delay, so once IC 1002 is logged again the
+// 52 measured on it settles the trip again.
 func TestSavedScanFollowsTheLoggedTrain(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
@@ -396,16 +398,20 @@ func TestSavedScanFollowsTheLoggedTrain(t *testing.T) {
 	if definite, _ := scanned(); definite || !reminded() {
 		t.Errorf("no train logged after the scan: definite %v", definite)
 	}
-	mustRun(t, scan, d, 0) // two trains leave 08:00: not definite, and it replaces the definite row
+	mustRun(t, scan, d, 0) // two trains leave 08:00: not definite, so the measured row stays
+	if definite, _ := scanned(); definite {
+		t.Errorf("rescanned with no train: definite %v", definite)
+	}
 	confirm("IC 1002")
-	if definite, delay := scanned(); definite || delay != 62.0 {
+	if definite, delay := scanned(); !definite || delay != 52.0 {
 		t.Errorf("rescanned with no train, then IC 1002 logged: definite %v, delay %v", definite, delay)
 	}
 }
 
 // Round 3, finding 2: a saved check is the train it planned on. Once the travel log names another train
 // for the trip, or no longer names the one the check read from it, claim refuses the saved check until
-// check reruns; --force still prints it. A train given with --train stands while the log names none.
+// check reruns; --force still prints it. A train given with --train settles nothing the log saw: with IC
+// 1002 seen leaving 08:00 too, only IC 1001 logged settles it.
 func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
@@ -440,8 +446,10 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 	refused(flagged, "the travel log now names IC 1002 for this trip, not IC 1001")
 	confirm()
 	refused(logged, "the travel log no longer names IC 1001 for this trip")
+	refused(flagged, "another train leaves Antwerpen-Berchem at 08:00 too: IC 1002 (planned arrival 08:40)")
+	confirm("--train", "IC 1001")
 	if got := claimOf(t, d, flagged); got != 0 {
-		t.Errorf("--train IC 1001 with no train logged: claim exit %d, want 0", got)
+		t.Errorf("--train IC 1001 with IC 1001 logged: claim exit %d, want 0", got)
 	}
 
 	// A check that named no train, once the log names one.
@@ -453,8 +461,8 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 
 // Round 3, finding 4: the travel log changes while scan runs, after its check read IC 1001 and before
 // scan labels the day with the log. The day is unknown, with a rerun, and not claimed; the row keeps the
-// train its check planned on, so it reads as stale, and never replaces the row current for the train
-// logged now.
+// train its check planned on, so it reads as stale until rescanned, even over a row current for the
+// train logged now.
 func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttDeps(t, ic1001, ic1002)
@@ -499,15 +507,20 @@ func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 	confirm("IC 1001")
 	relog = "IC 1002"
 	stale("changed back to IC 1002 mid-scan")
+	if definite, delay := row(); definite || delay != 62.0 {
+		t.Errorf("row after the second mid-scan change: definite %v, delay %v", definite, delay)
+	}
+	mustRun(t, scan, d, 0)
 	if definite, delay := row(); !definite || delay != 52.0 {
-		t.Errorf("the stale IC 1001 scan replaced the current IC 1002 row: definite %v, delay %v", definite, delay)
+		t.Errorf("rescanned with IC 1002 again: definite %v, delay %v", definite, delay)
 	}
 }
 
 // Round 3, finding 5: the trip is scanned as Antwerpen-Berchem with IC 1001 logged (62) and as
 // Anvers-Berchem with IC 1002 logged (52), then reconfirmed with IC 1001. Once the catalog makes the
-// two spellings one trip, the scan read and kept is the one current for IC 1001, not the later one.
-func TestAliasMergeKeepsTheCurrentScan(t *testing.T) {
+// two spellings one trip, the scan kept is the later one, IC 1002's: it settles nothing for IC 1001,
+// read or merged on disk, and a rescan settles the trip on IC 1001.
+func TestAliasMergeNeverSettlesAnotherTrainsScan(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-05T09:00:00+01:00"), func(string) []any {
 		return []any{ttConnection(ic1001), ttConnection(ic1002)}
@@ -539,8 +552,12 @@ func TestAliasMergeKeepsTheCurrentScan(t *testing.T) {
 		}
 		e := row()
 		check := e["check"].(map[string]any)
-		if e["train"] != "IC 1001" || check["delayMinutes"] != 62.0 || check["certainty"].(map[string]any)["definite"] != true {
+		if e["train"] != "IC 1001" || check["delayMinutes"] != 52.0 || check["certainty"].(map[string]any)["definite"] != false {
 			t.Errorf("%s: %v", when, e)
 		}
+	}
+	scan(ttTrip)
+	if check := row()["check"].(map[string]any); check["delayMinutes"] != 62.0 || check["certainty"].(map[string]any)["definite"] != true {
+		t.Errorf("rescanned: %v", check)
 	}
 }

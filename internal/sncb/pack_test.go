@@ -157,7 +157,7 @@ func TestPackFrequentBundle(t *testing.T) {
 	seedTrips(t, d, route{"Turnhout", "Puurs", "19:21"}, logConfirmed, 35, "21:00:00", "2026-04-15")
 	mustRun(t, append([]string{"log", "confirm", "--date", "2026-04-03", "--train", "IC 2107"}, fixtureTrip...), d, 0)
 	// A scan before the train was logged settles nothing for it; rescanned, it planned on IC 2107.
-	seedScan(t, d, route{"Puurs", "Turnhout", "17:06"}, scanRecord{"2026-04-03", ptr(35), true, false, ptr(toIso(brusselsToEpochSeconds("2026-04-03", "19:13:00") * 1000)), ptr(int64(35 * 60)), "IC2107", rulesVersion, false})
+	seedScan(t, d, route{"Puurs", "Turnhout", "17:06"}, scanRecord{"2026-04-03", ptr(35), true, false, ptr(toIso(brusselsToEpochSeconds("2026-04-03", "19:13:00") * 1000)), ptr(int64(35 * 60)), "IC2107", rulesVersion, sighting{}})
 
 	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
 	f := doc["frequent"].(map[string]any)

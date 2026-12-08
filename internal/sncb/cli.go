@@ -720,9 +720,15 @@ func parseCheck(text string) (claimable, error) {
 		c.trains = append(c.trains, train)
 		if i == 0 {
 			c.from = from
+			// Optional: absent before rulesVersion 4. Times as check writes them, whatever the spelling.
+			vehicle, _ := str(l, "vehicleId")
+			departure, _ := parseInstant(c.departure)
+			arrival, _ := parseInstant(c.arrival)
+			c.plan = sighting{train: ownID(Leg{Train: train, VehicleID: vehicle}), name: train, departure: toIso(departure), arrival: toIso(arrival)}
 		}
 		c.to = to
 	}
+	c.plan.trains = strings.Join(c.trains, " + ")
 	if s, isString := actual.(string); hasActual && isString {
 		if _, ok := parseInstant(s); !ok {
 			return claimable{}, invalid
@@ -863,6 +869,7 @@ func runClaim(args []string, d Deps) (any, error) {
 func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logStatus, error) {
 	reason, status := "", logStatus("")
 	var entry *logEntry
+	var seen []sighting
 	hasLog := false
 	if c.trip != nil {
 		l, err := openLog(store, false)
@@ -873,6 +880,9 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 			defer l.close()
 			hasLog = true
 			if entry, err = l.trip(c.date, *c.trip); err != nil {
+				return nil, "", err
+			}
+			if seen, err = l.seen(c.date, *c.trip); err != nil {
 				return nil, "", err
 			}
 			if reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry); err != nil {
@@ -896,12 +906,20 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 			notDefinite(stale, "Rerun check: it plans on the train the travel log names now.")
 		}
 	}
-	// A scan of the trip that planned on the same train, or on none, found the plan open
-	// (certainty.planOpen): c may predate the reply that showed it, and a name only the traveller logged
-	// and a rescan planned on settles it.
-	if entry != nil && entry.Check != nil && entry.Check.PlanOpen && (entry.Check.train == "" || entry.Check.train == trainKey(c.train)) {
-		notDefinite(planOpenFound(entry.Check), fmt.Sprintf("Log the first train you were booked on with `%s --train FIRSTTRAIN`, rerun `%s`, then rerun check.",
-			logCommand("confirm", c.date, *c.trip, storeFlag), scanCommand(c.date, *c.trip, storeFlag)))
+	// Every train a check of the trip saw leaving its minute, held against c's plan and the train logged
+	// now (doubtPlan): c may predate the reply that showed one, and a name given to check alone settles
+	// nothing the log saw; only the booked first train, logged, does.
+	if hasLog {
+		train := namedTrain{}
+		if entry != nil && entry.Status == logConfirmed && entry.Train != "" {
+			train = namedTrain{entry.Train, logTrainSource, trainFromLog}
+		}
+		step := fmt.Sprintf("Log the first train you were booked on with `%s --train FIRSTTRAIN`, rerun `%s`, then rerun check.",
+			logCommand("confirm", c.date, *c.trip, storeFlag), scanCommand(c.date, *c.trip, storeFlag))
+		open := doubtPlan(c.plan, train.name, seen).explain(c.date, c.trip.dep, c.from, c.plan, train, step)
+		for i, why := range open.reasons {
+			notDefinite(why, open.steps[i])
+		}
 	}
 	var why []string
 	switch {

@@ -263,7 +263,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		day := coverage[t.item.Date]
 		// A definite scan settles the trip only when it is provably the trip's train. With no logged train it
 		// measured the minute's plan, the one check and claim use (since rulesVersion 4 definite only when no
-		// other train left then). With a logged train a definite scan planned on it (storedScan.current), but
+		// other train left then). With a logged train a definite scan planned on it (storedScan.settled), but
 		// its row keeps no trains taken, so it does not show the traveller rode that plan rather than an
 		// alternative check adopted (#55): for a logged train it settles nothing.
 		unmatched := t.definite && len(t.item.Trains) > 0

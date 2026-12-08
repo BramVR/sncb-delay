@@ -213,14 +213,21 @@ type routeScan struct {
 
 // scanLog saves what scan learned about each route and returns each route's log entry by date, by route
 // key. A scan with only no-departure days writes nothing, so it never creates the store; nor does it
-// delete anything, since a reply without the departure does not prove the train did not run.
-func scanLog(c *catalog, scans []routeScan, at, since, until string) (map[string]map[string]logEntry, error) {
+// delete anything, since a reply without the departure does not prove the train did not run. A log it
+// creates first gets what its checks saw before it existed (checkContext.unlogged).
+func scanLog(ctx *checkContext, scans []routeScan, at, since, until string) (map[string]map[string]logEntry, error) {
 	create := slices.ContainsFunc(scans, func(s routeScan) bool { return len(s.attempts.checked)+len(s.attempts.unresolved) > 0 })
-	l, err := c.openLog(create)
+	l, err := ctx.catalog.openLog(create)
 	if err != nil || l == nil {
 		return nil, err
 	}
 	defer l.close()
+	for _, s := range ctx.unlogged {
+		if err := l.addSightings(s.date, s.trip, s.seen, at); err != nil {
+			return nil, err
+		}
+	}
+	ctx.unlogged = nil
 	statuses := map[string]map[string]logEntry{}
 	for _, s := range scans {
 		if err := l.saveScans(s.route, s.attempts, at); err != nil {
