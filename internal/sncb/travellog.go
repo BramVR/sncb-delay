@@ -77,10 +77,10 @@ PRAGMA user_version = %d;`, logConfirmed, logSkipped, stationsTable, sightingsTa
 // sightingsTable holds every journey a check saw leaving the --dep minute (date is its planned departure's
 // Brussels date): its origin and destination (station id and name, as its source gave them), its first
 // train (ownID, and as named), its planned departure and arrival, and whether those are an itinerary
-// (sighting.itinerary: 1 when an iRail reply or Infrabel's planned times listed it). Rows are keyed on what the journey
-// is, not on the trip typed: a station's other spelling, before or after the catalog names its point, is
-// the same station (stationIDs.samePlace). Rows are only added (INSERT OR IGNORE), never changed or
-// deleted, so no later reply, name, error or racing write takes one away.
+// (sighting.itinerary: 1 when an iRail reply or Infrabel's planned times listed it). Rows are keyed on
+// what the journey is, not on the trip typed: a station's other spelling, before or after the catalog
+// names its point, is the same station (stationIDs.samePlace). Rows are only added (INSERT OR IGNORE),
+// never changed or deleted, so no later reply, name, error or racing write takes one away.
 const sightingsTable = `CREATE TABLE IF NOT EXISTS sightings (
   date TEXT NOT NULL, origin TEXT NOT NULL, destination TEXT NOT NULL, train TEXT NOT NULL,
   departure TEXT NOT NULL, arrival TEXT NOT NULL, itinerary INTEGER NOT NULL, origin_name TEXT NOT NULL,
