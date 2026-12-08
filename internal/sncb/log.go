@@ -211,17 +211,17 @@ type routeScan struct {
 	attempts scanAttempts
 }
 
-// scanLog saves what scan learned about each route and returns each route's logged status by date,
-// by route key. A scan with only no-departure days writes nothing, so it never creates the store; nor
-// does it delete anything, since a reply without the departure does not prove the train did not run.
-func scanLog(c *catalog, scans []routeScan, at, since, until string) (map[string]map[string]logStatus, error) {
+// scanLog saves what scan learned about each route and returns each route's log entry by date, by route
+// key. A scan with only no-departure days writes nothing, so it never creates the store; nor does it
+// delete anything, since a reply without the departure does not prove the train did not run.
+func scanLog(c *catalog, scans []routeScan, at, since, until string) (map[string]map[string]logEntry, error) {
 	create := slices.ContainsFunc(scans, func(s routeScan) bool { return len(s.attempts.checked)+len(s.attempts.unresolved) > 0 })
 	l, err := c.openLog(create)
 	if err != nil || l == nil {
 		return nil, err
 	}
 	defer l.close()
-	statuses := map[string]map[string]logStatus{}
+	statuses := map[string]map[string]logEntry{}
 	for _, s := range scans {
 		if err := l.saveScans(s.route, s.attempts, at); err != nil {
 			return nil, err
@@ -233,11 +233,12 @@ func scanLog(c *catalog, scans []routeScan, at, since, until string) (map[string
 	return statuses, nil
 }
 
-func statusOn(statuses map[string]logStatus, date string) logStatus {
-	if s, ok := statuses[date]; ok {
-		return s
+// entryOn is a route's log entry on date, unlogged when it has none.
+func entryOn(entries map[string]logEntry, date string) logEntry {
+	if e, ok := entries[date]; ok {
+		return e
 	}
-	return logUnlogged
+	return logEntry{Status: logUnlogged}
 }
 
 // logCommand is the log command that records this trip, for a refusal message.

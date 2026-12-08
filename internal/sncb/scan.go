@@ -298,7 +298,28 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scanReport(q, dates, func(r route, date string) logStatus { return statusOn(statuses[r.key()], date) }, ctx), nil
+	return scanReport(q, dates, func(r route, date string) logEntry { return entryOn(statuses[r.key()], date) }, ctx), nil
+}
+
+// trainMoved: the travel log changed between the check reading the trip's train and scan reading the
+// log it labels the day with, so the check measured another train than the one logged now. The row it
+// saves keeps the check's train, so later reads see it as stale too.
+func trainMoved(c *CheckOutput, entry logEntry) string {
+	logged := ""
+	if entry.Status == logConfirmed {
+		logged = entry.Train
+	}
+	if trainKey(logged) == trainKey(c.Query.Train) {
+		return ""
+	}
+	now, planned := "no train", "named no train"
+	if logged != "" {
+		now = logged
+	}
+	if c.Query.Train != "" {
+		planned = "planned on " + c.Query.Train
+	}
+	return fmt.Sprintf("the travel log names %s for this trip now, but this scan's check %s: the log changed while scan ran", now, planned)
 }
 
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
@@ -311,8 +332,8 @@ func (q scanQuery) anchor() route {
 }
 
 // scanReport is the scan document for what the checks found on each date; logged is the travel-log
-// status of a trip, a route on a date.
-func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) logStatus, ctx *checkContext) *scanOutput {
+// entry of a trip, a route on a date, as saved with the scan.
+func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) logEntry, ctx *checkContext) *scanOutput {
 	anchor := q.anchor()
 	days := []ScanDay{}
 	claims := []scanClaim{}
@@ -322,7 +343,7 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 	for _, d := range dates {
 		var day ScanDay
 		for i := range d.cands {
-			d.cands[i].log = logged(route{q.From, q.To, d.cands[i].dep}, d.date)
+			d.cands[i].log = logged(route{q.From, q.To, d.cands[i].dep}, d.date).Status
 		}
 		resolved := resolveWindow(d.windowChecks)
 		if q.Window == nil && len(d.cands) == 1 {
@@ -332,7 +353,7 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 		switch {
 		case d.none != nil:
 			day = errorDay(d.date, d.none, ctx.now())
-			day.Log = logged(anchor, d.date)
+			day.Log = logged(anchor, d.date).Status
 		case resolved == nil:
 			day = needsChoiceDay(q, d.date, d.windowChecks, ctx.storeFlag)
 		case resolved.err != nil:
@@ -340,7 +361,12 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 			day.Log = resolved.log
 		default:
 			c := resolved.check
+			r := route{q.From, q.To, resolved.dep}
 			day = classify(d.date, c)
+			if moved := trainMoved(c, logged(r, d.date)); moved != "" {
+				day = ScanDay{Date: d.date, Weekday: weekdayOf(d.date), Status: "unknown", Reason: moved,
+					NextStep: "rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}
+			}
 			day.Log = resolved.log
 			if day.Status == "delayed" && *day.Reached60 {
 				form := claimForm(c.claimable())

@@ -462,6 +462,59 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 	refused(unnamed, "the travel log now names IC 1001 for this trip, and the check named no train")
 }
 
+// Round 3, finding 4: the travel log changes while scan runs, after its check read IC 1001 and before
+// scan labels the day with the log. The day is unknown, with a rerun, and not claimed; the row keeps the
+// train its check planned on, so it reads as stale, and never replaces the row current for the train
+// logged now.
+func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttDeps(t, ic1001, ic1002)
+	confirm := func(train string) {
+		mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", train), d, 0)
+	}
+	relog := ""
+	d = ttIrail(d, func(string) []any {
+		if relog != "" {
+			confirm(relog)
+			relog = ""
+		}
+		return []any{ttConnection(ic1001), ttConnection(ic1002)}
+	})
+	scan := onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate)
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	row := func() (bool, any) {
+		t.Helper()
+		check := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]["check"].(map[string]any)
+		return check["certainty"].(map[string]any)["definite"].(bool), check["delayMinutes"]
+	}
+	stale := func(what string) {
+		t.Helper()
+		doc := mustRun(t, scan, d, 0)
+		day := listOf(t, doc, "days")[0]
+		if day["status"] != "unknown" || !strings.Contains(fmt.Sprint(day["reason"]), "the travel log names IC 1002 for this trip now") ||
+			!strings.Contains(fmt.Sprint(day["nextStep"]), "rerun") || len(listOf(t, doc, "claims")) > 0 {
+			t.Errorf("%s: day %v, claims %v", what, day, doc["claims"])
+		}
+	}
+
+	confirm("IC 1001")
+	relog = "IC 1002"
+	stale("changed to IC 1002 mid-scan")
+	if definite, delay := row(); definite || delay != 62.0 {
+		t.Errorf("row after the mid-scan change: definite %v, delay %v", definite, delay)
+	}
+	mustRun(t, scan, d, 0) // IC 1002 logged throughout: a current 52
+	if definite, delay := row(); !definite || delay != 52.0 {
+		t.Fatalf("rescanned with IC 1002: definite %v, delay %v", definite, delay)
+	}
+	confirm("IC 1001")
+	relog = "IC 1002"
+	stale("changed back to IC 1002 mid-scan")
+	if definite, delay := row(); !definite || delay != 52.0 {
+		t.Errorf("the stale IC 1001 scan replaced the current IC 1002 row: definite %v, delay %v", definite, delay)
+	}
+}
+
 // Round 3, finding 5: the trip is scanned as Antwerpen-Berchem with IC 1001 logged (62) and as
 // Anvers-Berchem with IC 1002 logged (52), then reconfirmed with IC 1001. Once the catalog makes the
 // two spellings one trip, the scan read and kept is the one current for IC 1001, not the later one.

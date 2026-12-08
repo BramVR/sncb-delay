@@ -51,7 +51,7 @@ CREATE INDEX IF NOT EXISTS scanned_by_route ON scanned (route, date);`
 // scanned.typed is the route as scan was given it, normalized: the names shown for a trip never logged.
 // scanned.train is the train its check planned on (trainKey; NULL for none) and rules_version the
 // check's rulesVersion: a scan reads as definite only for the train logged now (storedScan.current),
-// and one current for it outranks any other scan of the trip, in reads and merges alike.
+// and one current for it outranks any other scan of the trip, in reads, merges and saves alike.
 var logSchema = fmt.Sprintf(`
 CREATE TABLE IF NOT EXISTS trips (
   date TEXT NOT NULL, route TEXT NOT NULL,
@@ -500,10 +500,6 @@ func pinsIn(tx *sql.Tx) (stationIDs, error) {
 	return pins, rows.Err()
 }
 
-func measuredIn(table string) string {
-	return "(" + table + ".definite AND " + table + ".delay_minutes IS NOT NULL)"
-}
-
 // moveTrips moves the trips rows of route id ?2 to ?1, each merged with a row already there for its date:
 // the later entry, a skip on a tie; on a full tie the row already there stays.
 const moveTrips = `INSERT INTO trips (date, route, from_station, to_station, dep, status, train, reason, logged_at)
@@ -707,23 +703,56 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 			}
 		}
 		for _, s := range a.checked {
-			// A measured delay stays over a later scan without one, unless it was for another train or by
-			// older rules: then it settles nothing (storedScan.current), and the later scan replaces it.
-			// stale is that row's side of current; the train logged now is the one this scan planned on.
-			_, err := tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version)
+			// A scan current for the train logged now stays over one that is not (a delay measured on
+			// another train, or by older rules, or a result that is not definite); any other row gives way
+			// to the later scan. The log may have changed since this scan's check read it, so its train is
+			// compared with the entry here, not assumed.
+			entry, err := tripIn(tx, s.date, id)
+			if err != nil {
+				return err
+			}
+			var kept storedScan
+			var delay, version sql.NullInt64
+			var train sql.NullString
+			err = tx.QueryRow("SELECT definite, delay_minutes, train, rules_version FROM scanned WHERE date = ? AND route = ?", s.date, id).Scan(&kept.definite, &delay, &train, &version)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+			case err != nil:
+				return err
+			default:
+				kept.train, kept.rulesVersion = train.String, int(version.Int64)
+				if delay.Valid {
+					kept.delayMinutes = ptr(int(delay.Int64))
+				}
+				if kept.current(entry) && !(storedScan{scanRecord: s}).current(entry) {
+					continue
+				}
+			}
+			_, err = tx.Exec(`INSERT INTO scanned (date, route, delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET delay_minutes = excluded.delay_minutes, definite = excluded.definite,
   reached = excluded.reached, scanned_at = excluded.scanned_at, actual_arrival = excluded.actual_arrival,
-  delay_seconds = excluded.delay_seconds, typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version
-WHERE `+measuredIn("excluded")+` OR NOT `+measuredIn("scanned")+`
-  OR scanned.rules_version IS NULL OR scanned.rules_version < ?12 OR scanned.train IS NOT excluded.train`,
-				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion, trainRulesVersion)
+  delay_seconds = excluded.delay_seconds, typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version`,
+				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion)
 			if err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// tripIn is the trips row of a trip in a write transaction, its status and train only; the zero entry
+// (unlogged) when there is none.
+func tripIn(tx *sql.Tx, date, id string) (storedTrip, error) {
+	var t storedTrip
+	var train sql.NullString
+	err := tx.QueryRow("SELECT status, train FROM trips WHERE date = ? AND route = ?", date, id).Scan(&t.Status, &train)
+	if errors.Is(err, sql.ErrNoRows) {
+		return storedTrip{}, nil
+	}
+	t.Train = train.String
+	return t, err
 }
 
 // tripID is one date of one route id: what the travel log reads as one trip, whichever route ids
@@ -1027,15 +1056,15 @@ func (l *travelLog) scanned(date string, r route) (bool, error) {
 	return found, err
 }
 
-// statuses maps each logged date of a route in [since, until] to its status.
-func (l *travelLog) statuses(r route, since, until string) (map[string]logStatus, error) {
-	out := map[string]logStatus{}
+// statuses maps each logged date of a route in [since, until] to its entry.
+func (l *travelLog) statuses(r route, since, until string) (map[string]logEntry, error) {
+	out := map[string]logEntry{}
 	err := l.reading(func(v *logView) error {
 		trips, err := v.trips(since, until)
 		id := v.ids.routeID(r)
 		for _, t := range best(trips) {
 			if t.route == id {
-				out[t.Date] = t.Status
+				out[t.Date] = t.logEntry
 			}
 		}
 		return err
@@ -1043,11 +1072,11 @@ func (l *travelLog) statuses(r route, since, until string) (map[string]logStatus
 	return out, err
 }
 
-// loggedTrips is one snapshot of a store's travel log: how it reads station names, and the status of
-// each logged trip with date in [since, until]. A store without a log has none.
+// loggedTrips is one snapshot of a store's travel log: how it reads station names, and the entry of each
+// logged trip with date in [since, until]. A store without a log has none.
 type loggedTrips struct {
-	ids      stationIDs
-	statuses map[tripID]logStatus
+	ids     stationIDs
+	entries map[tripID]logEntry
 }
 
 func readLoggedTrips(c *catalog, since, until string) (loggedTrips, error) {
@@ -1055,7 +1084,7 @@ func readLoggedTrips(c *catalog, since, until string) (loggedTrips, error) {
 	if err != nil {
 		return loggedTrips{}, err
 	}
-	out := loggedTrips{logStations(l, c), map[tripID]logStatus{}}
+	out := loggedTrips{logStations(l, c), map[tripID]logEntry{}}
 	if l == nil {
 		return out, nil
 	}
@@ -1063,18 +1092,19 @@ func readLoggedTrips(c *catalog, since, until string) (loggedTrips, error) {
 	err = l.reading(func(v *logView) error {
 		trips, err := v.trips(since, until)
 		for id, t := range best(trips) {
-			out.statuses[id] = t.Status
+			out.entries[id] = t.logEntry
 		}
 		return err
 	})
 	return out, err
 }
 
-func (t loggedTrips) status(r route, date string) logStatus {
-	if status, ok := t.statuses[tripID{date, t.ids.routeID(r)}]; ok {
-		return status
+// entry is the trip's log entry, unlogged when it has none.
+func (t loggedTrips) entry(r route, date string) logEntry {
+	if e, ok := t.entries[tripID{date, t.ids.routeID(r)}]; ok {
+		return e
 	}
-	return logUnlogged
+	return logEntry{Status: logUnlogged}
 }
 
 // scannedTrip is one scanned day with its travel-log status, for deadlines and tally.
