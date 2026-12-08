@@ -409,11 +409,12 @@ type openPlan struct {
 
 // judgePlan holds the plan against every journey a source listed leaving its origin (the same station,
 // however spelled) in the --dep wall minute, at either UTC offset. Only the traveller's named first
-// train settles which first train they took: the result can be definite only when the named train is
-// the plan's first train, or when one first train at one instant leaves then and the traveller named
-// none or one the plan carries later; and the plan must be the earliest planned arrival on that first
-// train any iRail reply lists. unseen: the named train is on no journey leaving then and not among the
-// trains taken.
+// train settles which first train they took, and nothing settles which instant: the result can be
+// definite only when no train leaves the minute at the plan's other instant, and the named train is the
+// plan's first train or that first train is the only one leaving then and the traveller named none or
+// one the plan carries later; and the plan must be the earliest planned arrival on that first train any
+// iRail reply lists. unseen: the named train is on no journey leaving then and not among the trains
+// taken.
 func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, seen []sighting, sameStation func(a, b StationRef) bool, storeFlag *string) (open openPlan, unseen bool) {
 	first := plan.Legs[0]
 	origin, offset := first.From.Station, first.From.Planned[19:]
@@ -455,53 +456,60 @@ func judgePlan(q checkQuery, train namedTrain, plan Journey, taken []string, see
 		}
 		return open, unseen
 	}
-	// Another first train, or the same minute at the other instant: only a named first train tells them apart.
-	if named == "" || !startsOn(plan, named) {
-		type departure struct{ train, offset string }
-		var others []departure
-		earliest := map[departure]Journey{}
-		repeated := false
-		for _, s := range leaving {
-			j := s.journey
-			d := departure{trainID(j.Legs[0]), j.Legs[0].From.Planned[19:]}
-			if d == (departure{trainID(first), offset}) {
-				continue
-			}
-			best, ok := earliest[d]
-			if !ok {
-				others = append(others, d)
-			}
-			if !ok || fromIso(j.last().To.Planned) < fromIso(best.last().To.Planned) {
-				earliest[d] = j
-			}
-			repeated = repeated || d.offset != offset
+	// Another first train at the plan's instant: only a named first train tells them apart. The same
+	// wall minute at the other instant, whatever train: no name does.
+	settled := named != "" && startsOn(plan, named)
+	type departure struct{ train, offset string }
+	var others []departure
+	earliest := map[departure]Journey{}
+	repeated := false
+	for _, s := range leaving {
+		j := s.journey
+		d := departure{trainID(j.Legs[0]), j.Legs[0].From.Planned[19:]}
+		if d == (departure{trainID(first), offset}) || (settled && d.offset == offset) {
+			continue
 		}
-		if len(others) > 0 {
-			list := make([]string, len(others))
-			for i, d := range others {
-				j := earliest[d]
-				list[i] = fmt.Sprintf("%s (planned arrival %s)", strings.Join(trainsOf(j.Legs), " + "), localTime(fromIso(j.last().To.Planned)))
-				if repeated {
-					list[i] = fmt.Sprintf("%s at %s (planned arrival %s)", strings.Join(trainsOf(j.Legs), " + "), j.Legs[0].From.Planned[11:19]+d.offset, j.last().To.Planned[11:19]+j.last().To.Planned[19:])
-				}
-			}
-			reason := fmt.Sprintf("another train leaves %s at %s too: %s; the plan is %s (planned arrival %s), and the traveller may have been booked on it instead", origin.Name, q.dep, strings.Join(list, ", "), strings.Join(trainsOf(plan.Legs), " + "), localTime(fromIso(plan.last().To.Planned)))
-			if len(others) > 1 {
-				reason = fmt.Sprintf("other trains leave %s at %s too: %s; the plan is %s (planned arrival %s), and the traveller may have been booked on one of them instead", origin.Name, q.dep, strings.Join(list, ", "), strings.Join(trainsOf(plan.Legs), " + "), localTime(fromIso(plan.last().To.Planned)))
-			}
-			if repeated {
-				reason = fmt.Sprintf("--dep %s on %s falls in the hour repeated by the autumn clock change, and trains leave %s then at both instants: %s; the plan is %s at %s, and the traveller may have taken another", q.dep, q.date, origin.Name, strings.Join(list, ", "), strings.Join(trainsOf(plan.Legs), " + "), first.From.Planned[11:19]+offset)
-			}
-			if named != "" {
-				reason += fmt.Sprintf("; %s, the train %s names, is a later train of the plan, so it does not settle which first train the traveller took", named, train.source)
-			}
-			open.reasons = append(open.reasons, reason)
-			open.steps = append(open.steps, fmt.Sprintf("Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `%s --train FIRSTTRAIN` and rerun.", confirm))
+		best, ok := earliest[d]
+		if !ok {
+			others = append(others, d)
 		}
+		if !ok || fromIso(j.last().To.Planned) < fromIso(best.last().To.Planned) {
+			earliest[d] = j
+		}
+		repeated = repeated || d.offset != offset
 	}
-	// The plan is the earliest arrival on its first train in the reply for --dep;
-	// another iRail reply listing an earlier one means the traveller's planned itinerary may be that one.
-	// Infrabel's planned times search their own transfers, so they are no timetable itinerary here.
+	if len(others) > 0 {
+		list := make([]string, len(others))
+		for i, d := range others {
+			j := earliest[d]
+			list[i] = fmt.Sprintf("%s (planned arrival %s)", strings.Join(trainsOf(j.Legs), " + "), localTime(fromIso(j.last().To.Planned)))
+			if repeated {
+				list[i] = fmt.Sprintf("%s at %s (planned arrival %s)", strings.Join(trainsOf(j.Legs), " + "), j.Legs[0].From.Planned[11:19]+d.offset, j.last().To.Planned[11:19]+j.last().To.Planned[19:])
+			}
+		}
+		reason := fmt.Sprintf("another train leaves %s at %s too: %s; the plan is %s (planned arrival %s), and the traveller may have been booked on it instead", origin.Name, q.dep, strings.Join(list, ", "), strings.Join(trainsOf(plan.Legs), " + "), localTime(fromIso(plan.last().To.Planned)))
+		if len(others) > 1 {
+			reason = fmt.Sprintf("other trains leave %s at %s too: %s; the plan is %s (planned arrival %s), and the traveller may have been booked on one of them instead", origin.Name, q.dep, strings.Join(list, ", "), strings.Join(trainsOf(plan.Legs), " + "), localTime(fromIso(plan.last().To.Planned)))
+		}
+		if repeated {
+			reason = fmt.Sprintf("--dep %s on %s falls in the hour repeated by the autumn clock change, and trains leave %s then at both instants: %s; the plan is %s at %s, and the traveller may have taken another", q.dep, q.date, origin.Name, strings.Join(list, ", "), strings.Join(trainsOf(plan.Legs), " + "), first.From.Planned[11:19]+offset)
+		}
+		step := fmt.Sprintf("Rerun check with --train FIRSTTRAIN naming the first train you took, or log it with `%s --train FIRSTTRAIN` and rerun.", confirm)
+		switch {
+		case repeated:
+			if named != "" {
+				reason += fmt.Sprintf("; %s, the train %s names, does not say which of the two instants the traveller took", named, train.source)
+			}
+			step = fmt.Sprintf("Get the delay certificate for the train you took (%s, about 7 days back).", delayCertificateURL)
+		case named != "":
+			reason += fmt.Sprintf("; %s, the train %s names, is a later train of the plan, so it does not settle which first train the traveller took", named, train.source)
+		}
+		open.reasons = append(open.reasons, reason)
+		open.steps = append(open.steps, step)
+	}
+	// The plan is the earliest arrival on its first train in the reply for --dep; another iRail reply
+	// listing an earlier one means the traveller's planned itinerary may be that one. Infrabel's planned
+	// times search their own transfers, so they are no timetable itinerary here.
 	var earlier *Journey
 	for _, s := range leaving {
 		j := s.journey

@@ -6,6 +6,9 @@ package sncb
 // (traveller_train_test.go and plan_open_test.go have the helpers).
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -57,6 +60,40 @@ func TestNamedLaterTrainChoosesNoPlan(t *testing.T) {
 		_, doc, _ = ttCheck(t, d, ttTrip, "--train", named)
 		if definite, reasons := certaintyOfDoc(doc); !definite || doc["delayMinutes"] != 62.0 {
 			t.Errorf("--train %s: delay %v, definite %v %q", named, doc["delayMinutes"], definite, reasons)
+		}
+	}
+}
+
+// Finding 4: --dep 02:03 on the autumn change. The reply for 02:03 lists IC 1001 at 02:03+02:00, 62
+// late; the search for alternatives lists a train at 02:03+01:00 too, IC 1001 again or IC 1002. A
+// name settles which first train, never which instant: --train IC 1001 stays open, with the
+// certificate as the way out.
+func TestNameDoesNotSettleTheAutumnInstant(t *testing.T) {
+	date := "2026-10-25"
+	r := route{ttTrip.from, ttTrip.to, "02:03"}
+	for _, other := range []string{"IC 1001", "IC 1002"} {
+		plan, late := ttLeg("IC 1001", r.from, r.to, "02:03", "02:30", 3720), ttLeg(other, r.from, r.to, "02:03", "03:20", 120)
+		d := ttIrail(ttDeps(t), func(from string) []any {
+			a := ttRetimed(t, ttConnection(plan), date+"T02:03:00+02:00", date+"T02:30:00+02:00")
+			if from == r.from {
+				return []any{a}
+			}
+			return []any{a, ttRetimed(t, ttConnection(late), date+"T02:03:00+01:00", date+"T03:20:00+01:00")}
+		})
+		var out bytes.Buffer
+		code := Main(append(onRoute(r, "check", "--date", date), "--train", "IC 1001"), d, &out)
+		var doc map[string]any
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		definite, reasons := certaintyOfDoc(doc)
+		steps := fmt.Sprint(doc["certainty"].(map[string]any)["nextSteps"])
+		if code != 0 || definite || !isPlanOpen(doc) || !strings.Contains(reasons, "trains leave Antwerpen-Berchem then at both instants: "+other+" at 02:03:00+01:00") ||
+			!strings.Contains(steps, "Get the delay certificate") || strings.Contains(steps, "--train") {
+			t.Errorf("%s at the other instant: exit %d, definite %v %q, steps %s", other, code, definite, reasons, steps)
+		}
+		if got := claimOf(t, d, out.String()); got != 3 {
+			t.Errorf("%s at the other instant: claim exit %d, want 3", other, got)
 		}
 	}
 }
