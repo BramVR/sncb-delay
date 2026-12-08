@@ -15,6 +15,8 @@ import (
 
 const (
 	packSchema = "sncb-delay/claim-pack@1"
+	// packVerify: tally counts scans by route and departure, so a reached bundle's values are candidates.
+	packVerify = "candidates from scans by route and departure: sncb-delay did not check that each delay is the journey you took; confirm each one (your ticket, a delay certificate) before you count or paste it"
 	packNote   = "A pack is values to paste, not a claim: log in to My NMBS yourself, paste each form's values and submit it there. sncb-delay never logs in or submits."
 )
 
@@ -102,7 +104,7 @@ func (f packFrequent) MarshalJSON() ([]byte, error) {
 	r := f.tally
 	doc := Obj{{"route", Obj{{"from", f.from}, {"to", f.to}}}, {"reached", r.reached}, {"count", r.best.Count}}
 	if f.reached() {
-		doc = append(doc, KV{"filingWindows", f.windows()}, KV{"excluded", r.excluded})
+		doc = append(doc, KV{"verify", packVerify}, KV{"filingWindows", f.windows()}, KV{"excluded", r.excluded})
 	} else {
 		doc = append(doc, KV{"needed", frequentCount - r.best.Count}, KV{"nextStep", f.nextStep}, KV{"unsettledPairs", f.unsettledPairs()})
 	}
@@ -127,15 +129,15 @@ type claimPack struct {
 	Note         string        `json:"note"`
 }
 
-// packTrip is a trip that may hold a 60+ claim: a scan reached 60 minutes, or a confirmed trip's
-// delay is not settled yet (scanned without a definite measured delay, or never scanned).
+// packTrip is a trip that may hold a 60+ claim: a scan reached 60 minutes, or its delay is not settled
+// yet (scanned without a definite measured delay, or confirmed and never scanned).
 type packTrip struct {
-	date             string
-	route            route
-	leg              string
-	status           logStatus
-	scanned, reached bool
-	train            string // the train log confirm --train named
+	date                       string
+	route                      route
+	leg                        string
+	status                     logStatus
+	scanned, reached, definite bool
+	train                      string // the train log confirm --train named
 }
 
 // packTrips lists the candidates dated since through until, skipped trips left out. legs (nil: every
@@ -158,10 +160,10 @@ func packTrips(l *travelLog, legs map[string]string, since, until string) ([]pac
 	for _, s := range scans {
 		// A scan saved before #51 could be definite with no measured delay; that settles nothing.
 		definite := s.definite && s.delayMinutes != nil
-		if !inScope(s.key) || s.status == logSkipped || !(s.reached || (s.status == logConfirmed && !definite)) {
+		if !inScope(s.key) || s.status == logSkipped || !(s.reached || !definite) {
 			continue
 		}
-		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, s.reached, s.train})
+		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, s.reached, definite, s.train})
 	}
 	entries, err := l.entries(since, until)
 	if err != nil {
@@ -254,7 +256,7 @@ func packChecklist(ticket string) []string {
 	list = append(list, "File each 60+ claim within 3 months of its travel date (its claimDeadline).")
 	if hasFrequentTrack(ticket) {
 		list = append(list, "File frequent delays only inside the filing window, 6 to 9 months after the first qualifying delay, and never paste a trip listed under excluded (the 2-hour rule).",
-			"The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a logged train is the one whose delay it measured, so enter the train from your ticket.")
+			"The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a delay is the journey you took, so confirm each one and enter the train from your ticket.")
 	}
 	return append(list,
 		"Leave out trips whose delay De Lijn, TEC or STIB caused, and trips on a free-travel ticket.",
@@ -331,6 +333,9 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		switch deadline := claimDeadline(t.date); {
 		case deadline < today:
 			skip.Reasons = []string{"the 3-month claim deadline passed on " + deadline}
+		case t.status == logUnlogged && !t.definite:
+			skip.Reasons = []string{"not confirmed in the travel log", "the scan result is not definite, so the delay may still reach 60 minutes"}
+			skip.NextStep = askTraveller(t.date, t.route, storeFlag) + "; if confirmed, " + scan
 		case t.status == logUnlogged:
 			skip.Reasons, skip.NextStep = []string{"not confirmed in the travel log"}, askTraveller(t.date, t.route, storeFlag)+", then rerun claim pack"
 		case !t.scanned:
@@ -368,7 +373,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		pack.Frequent = &packFrequent{c.from, c.to, r, "sncb-delay tally --profile " + p.Name + storeOption(storeFlag)}
+		pack.Frequent = &packFrequent{c.from, c.to, r, "sncb-delay tally --profile " + p.Name + " --since " + since + " --until " + until + storeOption(storeFlag)}
 	}
 	pack.Checklist = packChecklist(pack.Ticket)
 	if format == "text" {
@@ -409,6 +414,8 @@ func (p claimPack) text() string {
 		if !f.reached() {
 			lines = append(lines, fmt.Sprintf("needed: %d", frequentCount-r.best.Count), "nextStep: "+oneLine(f.nextStep))
 			r.excluded = nil // an unreached bundle lists no dates to paste or leave out
+		} else {
+			lines = append(lines, "verify: "+packVerify)
 		}
 		for _, w := range f.windows() {
 			lines = append(lines, fmt.Sprintf("filingWindow: first %s, last %s, opens %s, closes %s, status %s", w.First, w.Last, w.Opens, w.Closes, w.Status))

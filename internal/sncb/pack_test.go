@@ -87,9 +87,14 @@ func TestPackFormsMatchCheckAndClaim(t *testing.T) {
 	if !reflect.DeepEqual(forms, want) {
 		t.Fatalf("pack forms differ from check | claim:\n got  %v\n want %v", forms, want)
 	}
-	if doc["submit"] != submit || doc["frequent"] != nil || len(listOf(t, doc, "skipped")) != 0 ||
+	if doc["submit"] != submit || doc["frequent"] != nil || !reflect.DeepEqual(skippedKeys(t, doc), []string{"2026-10-12 Puurs unlogged"}) ||
 		doc["frequentNote"] != "frequent delays count on one corridor: pass --profile NAME, or run `sncb-delay tally --from STATION --to STATION`" {
 		t.Errorf("pack: %v", doc)
+	}
+	// Acceptance 3: the unconfirmed 2026-10-12 scan is not definite, so it is a follow-up, never a form.
+	if s := listOf(t, doc, "skipped")[0]; !reflect.DeepEqual(s["reasons"], []any{"not confirmed in the travel log", "the scan result is not definite, so the delay may still reach 60 minutes"}) ||
+		!strings.Contains(s["nextStep"].(string), "; if confirmed, rerun `sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-12 --until 2026-10-12`") {
+		t.Errorf("unconfirmed, not definite: %v", s)
 	}
 	// Acceptance 5: the text says the traveller submits, names no amount, and holds each form's lines
 	// exactly as claim --format text prints them.
@@ -114,7 +119,7 @@ func TestPackFormsMatchCheckAndClaim(t *testing.T) {
 	// or another scan, exactly as tally lists them.
 	tallied := mustRun(t, []string{"tally", "--profile", "commute"}, d, 0)
 	wantFrequent := map[string]any{"route": map[string]any{"from": "Puurs", "to": "Turnhout"}, "reached": false, "count": 1.0, "needed": 9.0,
-		"nextStep": "sncb-delay tally --profile commute", "unsettledPairs": []any{}, "unloggedDelayed": tallied["unloggedDelayed"], "unknown": tallied["unknown"]}
+		"nextStep": "sncb-delay tally --profile commute --since 2026-02-20 --until 2026-11-20", "unsettledPairs": []any{}, "unloggedDelayed": tallied["unloggedDelayed"], "unknown": tallied["unknown"]}
 	if !reflect.DeepEqual(doc["frequent"], wantFrequent) {
 		t.Errorf("frequent: %v\nwant %v", doc["frequent"], wantFrequent)
 	}
@@ -154,7 +159,7 @@ func TestPackFrequentBundle(t *testing.T) {
 
 	doc := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)
 	f := doc["frequent"].(map[string]any)
-	if f["reached"] != true || f["count"] != 10.0 || f["needed"] != nil || f["nextStep"] != nil || f["qualifying"] != nil {
+	if f["reached"] != true || f["count"] != 10.0 || f["needed"] != nil || f["nextStep"] != nil || f["qualifying"] != nil || f["verify"] != packVerify {
 		t.Fatalf("frequent: %v", f)
 	}
 	if counted := tripKeys(listOf(t, mustRun(t, []string{"tally", "--profile", "commute"}, d, 0), "qualifying")); !slices.Contains(counted, "2026-11-02 Puurs 17:06") {
@@ -183,7 +188,7 @@ func TestPackFrequentBundle(t *testing.T) {
 		t.Errorf("a 35-minute delay is no 60+ claim: %v", doc)
 	}
 	text := mustText(t, d, "claim", "pack", "--profile", "commute", "--format", "text")
-	wantLines := []string{"reached: true", "count: 10", "filingWindow: first 2026-04-01, last 2026-04-10, opens 2026-10-01, closes 2027-01-01, status open"}
+	wantLines := []string{"reached: true", "count: 10", "verify: " + packVerify, "filingWindow: first 2026-04-01, last 2026-04-10, opens 2026-10-01, closes 2027-01-01, status open"}
 	for _, day := range windowDates {
 		train := "train unknown"
 		if day == "2026-04-03" {
@@ -195,7 +200,7 @@ func TestPackFrequentBundle(t *testing.T) {
 	if !strings.Contains(text, "\n"+strings.Join(wantLines, "\n")+"\n") || strings.Count(text, "\ndate: ") != len(windowDates) || strings.Contains(text, "2026-11-02") {
 		t.Errorf("frequent text:\n%s", text)
 	}
-	if !strings.Contains(text, "\n- The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a logged train is the one whose delay it measured, so enter the train from your ticket.\n") {
+	if !strings.Contains(text, "\n- The frequent-delays count is by route and departure as scanned; sncb-delay does not check that a delay is the journey you took, so confirm each one and enter the train from your ticket.\n") {
 		t.Errorf("checklist lacks the logged-train line:\n%s", text)
 	}
 	if text := mustText(t, d, "claim", "pack", "--ticket", "single", "--format", "text"); strings.Contains(text, "logged train") {
@@ -284,7 +289,7 @@ func TestPackLoggedTrain(t *testing.T) {
 	d := depsAt(t, packDeps(t, nil), "2026-11-20T09:00:00+01:00")
 	pack := func(train string) map[string]any {
 		mustRun(t, append([]string{"log", "confirm", "--date", "2026-10-07", "--train", train}, fixtureTrip...), d, 0)
-		return mustRun(t, []string{"claim", "pack", "--since", "2026-10-01"}, d, 0)
+		return mustRun(t, []string{"claim", "pack", "--since", "2026-10-01", "--until", "2026-10-10"}, d, 0)
 	}
 	want := claimFormOf(t, d, append([]string{"--date", "2026-10-07", "--ticket", "single"}, fixtureTrip...))
 	for _, train := range []string{"IC 4238", "ic  4238", "S32 2367"} { // planned; planned, other spelling; taken
@@ -311,7 +316,7 @@ func TestPackRequests(t *testing.T) {
 	var calls []fetchCall
 	d := packDeps(t, &calls)
 	doc := mustRun(t, []string{"claim", "pack"}, d, 0) // today 2026-12-06: 2026-09-04 closed on 12-04
-	if got := skippedKeys(t, doc); !reflect.DeepEqual(got, []string{"2026-09-04 Antoing confirmed"}) {
+	if got := skippedKeys(t, doc); !reflect.DeepEqual(got, []string{"2026-09-04 Antoing confirmed", "2026-10-12 Puurs unlogged"}) {
 		t.Fatalf("skipped: %v", got)
 	}
 	if s := listOf(t, doc, "skipped")[0]; !reflect.DeepEqual(s["reasons"], []any{"the 3-month claim deadline passed on 2026-12-04"}) || s["nextStep"] != nil {
