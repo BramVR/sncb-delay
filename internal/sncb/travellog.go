@@ -52,8 +52,9 @@ CREATE INDEX IF NOT EXISTS scanned_by_route ON scanned (route, date);`
 // scanned.train is the train its check planned on (trainKey; NULL for none) and rules_version the
 // check's rulesVersion: a scan reads as definite only for the train logged now (storedScan.current),
 // and one current for it outranks any other scan of the trip, in reads, merges and saves alike.
-// scanned.plan_open is check's certainty.planOpen: the plan may not be the traveller's train, which a
-// later scan, unlike a transient gap, also says of the earlier ones, so it outranks them too.
+// scanned.plan_open is check's certainty.planOpen: the plan may not be the traveller's train. A later
+// scan that does not show why proves nothing, so it stays with the trip until the traveller names
+// another train (saveScans), and outranks the other scans of it (storedScan.standing).
 var logSchema = fmt.Sprintf(`
 CREATE TABLE IF NOT EXISTS trips (
   date TEXT NOT NULL, route TEXT NOT NULL,
@@ -553,7 +554,7 @@ WHERE n.route = ?2`, to, from)
 			if delay.Valid {
 				s.delayMinutes = ptr(int(delay.Int64))
 			}
-			s.settles = s.current(entry)
+			s.rank = s.standing(entry)
 			return s
 		}
 		n := scan(from, nDefinite, nDelay, nAt, nTrain, nVersion, nOpen)
@@ -696,7 +697,7 @@ ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to
 
 // scanAttempts is what one scan learned about a route, by date.
 type scanAttempts struct {
-	checked    []scanRecord // a check result: replaces the saved one, unless that is a definite delay and this is not
+	checked    []scanRecord // a check result: replaces the saved one as saveScans says
 	unresolved []string     // no check result: saved as not definite so tally sees the trip, never over a result
 }
 
@@ -718,11 +719,13 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 			}
 		}
 		for _, s := range a.checked {
-			// A scan current for the train logged now stays over one that is not (a delay measured on
-			// another train, or by older rules, or a result not definite for a transient gap), unless this
-			// one found the plan open: then the current row may not be the traveller's train either. Any
-			// other row gives way to the later scan. The log may have changed since this scan's check read
-			// it, so its train is compared with the entry here, not assumed.
+			// The later scan replaces the saved one, except: a saved plan-open result stays over a scan
+			// of the same train (or none) that is not one, since a reply that does not show why proves
+			// nothing; only a scan of another train, one the log names now, replaces it. And a scan
+			// current for the train logged now stays over one that is not (a delay measured on another
+			// train, or by older rules, or a result not definite for a transient gap), unless this one
+			// found the plan open. The log may have changed since this scan's check read it, so its train
+			// is compared with the entry here, not assumed.
 			entry, err := tripIn(tx, s.date, id)
 			if err != nil {
 				return err
@@ -730,17 +733,18 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 			var kept storedScan
 			var delay, version sql.NullInt64
 			var train sql.NullString
-			err = tx.QueryRow("SELECT definite, delay_minutes, train, rules_version FROM scanned WHERE date = ? AND route = ?", s.date, id).Scan(&kept.definite, &delay, &train, &version)
+			var open sql.NullBool
+			err = tx.QueryRow("SELECT definite, delay_minutes, train, rules_version, plan_open FROM scanned WHERE date = ? AND route = ?", s.date, id).Scan(&kept.definite, &delay, &train, &version, &open)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
 			case err != nil:
 				return err
 			default:
-				kept.train, kept.rulesVersion = train.String, int(version.Int64)
+				kept.train, kept.rulesVersion, kept.planOpen = train.String, int(version.Int64), open.Bool
 				if delay.Valid {
 					kept.delayMinutes = ptr(int(delay.Int64))
 				}
-				if kept.current(entry) && !(storedScan{scanRecord: s}).current(entry) && !s.planOpen {
+				if !s.planOpen && (kept.planOpen && kept.train == s.train || kept.current(entry) && !(storedScan{scanRecord: s}).current(entry)) {
 					continue
 				}
 			}
@@ -809,7 +813,38 @@ func keptOnTie(key, id, otherKey, otherID string) bool {
 type storedScan struct {
 	scanRecord
 	key, route, typed, scannedAt string
-	settles                      bool // current for the trip's winning log entry; set before ranking (outranks)
+	rank                         int // standing against the trip's winning log entry; set before ranking (outranks)
+}
+
+// A scan's standing against a trip's log entry, lowest first (storedScan.standing).
+const (
+	scanUnsettled = iota
+	scanOpenOther // found the plan open for another train than the one logged now
+	scanSettled   // current
+	scanHeldOpen  // found the plan open for the train logged now, or none
+)
+
+// standing ranks the scan against the trip's log entry: plan open for the train logged now (none counting
+// as equal), which only a scan of another train clears; then current for it; then plan open for another
+// train, which still refuses a claim on that train (claimRefusal); then the rest.
+func (s storedScan) standing(entry storedTrip) int {
+	switch {
+	case s.planOpen && s.train == loggedTrain(entry):
+		return scanHeldOpen
+	case s.current(entry):
+		return scanSettled
+	case s.planOpen:
+		return scanOpenOther
+	}
+	return scanUnsettled
+}
+
+// loggedTrain is the trainKey of the train the entry confirms, "" for none.
+func loggedTrain(entry storedTrip) string {
+	if entry.Status == logConfirmed {
+		return trainKey(entry.Train)
+	}
+	return ""
 }
 
 func (s storedScan) id() tripID { return tripID{s.date, s.route} }
@@ -819,25 +854,19 @@ func (s storedScan) id() tripID { return tripID{s.date, s.route} }
 // trip's log entry confirms now, both none counting as equal. Any other scan measured another train, or
 // may have, so it settles nothing until rescanned.
 func (s storedScan) current(entry storedTrip) bool {
-	train := ""
-	if entry.Status == logConfirmed {
-		train = trainKey(entry.Train)
-	}
-	return s.definite && s.delayMinutes != nil && s.rulesVersion >= trainRulesVersion && s.train == train
+	return s.definite && s.delayMinutes != nil && s.rulesVersion >= trainRulesVersion && s.train == loggedTrain(entry)
 }
 
 // outranks orders two scans of one trip as reconcile merges them, both read against the trip's winning
-// log entry first: a scan that decides it (current for it, or one that found the plan open) over any
-// other, the later of two deciding ones; then a measured delay (definite, with minutes) over any other
+// log entry first: the higher standing, then a measured delay (definite, with minutes) over any other
 // result, then the later scan, then the row it keeps on a full tie. So a later scan of another train
-// never hides one of the train logged now, and a later scan that found the plan open is never hidden.
+// never hides one of the train logged now, and no scan hides one that found the plan open.
 func (s storedScan) outranks(o storedScan) bool {
-	if sd, od := s.settles || s.planOpen, o.settles || o.planOpen; sd != od {
-		return sd
-	} else if !sd {
-		if sm, om := s.definite && s.delayMinutes != nil, o.definite && o.delayMinutes != nil; sm != om {
-			return sm
-		}
+	if s.rank != o.rank {
+		return s.rank > o.rank
+	}
+	if sm, om := s.definite && s.delayMinutes != nil, o.definite && o.delayMinutes != nil; sm != om {
+		return sm
 	}
 	if s.scannedAt != o.scannedAt {
 		return s.scannedAt > o.scannedAt
@@ -1004,7 +1033,7 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 			s.delaySeconds = &seconds.Int64
 		}
 		s.route = v.ids.canon(s.key)
-		s.settles = s.current(logged[s.id()])
+		s.rank = s.standing(logged[s.id()])
 		out = append(out, s)
 	}
 	if err := rows.Err(); err != nil {
@@ -1012,13 +1041,15 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 	}
 	checks := best(out)
 	for id, s := range checks {
-		s.definite = s.settles
+		s.definite = s.rank == scanSettled
 		checks[id] = s
 	}
 	return checks, nil
 }
 
-func (v *logView) entries(since, until string) ([]logEntry, error) {
+// tripsScanned is the entry of every trip with date in [since, until] the log holds a row of, unlogged for one
+// only scanned, each with its scan.
+func (v *logView) tripsScanned(since, until string) (map[tripID]logEntry, error) {
 	trips, err := v.trips(since, until)
 	if err != nil {
 		return nil, err
@@ -1027,12 +1058,31 @@ func (v *logView) entries(since, until string) ([]logEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries := []logEntry{}
+	out := map[tripID]logEntry{}
 	for id, t := range best(trips) {
-		if s, ok := checks[id]; ok {
-			t.Check = &loggedScan{DelayMinutes: s.delayMinutes, Certainty: definiteOnly{s.definite}, Reached: s.reached, ScannedAt: s.scannedAt, PlanOpen: s.planOpen, train: s.train}
+		out[id] = t.logEntry
+	}
+	for id, s := range checks {
+		e, ok := out[id]
+		if !ok {
+			e = logEntry{Date: s.date, Status: logUnlogged, route: s.route}
 		}
-		entries = append(entries, t.logEntry)
+		e.Check = &loggedScan{DelayMinutes: s.delayMinutes, Certainty: definiteOnly{s.definite}, Reached: s.reached, ScannedAt: s.scannedAt, PlanOpen: s.planOpen, train: s.train}
+		out[id] = e
+	}
+	return out, nil
+}
+
+func (v *logView) entries(since, until string) ([]logEntry, error) {
+	trips, err := v.tripsScanned(since, until)
+	if err != nil {
+		return nil, err
+	}
+	entries := []logEntry{}
+	for _, t := range trips {
+		if t.Status != logUnlogged {
+			entries = append(entries, t)
+		}
 	}
 	slices.SortFunc(entries, func(a, b logEntry) int {
 		return cmp.Or(cmp.Compare(a.Date, b.Date), cmp.Compare(a.Dep, b.Dep), cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
@@ -1076,15 +1126,15 @@ func (l *travelLog) scanned(date string, r route) (bool, error) {
 	return found, err
 }
 
-// statuses maps each logged date of a route in [since, until] to its entry.
+// statuses maps each logged or scanned date of a route in [since, until] to its entry, with its scan.
 func (l *travelLog) statuses(r route, since, until string) (map[string]logEntry, error) {
 	out := map[string]logEntry{}
 	err := l.reading(func(v *logView) error {
-		trips, err := v.trips(since, until)
+		trips, err := v.tripsScanned(since, until)
 		id := v.ids.routeID(r)
-		for _, t := range best(trips) {
-			if t.route == id {
-				out[t.Date] = t.logEntry
+		for trip, e := range trips {
+			if trip.route == id {
+				out[trip.date] = e
 			}
 		}
 		return err
@@ -1093,7 +1143,7 @@ func (l *travelLog) statuses(r route, since, until string) (map[string]logEntry,
 }
 
 // loggedTrips is one snapshot of a store's travel log: how it reads station names, and the entry of each
-// logged trip with date in [since, until]. A store without a log has none.
+// logged or scanned trip with date in [since, until], with its scan. A store without a log has none.
 type loggedTrips struct {
 	ids     stationIDs
 	entries map[tripID]logEntry
@@ -1109,11 +1159,8 @@ func readLoggedTrips(c *catalog, since, until string) (loggedTrips, error) {
 		return out, nil
 	}
 	defer l.close()
-	err = l.reading(func(v *logView) error {
-		trips, err := v.trips(since, until)
-		for id, t := range best(trips) {
-			out.entries[id] = t.logEntry
-		}
+	err = l.reading(func(v *logView) (err error) {
+		out.entries, err = v.tripsScanned(since, until)
 		return err
 	})
 	return out, err

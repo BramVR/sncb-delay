@@ -97,3 +97,47 @@ func TestNameDoesNotSettleTheAutumnInstant(t *testing.T) {
 		}
 	}
 }
+
+// Finding 1: a scan found IC 1002 leaving 08:00 beside IC 1001, so the plan is open. A rescan whose
+// search for alternatives failed, then one whose reply lists only IC 1001, replaced that row: tally
+// counted a definite 62, scan listed its claim, and claim printed the check saved before. A reply that no
+// longer shows IC 1002 proves nothing: the trip stays open until the traveller names a train.
+func TestPlanOpenStaysUntilATrainIsNamed(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	reply := "short"
+	d := ttIrail(ttDeps(t), func(from string) []any {
+		switch {
+		case reply == "rival":
+			return []any{ttConnection(ic1001), ttConnection(ic1002)}
+		case reply == "outage" && from != ttTrip.from:
+			return nil
+		}
+		return []any{ttConnection(ic1001)}
+	})
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	scan := onRoute(ttTrip, append([]string{"scan"}, dates...)...)
+	confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+	tally := append([]string{"tally", "--from", ttTrip.from, "--to", ttTrip.to}, dates...)
+	mustRun(t, confirm, d, 0)
+	_, _, saved := ttCheck(t, d, ttTrip)
+	reply = "rival"
+	mustRun(t, scan, d, 0)
+	for _, reply = range []string{"outage", "short"} {
+		out := mustRun(t, scan, d, 0)
+		day := listOf(t, out, "days")[0]
+		if day["status"] != "unknown" || len(listOf(t, out, "claims")) != 0 || len(listOf(t, mustRun(t, tally, d, 0), "qualifying")) != 0 {
+			t.Errorf("%s rescan: day %v, claims %v", reply, day, out["claims"])
+		}
+		if got := claimOf(t, d, saved); got != 3 {
+			t.Errorf("%s rescan: claim exit %d, want 3", reply, got)
+		}
+	}
+	if day := listOf(t, mustRun(t, scan, d, 0), "days")[0]; !strings.Contains(fmt.Sprint(day["reason"]), "found that the plan may not be the traveller's train") ||
+		!strings.Contains(fmt.Sprint(day["nextStep"]), "--train FIRSTTRAIN") {
+		t.Errorf("short rescan: %v", day)
+	}
+	mustRun(t, append(confirm, "--train", "IC 1001"), d, 0)
+	if out := mustRun(t, scan, d, 0); listOf(t, out, "days")[0]["status"] != "delayed" || len(listOf(t, mustRun(t, tally, d, 0), "qualifying")) != 1 {
+		t.Errorf("IC 1001 named, rescan: %v", out["days"])
+	}
+}

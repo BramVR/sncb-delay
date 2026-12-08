@@ -322,6 +322,12 @@ func trainMoved(c *CheckOutput, entry logEntry) string {
 	return fmt.Sprintf("the travel log names %s for this trip now, but this scan's check %s: the log changed while scan ran", now, planned)
 }
 
+// planOpenFound says why a check of a trip is not definite when a saved scan of it found the plan open
+// (saveScans keeps that scan until another train is named).
+func planOpenFound(s *loggedScan) string {
+	return fmt.Sprintf("a scan of this trip (scanned %s) found that the plan may not be the traveller's train; a later reply that does not show why proves nothing, and only the first train they were booked on settles it", s.ScannedAt)
+}
+
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
 // start, as scan without a window does.
 func (q scanQuery) anchor() route {
@@ -348,10 +354,13 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 			entry := logged(r, d.date)
 			c.log = entry.Status
 			// Before any candidate is projected, counted or resolved: a check of a train the log no longer
-			// names settles nothing.
+			// names settles nothing, nor one of a trip a scan found open for that train.
 			if c.check != nil {
 				if moved := trainMoved(c.check, entry); moved != "" {
 					c.check, c.err = nil, cliError("train_moved", moved, KV{"nextSteps", []string{"rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}})
+				} else if s := entry.Check; s != nil && s.PlanOpen && !c.check.Certainty.PlanOpen && s.train == trainKey(c.check.Query.Train) {
+					c.check, c.err = nil, cliError("plan_open", planOpenFound(s), KV{"nextSteps", []string{fmt.Sprintf("Log the first train you were booked on with `%s --train FIRSTTRAIN`, then rerun `%s`; or get the delay certificate for the train you took (%s, about 7 days back).",
+						logCommand("confirm", d.date, r, ctx.storeFlag), scanCommand(d.date, r, ctx.storeFlag), delayCertificateURL)}})
 				}
 			}
 		}
