@@ -260,11 +260,11 @@ func TestStatusNamedTrainNeedsItsOwnDefiniteCheck(t *testing.T) {
 				t.Errorf("named train: %s", step)
 			}
 			// Its delay counts only against a plan on that train: two trains can leave one minute.
-			if !slices.Contains(toStrings(it["nextSteps"]), "Then, if its planned trains include IC 2309, run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof.") {
+			if !slices.Contains(toStrings(it["nextSteps"]), "Then run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single`; if its planned trains include IC 2309, run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof.") {
 				t.Errorf("named train rerun: %v", it["nextSteps"])
 			}
 		case "2026-12-03":
-			if strings.Contains(step, "planned trains") {
+			if strings.Contains(step, "trainsTaken") {
 				t.Errorf("unnamed trip: %s", step)
 			}
 		}
@@ -336,7 +336,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 		t.Errorf("unlogged leg: %v", unknown)
 	}
 	if steps := toStrings(unknown["nextSteps"]); len(steps) != 3 ||
-		steps[0] != "Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` to read the planned train numbers (or take them from your ticket or journey planner if check fails)." {
+		steps[0] != "Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train." {
 		t.Errorf("unlogged leg steps: %v", steps)
 	}
 	if r := unknown["reason"]; r != "no official actuals for 2026-12-01 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); no check of this trip in the travel log" {
@@ -405,7 +405,7 @@ func TestStatusText(t *testing.T) {
 		"certificateUrl: " + delayCertificateURL,
 		"certificate: 2026-12-05 Gamma -> Delta 10:15",
 		"train: unknown",
-		"nextStep: Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` to read the planned train numbers (or take them from your ticket or journey planner if check fails).",
+		"nextStep: Find the train you took on your ticket or in your journey planner. `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train.",
 	} {
 		if !slices.Contains(strings.Split(text, "\n"), line) {
 			t.Errorf("missing line %q in\n%s", line, text)

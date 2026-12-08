@@ -276,7 +276,8 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		it.DaysLeft = daysFrom(today, it.LastDay)
 		it.CertificateURL = delayCertificateURL
 		it.FieldsToEnter = certificateFields{Date: it.Date}
-		train := "the train check names (or your ticket or journey planner shows)"
+		// check's train is a hint, and only from the timetable: a plan derived from Infrabel may name another.
+		train := "the train you took (your ticket or journey planner shows it)"
 		if len(it.Trains) > 0 {
 			it.FieldsToEnter.Train, train = &it.Trains[0], it.Trains[0]
 		}
@@ -317,7 +318,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		settles, rerun, otherwise := "it is definite", "Then run", ""
 		if len(it.Trains) > 0 {
 			settles += " with trainsTaken equal to its planned trains (planned.legs[].train), which include " + train
-			rerun = "Then, if its planned trains include " + train + ", run"
+			rerun = "Then run `" + command + storeArg + "`; if its planned trains include " + train + ", run"
 			otherwise = "; if not, its plan is not your journey, so the certificate is your proof"
 		}
 		switch {
@@ -330,7 +331,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 			}
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s`%s first: if %s, no certificate is needed.", command, storeArg, scanHint, settles))
 		case len(it.Trains) == 0:
-			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` to read the planned train numbers (or take them from your ticket or journey planner if check fails).", command, storeArg))
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Find the train you took on your ticket or in your journey planner. `%s%s` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train.", command, storeArg))
 		}
 		it.NextSteps = append(it.NextSteps,
 			fmt.Sprintf("Get the delay certificate at %s for %s, %s, by about %s.", delayCertificateURL, it.Date, train, it.LastDay),
