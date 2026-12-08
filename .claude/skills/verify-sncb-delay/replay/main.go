@@ -111,15 +111,23 @@ func main() {
 		store := filepath.Join(tmp, "store")
 		expand := strings.NewReplacer("$FIX", fix, "$STORE", store, "$TMP", tmp)
 		unexpand := strings.NewReplacer(store, "$STORE", tmp, "$TMP", fix, "$FIX")
-		blocked := "" // set once a step that changes the store could not run as recorded
+		blocked := ""    // set once a step that changes the store could not run as recorded
+		scanMissed := "" // set once a scan could not run as recorded: the travel log holds other results
 		for _, s := range g.Steps {
-			verdict, note, raw, got := runStep(s, binPath, tmp, store, fix, points, expand, unexpand, blocked)
+			by := blocked
+			if by == "" && scanMissed != "" && readsScans(s.Args) {
+				by = scanMissed
+			}
+			verdict, note, raw, got := runStep(s, binPath, tmp, store, fix, points, expand, unexpand, by)
 			want, err := os.ReadFile(filepath.Join(goldenDir, g.Name, s.Name+".out"))
 			check(err)
 			verdict, note = judge(s, string(want), raw, got, verdict, note, today)
 			// A store-writing step that did not reproduce leaves later steps on a different store.
 			if verdict != "PASS" && len(s.Args) > 0 && s.Args[0] == "ingest" && strings.HasPrefix(string(want), "exit 0") && blocked == "" {
 				blocked = s.Name
+			}
+			if verdict != "PASS" && len(s.Args) > 0 && s.Args[0] == "scan" && scanMissed == "" {
+				scanMissed = s.Name
 			}
 			counts[verdict]++
 			dir := filepath.Join(*out, g.Name)
@@ -154,6 +162,22 @@ func main() {
 	if counts["DIFF"] > 0 {
 		os.Exit(1)
 	}
+}
+
+// readsScans: the step prints scan results the travel log holds, so a scan that ran without its
+// recorded responses changes its output. claim reads only whether a trip was scanned, which an
+// unrecorded scan saves too.
+func readsScans(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "log", "deadlines", "tally", "status":
+		return true
+	case "claim":
+		return len(args) > 1 && args[1] == "pack"
+	}
+	return false
 }
 
 // judge compares a step's golden output (want) with the binary's (raw as printed, got as compared).

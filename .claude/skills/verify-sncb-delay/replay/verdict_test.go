@@ -116,6 +116,21 @@ func TestJudge(t *testing.T) {
 }
 
 // A -group that matches nothing must fail, not report an empty success.
+// After a scan that ran without its recorded responses, the steps that print the travel log's scan
+// results are BLOCKED; claim on a saved check is not.
+func TestReadsScans(t *testing.T) {
+	for _, args := range [][]string{{"log", "confirm"}, {"deadlines"}, {"tally"}, {"status"}, {"claim", "pack", "--format", "text"}} {
+		if !readsScans(args) {
+			t.Errorf("%v reads scans", args)
+		}
+	}
+	for _, args := range [][]string{{"claim"}, {"claim", "--check", "-"}, {"check"}, {"scan"}, {"ingest"}, {"profile", "add"}, nil} {
+		if readsScans(args) {
+			t.Errorf("%v does not read scans", args)
+		}
+	}
+}
+
 func TestNoMatchingGroupFails(t *testing.T) {
 	for _, args := range [][]string{
 		{"-bin", "unused", "-out", t.TempDir(), "-group", "^no-such-group$"},
