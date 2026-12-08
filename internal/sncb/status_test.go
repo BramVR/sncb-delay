@@ -250,8 +250,10 @@ func TestStatusNamedTrainNeedsItsOwnDefiniteCheck(t *testing.T) {
 		"--leg", "out", "--from", outward.from, "--to", outward.to, "--dep", outward.dep}, d, 0)
 	mustRun(t, []string{"log", "confirm", "--date", "2026-12-02", "--profile", "commute", "--train", "IC 2309"}, d, 0)
 	writeStatusDay(t, d, "2026-12-02", d1Dataset)
+	seen := map[any]bool{}
 	for _, it := range listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow") {
 		step := toStrings(it["nextSteps"])[0]
+		seen[it["date"]] = true
 		switch it["date"] {
 		case "2026-12-02":
 			if step != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single` first: if it is definite and its trainsTaken include IC 2309, no certificate is needed." {
@@ -262,6 +264,9 @@ func TestStatusNamedTrainNeedsItsOwnDefiniteCheck(t *testing.T) {
 				t.Errorf("unnamed trip: %s", step)
 			}
 		}
+	}
+	if !seen["2026-12-02"] || !seen["2026-12-03"] {
+		t.Errorf("reminders missing: %v", seen)
 	}
 }
 
