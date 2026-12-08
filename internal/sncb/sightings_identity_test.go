@@ -5,6 +5,9 @@ package sncb
 // (traveller_train_test.go has the helpers).
 
 import (
+	"bytes"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,5 +80,65 @@ func TestAStationsOtherSpellingSeesItsTrains(t *testing.T) {
 	withCatalog(t, d, fixturePoints(t))
 	if _, doc, _ := ttCheck(t, d, ttTrip); ttDefinite(doc) {
 		t.Errorf("check with the catalog: definite")
+	}
+}
+
+// Finding 3a: while a check waits on iRail for 08:00, another check of the trip sees IC 1001 and IC 1002
+// leave and commits both. The waiting check's reply lists IC 1001 alone; it read the travel log before
+// asking, so it returned a definite 62 the log already left open.
+func TestACheckSeesWhatAnotherCommittedWhileItWaited(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	base := depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00")
+	mustRun(t, onRoute(ttTrip, "log", "confirm", "--date", ttDate), base, 0)
+	witness := ttIrail(base, func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	waited := false
+	d := ttIrail(base, func(string) []any {
+		if !waited {
+			waited = true
+			if _, doc, _ := ttCheck(t, witness, ttTrip); ttDefinite(doc) {
+				t.Fatal("setup: the other check settled")
+			}
+		}
+		return []any{ttConnection(ic1001)}
+	})
+	_, doc, saved := ttCheck(t, d, ttTrip)
+	if definite, reasons := certaintyOfDoc(doc); definite || !strings.Contains(reasons, "IC 1002 (planned arrival 08:40)") {
+		t.Errorf("check: definite %v, %q", definite, reasons)
+	}
+	if got := claimOf(t, d, saved); got != 3 {
+		t.Errorf("claim: exit %d, want 3", got)
+	}
+}
+
+// Finding 3b: a window check reads IC 1001 from the travel log for the 08:00 departure; while a reply is
+// on the way, log confirm names IC 1002: during 08:00's own check, or during the check of 08:05, a later
+// candidate. The window returned the definite 62 on IC 1001, a train the log no longer names.
+func TestAWindowCheckSeesTheLogMoveUnderIt(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	ic1003 := ttLeg("IC 1003", ttTrip.from, ttTrip.to, "08:05", "08:35", 0)
+	for _, during := range []string{"0800", "0805"} {
+		d := depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00")
+		confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+		mustRun(t, append(slices.Clone(confirm), "--train", "IC 1001"), d, 0)
+		moved := false
+		d = ttIrailAt(d, func(from, at string) []any {
+			if !moved && at == during && from == ttTrip.from {
+				moved = true
+				mustRun(t, append(slices.Clone(confirm), "--train", "IC 1002"), d, 0)
+			}
+			return []any{ttConnection(ic1001), ttConnection(ic1002), ttConnection(ic1003)}
+		})
+		var out bytes.Buffer
+		Main([]string{"check", "--from", ttTrip.from, "--to", ttTrip.to, "--date", ttDate, "--dep-from", "07:59", "--dep-to", "08:05"}, d, &out)
+		var doc map[string]any
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || !moved || doc["query"] == nil {
+			t.Fatalf("setup, moved during %s: %v, %v: %s", during, moved, err, out.String())
+		}
+		if definite, reasons := certaintyOfDoc(doc); definite || !strings.Contains(reasons, "the travel log names IC 1002 for this trip now") {
+			t.Errorf("moved during %s: definite %v, %q", during, definite, reasons)
+		}
+		if got := claimOf(t, d, out.String()); got != 3 {
+			t.Errorf("moved during %s: claim exit %d, want 3", during, got)
+		}
 	}
 }

@@ -461,8 +461,8 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 
 // Round 3, finding 4: the travel log changes while scan runs, after its check read IC 1001 and before
 // scan labels the day with the log. The day is unknown, with a rerun, and not claimed; the row keeps the
-// train its check planned on, so it reads as stale until rescanned, even over a row current for the
-// train logged now.
+// train its check planned on, so it reads as stale until rescanned. The check itself sees the log moved
+// (round 6, finding 3), so it is not definite and never replaces a row current for the train logged now.
 func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttDeps(t, ic1001, ic1002)
@@ -507,7 +507,7 @@ func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 	confirm("IC 1001")
 	relog = "IC 1002"
 	stale("changed back to IC 1002 mid-scan")
-	if definite, delay := row(); definite || delay != 62.0 {
+	if definite, delay := row(); !definite || delay != 52.0 {
 		t.Errorf("row after the second mid-scan change: definite %v, delay %v", definite, delay)
 	}
 	mustRun(t, scan, d, 0)

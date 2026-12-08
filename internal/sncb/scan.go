@@ -309,17 +309,7 @@ func trainMoved(c *CheckOutput, entry logEntry) string {
 	if entry.Status == logConfirmed {
 		logged = entry.Train
 	}
-	if trainKey(logged) == trainKey(c.Query.Train) {
-		return ""
-	}
-	now, planned := "no train", "named no train"
-	if logged != "" {
-		now = logged
-	}
-	if c.Query.Train != "" {
-		planned = "planned on " + c.Query.Train
-	}
-	return fmt.Sprintf("the travel log names %s for this trip now, but this scan's check %s: the log changed while scan ran", now, planned)
+	return logMoved(c.Query.Train, logged, "this scan's check", "scan")
 }
 
 // doubted says why a definite check of a trip is not when held against what was seen leaving its plan's

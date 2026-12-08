@@ -100,6 +100,7 @@ type CheckOutput struct {
 	Compensation       Compensation       `json:"compensation"`
 	Attribution        []Attribution      `json:"attribution"`
 	Notes              []string           `json:"notes"`
+	judged             *planJudge         // what Certainty weighed, for holding the plan again (rejudge)
 }
 
 // Certainty says whether the delay may be taken as proof. Any reason makes it not definite: scan
@@ -194,15 +195,82 @@ func (c *checkContext) logged(q checkQuery) (namedTrain, error) {
 	return namedTrain{entry.Train, logTrainSource, trainFromLog}, nil
 }
 
-// held is every journey the travel log holds seen leaving plan's station in its minute toward its
-// destination, whatever trip the check that saw it was given. Every check of a trip reads them here.
-func (c *checkContext) held(plan sighting) ([]sighting, error) {
+// logNow is what the travel log says now, in one snapshot: the train it confirms for q's trip ("" for
+// none), and every journey seen leaving plan's station in its minute toward its destination, whatever
+// trip the check that saw it was given. Every check of a trip reads them here.
+func (c *checkContext) logNow(q checkQuery, plan sighting) (string, []sighting, error) {
 	l, err := c.catalog.openLog(false)
 	if err != nil || l == nil {
-		return nil, err
+		return "", nil, err
 	}
 	defer l.close()
-	return l.seen(plan)
+	entry, err := l.trip(q.date, route{q.from, q.to, q.dep})
+	if err != nil {
+		return "", nil, err
+	}
+	logged := ""
+	if entry != nil && entry.Status == logConfirmed {
+		logged = entry.Train
+	}
+	seen, err := l.seen(plan)
+	return logged, seen, err
+}
+
+// planJudge is what a check holds its plan against, and everything else its certainty weighs.
+type planJudge struct {
+	q       checkQuery
+	train   namedTrain // the train the check planned on, and what named it
+	plan    Journey
+	taken   []string
+	leaving []Journey // this check's journeys leaving the plan's origin in the --dep minute
+	m       measured
+}
+
+// hold judges j's plan against what the travel log says now (judgePlan), read after this check recorded
+// what it saw: what another check committed while this one waited on iRail counts too. A train the log
+// names now that is not the one the check read from it (none counting) means the log moved under it.
+func (c *checkContext) hold(j planJudge) (open openPlan, moved string, unseen bool, err error) {
+	logged, stored, err := c.logNow(j.q, sightingOf(j.plan))
+	if err != nil {
+		return openPlan{}, "", false, err
+	}
+	if j.q.train == "" {
+		moved = logMoved(j.train.name, logged, "this check", "check")
+	}
+	open, unseen = judgePlan(j.q, j.train, j.plan, j.taken, j.leaving, stored, c.storeFlag)
+	return open, moved, unseen, nil
+}
+
+// rejudge holds a finished check's plan against what the travel log says now: a window checks its
+// candidates one by one, and another command may log a train or see one leave while a later one waits.
+func (c *checkContext) rejudge(out *CheckOutput) error {
+	j := out.judged
+	if j == nil {
+		return nil
+	}
+	open, moved, _, err := c.hold(*j)
+	if err != nil {
+		return err
+	}
+	j.m.open, j.m.moved = open, moved
+	out.Certainty = certaintyOf(j.m)
+	return nil
+}
+
+// logMoved: the travel log names logged for the trip now, not planned, the train what checked planned on
+// (both "" for none): it changed while command ran. "" when they are one train.
+func logMoved(planned, logged, checked, command string) string {
+	if trainKey(logged) == trainKey(planned) {
+		return ""
+	}
+	now, on := "no train", "named no train"
+	if logged != "" {
+		now = logged
+	}
+	if planned != "" {
+		on = "planned on " + planned
+	}
+	return fmt.Sprintf("the travel log names %s for this trip now, but %s %s: the log changed while %s ran", now, checked, on, command)
 }
 
 // logTrainSource names the travel log as what named a train, in a message.
@@ -688,6 +756,7 @@ type measured struct {
 	observed                    *observation
 	fasterSearchFailure         string
 	open                        openPlan
+	moved                       string // the travel log names another train for the trip since check read it (logMoved)
 }
 
 // computed is the arrival of the trains taken by their own times, nil when they have none.
@@ -768,6 +837,10 @@ func certaintyOf(m measured) Certainty {
 			reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) matches no train: the trains taken arrive at %s (%d min late), and the observed %d min is in another delay band", o.arrival[11:16], o.label, (*o.computed)[11:19], late, *m.delayMinutes))
 			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
 		}
+	}
+	if m.moved != "" {
+		reasons = append(reasons, m.moved)
+		steps.add("Rerun check: it plans on the train the travel log names now.")
 	}
 	// The plan may not be the traveller's (judgePlan): no delay against it is theirs.
 	reasons = append(reasons, m.open.reasons...)
@@ -915,8 +988,14 @@ func checkTrip(q checkQuery, ctx *checkContext) (out *CheckOutput, err error) {
 	sameStation := func(a, b StationRef) bool { return a.ID == b.ID }
 	// What the check saw leaving the minute stays in the travel log, whatever it concludes: an error
 	// (no_matching_train, ambiguous_departure, no departure at --dep) is no evidence that a train did not
-	// leave. Before a plan names the origin, every journey seen leaves --from.
-	defer func() {
+	// leave. Before a plan names the origin, every journey seen leaves --from. Once, before the plan is
+	// judged (hold reads it back), or on the way out of an error.
+	recorded := false
+	record := func() error {
+		if recorded {
+			return nil
+		}
+		recorded = true
 		journeys := every()
 		if plan != nil {
 			journeys = leavingFrom(q, plan.journey.Legs[0].From.Station, journeys, sameStation)
@@ -927,7 +1006,10 @@ func checkTrip(q checkQuery, ctx *checkContext) (out *CheckOutput, err error) {
 		for _, j := range journeys {
 			sightings = append(sightings, sightingOf(j))
 		}
-		if rerr := ctx.record(sightings); rerr != nil {
+		return ctx.record(sightings)
+	}
+	defer func() {
+		if rerr := record(); rerr != nil {
 			out, err = nil, rerr
 		}
 	}()
@@ -1098,11 +1180,14 @@ func checkTrip(q checkQuery, ctx *checkContext) (out *CheckOutput, err error) {
 	}
 	// The window's listing never plans: on a date the store lacks its timetable times carry no realtime.
 	leaving := leavingFrom(q, plan.journey.Legs[0].From.Station, every(), sameStation)
-	stored, err := ctx.held(sightingOf(plan.journey))
+	if err := record(); err != nil {
+		return nil, err
+	}
+	judged := &planJudge{q: q, train: train, plan: plan.journey, taken: ev.TrainsTaken, leaving: leaving}
+	open, moved, unseen, err := ctx.hold(*judged)
 	if err != nil {
 		return nil, err
 	}
-	open, unseen := judgePlan(q, train, plan.journey, ev.TrainsTaken, leaving, stored, ctx.storeFlag)
 	if unseen {
 		switch {
 		// Infrabel's planned times lack a canceled train, so without iRail the named one may be it.
@@ -1249,7 +1334,8 @@ func checkTrip(q checkQuery, ctx *checkContext) (out *CheckOutput, err error) {
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
 		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
 	}
-	out.Certainty = certaintyOf(measured{q.date, plan.basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure, open})
+	judged.m = measured{q.date, plan.basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure, open, moved}
+	out.Certainty, out.judged = certaintyOf(judged.m), judged
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

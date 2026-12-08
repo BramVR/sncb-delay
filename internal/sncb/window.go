@@ -375,6 +375,14 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 	if err := readLogs(ctx.catalog, q.date, q, found.cands); err != nil {
 		return nil, err
 	}
+	// Each candidate as the travel log reads now that all are checked, not as it read when its turn came.
+	for _, c := range found.cands {
+		if c.check != nil {
+			if err := ctx.rejudge(c.check); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if c := resolveWindow(found); c != nil {
 		if c.err != nil {
 			return nil, c.err
