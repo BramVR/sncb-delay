@@ -80,16 +80,20 @@ func addHint(name string, storeFlag *string) string {
 	return "sncb-delay profile add --name " + name + " --ticket T --leg ID --from STATION --to STATION --dep HH:MM" + storeOption(storeFlag)
 }
 
-// storeOption is " --store DIR" for a command to copy, "" without --store. A dash-led value goes inline,
-// or the CLI reads it as an option.
+// storeOption is " --store DIR" for a command to copy, "" without --store.
 func storeOption(storeFlag *string) string {
-	switch {
-	case storeFlag == nil:
+	if storeFlag == nil {
 		return ""
-	case strings.HasPrefix(*storeFlag, "-"):
-		return " --store=" + shellQuote(*storeFlag)
 	}
-	return " --store " + shellQuote(*storeFlag)
+	return flagArg(" --store", *storeFlag)
+}
+
+// flagArg is flag and value for a command to copy. A dash-led value goes inline, or the CLI reads it as an option.
+func flagArg(flag, value string) string {
+	if strings.HasPrefix(value, "-") {
+		return flag + "=" + shellQuote(value)
+	}
+	return flag + " " + shellQuote(value)
 }
 
 var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+-]+$`)

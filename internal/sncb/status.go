@@ -166,6 +166,12 @@ type certificateItem struct {
 type certificateTrip struct {
 	item              certificateItem
 	scanned, definite bool
+	ticket            string // the profile's ticket and price, so a rerun check reports its tracks
+	price             *float64
+}
+
+func (t *certificateTrip) fromProfile(p profile, leg string) {
+	t.item.Profile, t.item.Leg, t.ticket, t.price = p.Name, leg, p.Ticket, p.Price
 }
 
 // certificateTrips gathers the trips on dates in [from, to]: each profile leg on the weekdays its
@@ -181,7 +187,7 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 		}
 		t := &certificateTrip{item: certificateItem{Date: date, From: r.from, To: r.to, Dep: r.dep, Log: logUnlogged, Trains: []string{}}}
 		if leg, ok := legs[id]; ok {
-			t.item.Profile, t.item.Leg = profiles[0].Name, leg
+			t.fromProfile(profiles[0], leg)
 		}
 		byID[key], trips = t, append(trips, t)
 		return t
@@ -195,7 +201,7 @@ func certificateTrips(l *travelLog, ids stationIDs, profiles []profile, legs map
 				r := route{leg.From, leg.To, leg.Dep}
 				// A leg that reads as an earlier one's route is that trip, under the earlier label.
 				if t := add(date, ids.routeID(r), r); t.item.Profile == "" {
-					t.item.Profile, t.item.Leg = p.Name, leg.ID
+					t.fromProfile(p, leg.ID)
 				}
 			}
 		}
@@ -274,7 +280,13 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		} else {
 			it.Reason = fmt.Sprintf("no official actuals for %s in the store: %s; %s", it.Date, actuals, check)
 		}
-		command := fmt.Sprintf("sncb-delay check --date %s --from %s --to %s --dep %s", it.Date, shellQuote(it.From), shellQuote(it.To), it.Dep)
+		command := "sncb-delay check --date " + it.Date + flagArg(" --from", it.From) + flagArg(" --to", it.To) + " --dep " + it.Dep
+		if t.ticket != "" {
+			command += " --ticket " + t.ticket
+		}
+		if t.price != nil {
+			command += " --price " + numString(*t.price)
+		}
 		switch {
 		case day.State == dayPresent:
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` (or scan the profile) first: if it is definite, no certificate is needed.", command, storeArg))

@@ -184,7 +184,7 @@ func TestStatusMalformedTrainsAreMissing(t *testing.T) {
 // entries and scans that rule trips in or out of the certificate window.
 func statusFixture(t *testing.T) Deps {
 	d := statusDeps(t)
-	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--weekdays", "mon,tue,wed,thu,fri",
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--price", "12.5", "--weekdays", "mon,tue,wed,thu,fri",
 		"--leg", "out", "--from", outward.from, "--to", outward.to, "--dep", outward.dep,
 		"--leg", "back", "--from", back.from, "--to", back.to, "--dep", back.dep}, d, 0)
 	trip := func(sub, date string, r route, extra ...string) {
@@ -233,7 +233,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 		t.Errorf("confirmed trip: %v", first)
 	}
 	if steps := toStrings(first["nextSteps"]); len(steps) != 2 || !strings.Contains(steps[0], delayCertificateURL) ||
-		!strings.Contains(steps[1], "sncb-delay check --date 2026-12-01 --from Alpha --to Beta --dep 08:00 --actuals FILE") {
+		!strings.Contains(steps[1], "sncb-delay check --date 2026-12-01 --from Alpha --to Beta --dep 08:00 --ticket season --price 12.5 --actuals FILE") {
 		t.Errorf("confirmed trip steps: %v", steps)
 	}
 	unknown := items[1]
@@ -242,7 +242,7 @@ func TestStatusCertificateWindow(t *testing.T) {
 		t.Errorf("unlogged leg: %v", unknown)
 	}
 	if steps := toStrings(unknown["nextSteps"]); len(steps) != 3 ||
-		steps[0] != "Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers (or take them from your ticket or journey planner if check fails)." {
+		steps[0] != "Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` to read the planned train numbers (or take them from your ticket or journey planner if check fails)." {
 		t.Errorf("unlogged leg steps: %v", steps)
 	}
 	if r := unknown["reason"]; r != "no official actuals for 2026-12-01 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); no check of this trip in the travel log" {
@@ -254,11 +254,12 @@ func TestStatusCertificateWindow(t *testing.T) {
 		t.Errorf("trip on a stored day: %v", r)
 	}
 	if steps := toStrings(present["nextSteps"]); len(steps) != 3 ||
-		steps[0] != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00` (or scan the profile) first: if it is definite, no certificate is needed." {
+		steps[0] != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket season --price 12.5` (or scan the profile) first: if it is definite, no certificate is needed." {
 		t.Errorf("trip on a stored day steps: %v", steps)
 	}
 	weekendTrip := items[6]
-	if _, ok := weekendTrip["profile"]; ok || weekendTrip["log"] != "confirmed" {
+	// No profile, no known ticket: check's own default applies.
+	if _, ok := weekendTrip["profile"]; ok || weekendTrip["log"] != "confirmed" || strings.Contains(strings.Join(toStrings(weekendTrip["nextSteps"]), " "), "--ticket") {
 		t.Errorf("trip outside the profile: %v", weekendTrip)
 	}
 	merged, scanned := items[7], items[8]
@@ -310,7 +311,7 @@ func TestStatusText(t *testing.T) {
 		"certificateUrl: " + delayCertificateURL,
 		"certificate: 2026-12-05 Gamma -> Delta 10:15",
 		"train: unknown",
-		"nextStep: Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers (or take them from your ticket or journey planner if check fails).",
+		"nextStep: Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30 --ticket season --price 12.5` to read the planned train numbers (or take them from your ticket or journey planner if check fails).",
 	} {
 		if !slices.Contains(strings.Split(text, "\n"), line) {
 			t.Errorf("missing line %q in\n%s", line, text)
@@ -344,6 +345,14 @@ func TestStatusSkipsSpringForwardHour(t *testing.T) {
 func TestStatusDashStorePath(t *testing.T) {
 	d := statusDeps(t)
 	t.Chdir(t.TempDir())
+	d.StoreDir = "-archive"
+	// A dash-led station goes inline too.
+	mustRun(t, []string{"log", "confirm", "--date", "2026-12-05", "--from=-Alpha", "--to", "Beta", "--dep", "08:00", "--store=-archive"}, d, 0)
+	doc := mustRun(t, []string{"status", "--store=-archive"}, d, 0)
+	if steps := strings.Join(toStrings(listOf(t, doc, "certificateWindow")[0]["nextSteps"]), " "); !strings.Contains(steps, "sncb-delay check --date 2026-12-05 --from=-Alpha --to Beta --dep 08:00 --store=-archive") {
+		t.Errorf("dash-led station: %s", steps)
+	}
+	os.RemoveAll("-archive")
 	cmds := commands(t, mustRun(t, []string{"status", "--store=-archive"}, d, 0))
 	for _, c := range cmds {
 		if !strings.HasSuffix(c, " --store=-archive") {
