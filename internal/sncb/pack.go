@@ -189,38 +189,39 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 }
 
 // packForm runs check on a confirmed 60+ trip and puts its JSON through claim's parser and gate. It
-// returns claim's form, or the reasons claim would refuse and what settles them.
-func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
+// returns claim's form, or the reasons claim would refuse and what settles them, and whether the
+// fresh check settled the trip (no error, definite as claim reads it).
+func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, bool, error) {
 	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
 	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil, nil}, ctx)
 	if err != nil {
 		ce, ok := asCliError(err, "")
 		if !ok {
-			return nil, nil, "", err
+			return nil, nil, "", false, err
 		}
-		return nil, []string{ce.Message}, rerun + " and follow its advice", nil
+		return nil, []string{ce.Message}, rerun + " and follow its advice", false, nil
 	}
 	var doc bytes.Buffer
 	if err := writeJSON(&doc, out, "  "); err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", false, err
 	}
 	c, err := parseCheck(doc.String())
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", false, err
 	}
 	why, _, err := claimRefusal(&c, store, ctx.storeFlag)
 	switch {
 	case err != nil:
-		return nil, nil, "", err
+		return nil, nil, "", false, err
 	case len(why) == 0:
 		form := claimForm(c)
-		return &form, nil, "", nil
+		return &form, nil, "", true, nil
 	case c.definite:
-		return nil, why, "", nil
+		return nil, why, "", true, nil
 	case len(out.Certainty.NextSteps) > 0:
-		return nil, why, strings.Join(out.Certainty.NextSteps, " "), nil
+		return nil, why, strings.Join(out.Certainty.NextSteps, " "), false, nil
 	}
-	return nil, why, rerun + " and follow its certainty.nextSteps", nil
+	return nil, why, rerun + " and follow its certainty.nextSteps", false, nil
 }
 
 func packChecklist(ticket string) []string {
@@ -308,6 +309,8 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	ctx := d.context(storeFlag)
+	// Trips whose fresh check does not settle them count in neither section.
+	unsettled := map[tripID]string{}
 	for _, t := range trips {
 		skip := packSkip{Date: t.date, From: t.route.from, To: t.route.to, Dep: t.route.dep, Leg: t.leg, Track: trackLongDelay, Log: t.status}
 		scan := "rerun `" + scanCommand(t.date, t.route, storeFlag) + "` and follow its nextStep"
@@ -324,9 +327,12 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		case !t.reached: // confirmed, its scan not settled
 			skip.Reasons, skip.NextStep = []string{"the scan result is not definite, so the delay may still reach 60 minutes"}, scan
 		default:
-			form, why, next, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
+			form, why, next, settled, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
 			if err != nil {
 				return nil, err
+			}
+			if !settled {
+				unsettled[tripID{t.date, ids.routeID(t.route)}] = "claim pack's fresh check of it is not definite: " + strings.Join(why, "; ")
 			}
 			if form != nil {
 				pack.Occasional = append(pack.Occasional, *form)
@@ -357,7 +363,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		if l != nil {
 			defer l.close()
 		}
-		r, err := computeTally(l, c, legs, since, until, today, storeFlag)
+		r, err := computeTally(l, c, legs, since, until, today, storeFlag, unsettled)
 		if err != nil {
 			return nil, err
 		}

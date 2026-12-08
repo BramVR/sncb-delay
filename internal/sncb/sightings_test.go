@@ -262,6 +262,44 @@ func ttIrailOn(d Deps, reply func(date string) []any) Deps {
 	return d
 }
 
+// claim pack's fresh check of a 60+ trip that does not settle it (here iRail fails during the search for
+// a faster alternative) leaves the trip out of both sections: no 60+ form, and no frequent delay from the
+// scan saved before.
+func TestClaimPackCountsNoTripItsFreshCheckCannotSettle(t *testing.T) {
+	since, until := "2026-11-25", "2026-12-04"
+	d := ttDeps(t)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "am", "--from", ttTrip.from, "--to", ttTrip.to, "--dep", ttTrip.dep}, d, 0)
+	for date := since; date <= until; date = addDays(date, 1) {
+		mustRun(t, onRoute(ttTrip, "log", "confirm", "--date", date), d, 0)
+	}
+	reply := func(date string) []any {
+		late := 35 * 60
+		if date == ttDate {
+			late = 62 * 60
+		}
+		return []any{ttOn(t, date, ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", late))}
+	}
+	scan := ttIrailOn(d, reply)
+	if s := mustRun(t, onRoute(ttTrip, "scan", "--since", since, "--until", until, "--ticket", "season"), scan, 0); fmt.Sprint(s["summary"].(map[string]any)["delayed"]) != "10" {
+		t.Fatalf("setup: %v", s["summary"])
+	}
+	down := scan
+	down.Fetch = func(raw string, headers map[string]string) (*Response, error) {
+		if !strings.Contains(raw, "from=Antwerpen-Berchem&") {
+			return nil, fmt.Errorf("synthetic iRail unavailable")
+		}
+		return scan.Fetch(raw, headers)
+	}
+	pack := mustRun(t, []string{"claim", "pack", "--profile", "commute", "--since", since, "--until", until}, down, 0)
+	frequent := pack["frequent"].(map[string]any)
+	if len(listOf(t, pack, "occasional")) != 0 || !strings.Contains(fmt.Sprint(pack["skipped"]), "during the search for a faster alternative") {
+		t.Fatalf("setup: forms %v, skipped %v", pack["occasional"], pack["skipped"])
+	}
+	if frequent["reached"] == true || fmt.Sprint(frequent["count"]) != "9" || !strings.Contains(fmt.Sprint(frequent["unknown"]), "claim pack's fresh check of it is not definite") {
+		t.Errorf("frequent: %v", frequent)
+	}
+}
+
 // A scan's checks run before the scan creates the travel log, so what they saw is recorded once it
 // exists: the trip, confirmed later with no train, still has IC 1002 seen beside IC 1001.
 func TestAScanThatCreatesTheLogKeepsWhatItsChecksSaw(t *testing.T) {
