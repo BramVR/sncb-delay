@@ -221,7 +221,7 @@ func TestStatusDefiniteScanSettlesOnlyAnUnnamedTrain(t *testing.T) {
 		!strings.HasSuffix(it["reason"].(string), "; its definite check in the travel log names no train, so it does not show that it covers IC 1002, the train you logged") {
 		t.Errorf("named train: %v", it)
 	}
-	if step := toStrings(it["nextSteps"])[0]; step != "Run `sncb-delay check --date 2026-12-04 --from Alpha --to Beta --dep 08:00` first: if it is definite and its trainsTaken include IC 1002, no certificate is needed." {
+	if step := toStrings(it["nextSteps"])[0]; step != "Run `sncb-delay check --date 2026-12-04 --from Alpha --to Beta --dep 08:00` first: if it is definite and its planned trains (planned.legs[].train) include IC 1002, no certificate is needed." {
 		t.Errorf("first step: %s", step)
 	}
 }
@@ -256,11 +256,15 @@ func TestStatusNamedTrainNeedsItsOwnDefiniteCheck(t *testing.T) {
 		seen[it["date"]] = true
 		switch it["date"] {
 		case "2026-12-02":
-			if step != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single` first: if it is definite and its trainsTaken include IC 2309, no certificate is needed." {
+			if step != "Run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single` first: if it is definite and its planned trains (planned.legs[].train) include IC 2309, no certificate is needed." {
 				t.Errorf("named train: %s", step)
 			}
+			// Its delay counts only against a plan on that train: two trains can leave one minute.
+			if !slices.Contains(toStrings(it["nextSteps"]), "Then, if its planned trains include IC 2309, run `sncb-delay check --date 2026-12-02 --from Alpha --to Beta --dep 08:00 --ticket single --actuals FILE` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values; if not, its plan is not your journey, so the certificate is your proof.") {
+				t.Errorf("named train rerun: %v", it["nextSteps"])
+			}
 		case "2026-12-03":
-			if strings.Contains(step, "trainsTaken") {
+			if strings.Contains(step, "planned trains") {
 				t.Errorf("unnamed trip: %s", step)
 			}
 		}

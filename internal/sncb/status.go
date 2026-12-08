@@ -311,10 +311,13 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		if t.price != nil {
 			command += " --price " + numString(*t.price)
 		}
-		// A named train is settled only by a definite check that took it, never by any definite check.
-		settles := "it is definite"
+		// A named train is settled only by a definite check planned on it: with two trains leaving one
+		// minute, check plans on the earliest arrival, and a delay against that plan is not the traveller's.
+		settles, rerun, otherwise := "it is definite", "Then run", ""
 		if len(it.Trains) > 0 {
-			settles += " and its trainsTaken include " + train
+			settles += " and its planned trains (planned.legs[].train) include " + train
+			rerun = "Then, if its planned trains include " + train + ", run"
+			otherwise = "; if not, its plan is not your journey, so the certificate is your proof"
 		}
 		switch {
 		case unmatched:
@@ -330,7 +333,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		}
 		it.NextSteps = append(it.NextSteps,
 			fmt.Sprintf("Get the delay certificate at %s for %s, %s, by about %s.", delayCertificateURL, it.Date, train, it.LastDay),
-			fmt.Sprintf("Then run `%s --actuals FILE%s` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values.", command, storeArg))
+			fmt.Sprintf("%s `%s --actuals FILE%s` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values%s.", rerun, command, storeArg, otherwise))
 		if ingest != "" {
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("`%s` also gives official actuals for %s.", ingest, it.Date))
 		}
