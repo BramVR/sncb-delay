@@ -286,6 +286,14 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			switch {
 			case c.err != nil && c.err.Code == "no_matching_departure":
 				// Listed by the window but missed by its own reply: shown, saved nowhere, as an exact scan.
+			case c.err != nil && c.err.Code == "ambiguous_departure":
+				// Both instants of the wall minute leave: the plan may not be the traveller's, for the train
+				// the check read from the log as for any.
+				named, err := ctx.trainOf(checkQuery{date: d.date, from: q.From, to: q.To, dep: c.dep})
+				if err != nil {
+					return nil, err
+				}
+				a.checked = append(a.checked, scanRecord{date: d.date, train: trainKey(named.name), rulesVersion: rulesVersion, planOpen: true})
 			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
 			default:

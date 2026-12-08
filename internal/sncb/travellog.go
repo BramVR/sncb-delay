@@ -697,7 +697,7 @@ ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to
 
 // scanAttempts is what one scan learned about a route, by date.
 type scanAttempts struct {
-	checked    []scanRecord // a check result: replaces the saved one as saveScans says
+	checked    []scanRecord // a check result, or plan-open evidence (ambiguous_departure): replaces the saved one as saveScans says
 	unresolved []string     // no check result: saved as not definite so tally sees the trip, never over a result
 }
 

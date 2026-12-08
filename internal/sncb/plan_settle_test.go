@@ -141,3 +141,41 @@ func TestPlanOpenStaysUntilATrainIsNamed(t *testing.T) {
 		t.Errorf("IC 1001 named, rescan: %v", out["days"])
 	}
 }
+
+// Finding 2: --dep 02:03 on the autumn change, logged with no train. A check saved while the reply listed
+// IC 1001 at 02:03+02:00 alone is a definite 62; then the reply lists IC 1002 at 02:03+01:00 too, and scan
+// answers ambiguous_departure. That rescan saved nothing over the definite row, so claim printed the saved
+// check and tally counted it. The ambiguity is plan-open evidence, kept as any other until a train is named.
+func TestAmbiguousRescanUnsettlesTheTrip(t *testing.T) {
+	date, r := "2026-10-25", route{ttTrip.from, ttTrip.to, "02:03"}
+	plan, other := ttLeg("IC 1001", r.from, r.to, "02:03", "02:30", 3720), ttLeg("IC 1002", r.from, r.to, "02:03", "03:20", 120)
+	both := false
+	d := ttIrail(ttDeps(t), func(string) []any {
+		a := ttRetimed(t, ttConnection(plan), date+"T02:03:00+02:00", date+"T02:30:00+02:00")
+		if !both {
+			return []any{a}
+		}
+		return []any{a, ttRetimed(t, ttConnection(other), date+"T02:03:00+01:00", date+"T03:20:00+01:00")}
+	})
+	dates := []string{"--since", date, "--until", date}
+	scan := onRoute(r, append([]string{"scan"}, dates...)...)
+	tally := append([]string{"tally", "--from", r.from, "--to", r.to}, dates...)
+	mustRun(t, onRoute(r, "log", "confirm", "--date", date), d, 0)
+	var out bytes.Buffer
+	if code := Main(onRoute(r, "check", "--date", date), d, &out); code != 0 {
+		t.Fatalf("check: exit %d %s", code, out.String())
+	}
+	mustRun(t, scan, d, 0)
+	for _, both = range []bool{true, false} {
+		day := listOf(t, mustRun(t, scan, d, 0), "days")[0]
+		if day["status"] != "unknown" || both && !strings.Contains(fmt.Sprint(day["reason"]), "departures at both instants match") {
+			t.Errorf("both instants listed %v: %v", both, day)
+		}
+		if got := claimOf(t, d, out.String()); got != 3 {
+			t.Errorf("both instants listed %v: claim exit %d, want 3", both, got)
+		}
+		if n := len(listOf(t, mustRun(t, tally, d, 0), "qualifying")); n != 0 {
+			t.Errorf("both instants listed %v: tally counts %d", both, n)
+		}
+	}
+}
