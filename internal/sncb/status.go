@@ -260,9 +260,10 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 	items := []certificateItem{}
 	for _, t := range trips {
 		day := coverage[t.item.Date]
-		// A definite scan settles the trip only when it is provably the trip's train. check refuses a
-		// minute with two departures (ambiguous_departure), so a definite scan is that minute's one
-		// train: the trip's, unless the traveller logged a train, which a saved scan cannot be tied to.
+		// A definite scan settles the trip only when it is provably the trip's train. A trip with no logged
+		// train is, in check and claim alike, the minute's planned connection (the earliest planned arrival
+		// among trains leaving then), which is what the scan measured. A logged train may be another one
+		// leaving that minute, and a saved scan names no train to compare.
 		unmatched := t.definite && len(t.item.Trains) > 0
 		// The spring-forward hour never happens, so no train left then and check rejects the time,
 		// whichever source (profile, log confirm, scan) named it.
