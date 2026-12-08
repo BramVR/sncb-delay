@@ -179,3 +179,38 @@ func TestAmbiguousRescanUnsettlesTheTrip(t *testing.T) {
 		}
 	}
 }
+
+// Finding 3: the trip is logged with no train, and a check saved with --train IC 1001, the reply listing
+// IC 1001 alone, is a definite 62. A scan, planning on no train, then finds IC 1002 leaving 08:00 too.
+// claim held the saved check against the scan only for the same train, so it printed the 62. A name
+// given to check alone settles nothing a scan found open: the traveller logs the booked first train and
+// rescans.
+func TestSavedNamedCheckYieldsToAnOpenScan(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	rival := false
+	d := ttIrail(ttDeps(t), func(string) []any {
+		if rival {
+			return []any{ttConnection(ic1001), ttConnection(ic1002)}
+		}
+		return []any{ttConnection(ic1001)}
+	})
+	scan := onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate)
+	confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+	mustRun(t, confirm, d, 0)
+	_, doc, saved := ttCheck(t, d, ttTrip, "--train", "IC 1001")
+	if definite, reasons := certaintyOfDoc(doc); !definite {
+		t.Fatalf("setup: not definite %q", reasons)
+	}
+	rival = true
+	mustRun(t, scan, d, 0)
+	d.ReadInput = func(string) (string, error) { return saved, nil }
+	code, res := runCLI(t, []string{"claim"}, d)
+	if why := fmt.Sprint(res); code != 3 || !strings.Contains(why, "found that the plan may not be the traveller's train") || !strings.Contains(why, "--train FIRSTTRAIN") {
+		t.Errorf("claim after the open scan: exit %d %s", code, res)
+	}
+	mustRun(t, append(confirm, "--train", "IC 1001"), d, 0)
+	mustRun(t, scan, d, 0)
+	if got := claimOf(t, d, saved); got != 0 {
+		t.Errorf("IC 1001 logged and rescanned: claim exit %d, want 0", got)
+	}
+}

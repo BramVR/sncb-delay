@@ -826,7 +826,8 @@ const (
 
 // standing ranks the scan against the trip's log entry: plan open for the train logged now (none counting
 // as equal), which only a scan of another train clears; then current for it; then plan open for another
-// train, which still refuses a claim on that train (claimRefusal); then the rest.
+// train, which still refuses a claim on that train, or on any when it planned on none (claimRefusal);
+// then the rest.
 func (s storedScan) standing(entry storedTrip) int {
 	switch {
 	case s.planOpen && s.train == loggedTrain(entry):

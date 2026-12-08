@@ -896,11 +896,12 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 			notDefinite(stale, "Rerun check: it plans on the train the travel log names now.")
 		}
 	}
-	// A later scan of the trip that planned on the same train found the plan open (certainty.planOpen):
-	// c may predate the reply that showed it.
-	if entry != nil && entry.Check != nil && entry.Check.PlanOpen && entry.Check.train == trainKey(c.train) {
-		notDefinite(fmt.Sprintf("a scan of this trip (scanned %s) found that the plan may not be the traveller's train: another train leaves %s at %s, and only the first train they were booked on settles which", entry.Check.ScannedAt, c.trip.from, c.trip.dep),
-			"Rerun check with --train FIRSTTRAIN naming the first train you took.")
+	// A scan of the trip that planned on the same train, or on none, found the plan open
+	// (certainty.planOpen): c may predate the reply that showed it, and a name only the traveller logged
+	// and a rescan planned on settles it.
+	if entry != nil && entry.Check != nil && entry.Check.PlanOpen && (entry.Check.train == "" || entry.Check.train == trainKey(c.train)) {
+		notDefinite(planOpenFound(entry.Check), fmt.Sprintf("Log the first train you were booked on with `%s --train FIRSTTRAIN`, rerun `%s`, then rerun check.",
+			logCommand("confirm", c.date, *c.trip, storeFlag), scanCommand(c.date, *c.trip, storeFlag)))
 	}
 	var why []string
 	switch {
