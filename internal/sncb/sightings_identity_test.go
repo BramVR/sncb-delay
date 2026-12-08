@@ -142,3 +142,55 @@ func TestAWindowCheckSeesTheLogMoveUnderIt(t *testing.T) {
 		}
 	}
 }
+
+// Finding 2: Berchem to Turnhout at 08:00, IC 1001 logged. Infrabel's planned times give IC 1001 to
+// Herentals, then IC 1002, due 08:35 (69 late as it ran). iRail lists only IC 1001 + IC 1003, due 08:45
+// (59 late), and IC 1004 direct. The traveller may be booked on the 08:35 itinerary, yet check returned a
+// definite 59: Infrabel's planned times were never weighed as a planned itinerary on the plan's first
+// train, only iRail's replies were.
+func TestAnEarlierItineraryInInfrabelPlannedTimesKeepsThePlanOpen(t *testing.T) {
+	trip := route{ttTrip.from, "Turnhout", "08:00"}
+	a, x := ttLeg("IC 1001", trip.from, "Herentals", "08:00", "08:15", 600), ttLeg("IC 1002", "Herentals", trip.to, "08:20", "08:35", 0)
+	y, b := ttLeg("IC 1003", "Herentals", trip.to, "08:30", "08:45", 3540), ttLeg("IC 1004", trip.from, trip.to, "08:00", "08:50", 3960)
+	d := ttIrail(ttDeps(t, a, x, y, b), func(string) []any { return []any{ttConnection(a, y), ttConnection(b)} })
+	mustRun(t, append(onRoute(trip, "log", "confirm", "--date", ttDate), "--train", "IC 1001"), d, 0)
+	_, doc, saved := ttCheck(t, d, trip)
+	if doc["delayMinutes"] != 59.0 {
+		t.Fatalf("setup: delay %v", doc["delayMinutes"])
+	}
+	if definite, reasons := certaintyOfDoc(doc); definite || !strings.Contains(reasons, "Infrabel's planned times list IC 1001 + IC 1002 leaving Antwerpen-Berchem at 08:00, due 08:35, earlier than the plan, IC 1001 + IC 1003, due 08:45") {
+		t.Errorf("check: definite %v, %q", definite, reasons)
+	}
+	if got := claimOf(t, d, saved); got != 3 {
+		t.Errorf("claim: exit %d, want 3", got)
+	}
+}
+
+// Finding 2, the other side: IC 1005 is planned to leave Herentals at 08:14, before IC 1001 is due there
+// (08:15), so no traveller is booked on IC 1001 + IC 1005. IC 1005 left late, at 08:30, so the search on
+// actual times finds that route from Berchem, planned to arrive 08:29, earlier than the plan's 08:45. It
+// is an alternative as the trains ran, not an itinerary: the plan on IC 1001, the train logged, stays.
+func TestAnAlternativeOnActualTimesIsNoEarlierItinerary(t *testing.T) {
+	trip := route{ttTrip.from, "Turnhout", "08:00"}
+	at := func(hhmm string) int64 { return brusselsToEpoch(ttDate, hhmm) / 1000 }
+	berchem, herentals, turnhout := ttStations[trip.from].ptcar, ttStations["Herentals"].ptcar, ttStations[trip.to].ptcar
+	d := ttDeps(t)
+	runs := []TrainRun{
+		{"1001", "IC", domesticOperator, []StopRecord{{berchem, noTime, at("08:00"), noTime, at("08:00")}, {herentals, at("08:15"), noTime, at("08:25"), noTime}}},
+		{"1003", "IC", domesticOperator, []StopRecord{{herentals, noTime, at("08:30"), noTime, at("08:30")}, {turnhout, at("08:45"), noTime, at("09:44"), noTime}}},
+		{"1005", "IC", domesticOperator, []StopRecord{{herentals, noTime, at("08:14"), noTime, at("08:30")}, {turnhout, at("08:29"), noTime, at("08:45"), noTime}}},
+	}
+	if err := writeDay(d.StoreDir, DayData{ttDate, "Data_raw_punctuality_202612.csv", "fixture", "2026-12-06T08:00:00.000Z", runs}); err != nil {
+		t.Fatal(err)
+	}
+	a, y := ttLeg("IC 1001", trip.from, "Herentals", "08:00", "08:15", 600), ttLeg("IC 1003", "Herentals", trip.to, "08:30", "08:45", 3540)
+	d = ttIrail(d, func(string) []any { return []any{ttConnection(a, y)} })
+	mustRun(t, append(onRoute(trip, "log", "confirm", "--date", ttDate), "--train", "IC 1001"), d, 0)
+	_, doc, _ := ttCheck(t, d, trip)
+	if definite, reasons := certaintyOfDoc(doc); !definite {
+		t.Errorf("check: open, %q", reasons)
+	}
+	if got := plannedTrains(doc); !slices.Equal(got, []string{"IC 1001", "IC 1003"}) {
+		t.Errorf("plan %v", got)
+	}
+}

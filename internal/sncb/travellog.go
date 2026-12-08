@@ -76,15 +76,16 @@ PRAGMA user_version = %d;`, logConfirmed, logSkipped, stationsTable, sightingsTa
 
 // sightingsTable holds every journey a check saw leaving the --dep minute (date is its planned departure's
 // Brussels date): its origin and destination (station id and name, as its source gave them), its first
-// train (ownID, and as named) and its planned departure and arrival. Rows are keyed on what the journey
+// train (ownID, and as named), its planned departure and arrival, and whether those are an itinerary
+// (sighting.itinerary: 1 when an iRail reply or Infrabel's planned times listed it). Rows are keyed on what the journey
 // is, not on the trip typed: a station's other spelling, before or after the catalog names its point, is
 // the same station (stationIDs.samePlace). Rows are only added (INSERT OR IGNORE), never changed or
 // deleted, so no later reply, name, error or racing write takes one away.
 const sightingsTable = `CREATE TABLE IF NOT EXISTS sightings (
   date TEXT NOT NULL, origin TEXT NOT NULL, destination TEXT NOT NULL, train TEXT NOT NULL,
-  departure TEXT NOT NULL, arrival TEXT NOT NULL, origin_name TEXT NOT NULL, destination_name TEXT NOT NULL,
-  name TEXT NOT NULL, trains TEXT NOT NULL, seen_at TEXT NOT NULL,
-  PRIMARY KEY (date, origin, destination, train, departure, arrival));`
+  departure TEXT NOT NULL, arrival TEXT NOT NULL, itinerary INTEGER NOT NULL, origin_name TEXT NOT NULL,
+  destination_name TEXT NOT NULL, name TEXT NOT NULL, trains TEXT NOT NULL, seen_at TEXT NOT NULL,
+  PRIMARY KEY (date, origin, destination, train, departure, arrival, itinerary));`
 
 // logMigrations[v] takes a version v file to v+1. Version 1 had no actual arrival or delay seconds
 // per scan; its rows keep NULL there until rescanned. Version 2 keyed rows on the names as typed,
@@ -696,9 +697,9 @@ func (l *travelLog) addSightings(seen []sighting, at string) error {
 			return err
 		}
 		for _, s := range seen {
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO sightings (date, origin, destination, train, departure, arrival, origin_name, destination_name, name, trains, seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				minuteOf(s)[0], s.from.ID, s.to.ID, s.train, s.departure, s.arrival, s.from.Name, s.to.Name, s.name, s.trains, at); err != nil {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO sightings (date, origin, destination, train, departure, arrival, itinerary, origin_name, destination_name, name, trains, seen_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				minuteOf(s)[0], s.from.ID, s.to.ID, s.train, s.departure, s.arrival, s.itinerary, s.from.Name, s.to.Name, s.name, s.trains, at); err != nil {
 				return err
 			}
 		}
@@ -1027,14 +1028,14 @@ func (v *logView) sightings(since, until string) (seenMinutes, error) {
 		return out, nil
 	}
 	where, args := inDates(since, until)
-	rows, err := v.tx.Query("SELECT origin, origin_name, destination, destination_name, train, name, departure, arrival, trains FROM sightings"+where+" ORDER BY departure, arrival, train", args...)
+	rows, err := v.tx.Query("SELECT origin, origin_name, destination, destination_name, train, name, departure, arrival, trains, itinerary FROM sightings"+where+" ORDER BY departure, arrival, train", args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var s sighting
-		if err := rows.Scan(&s.from.ID, &s.from.Name, &s.to.ID, &s.to.Name, &s.train, &s.name, &s.departure, &s.arrival, &s.trains); err != nil {
+		if err := rows.Scan(&s.from.ID, &s.from.Name, &s.to.ID, &s.to.Name, &s.train, &s.name, &s.departure, &s.arrival, &s.trains, &s.itinerary); err != nil {
 			return nil, err
 		}
 		out[minuteOf(s)] = append(out[minuteOf(s)], s)
