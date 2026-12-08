@@ -350,7 +350,7 @@ func runTally(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	today := localDate(d.Now())
-	since, until, err := travelRange(f, today)
+	since, until, err := travelRange(f, addMonths(today, -9), today) // the longest a claim stays open
 	if err != nil {
 		return nil, err
 	}

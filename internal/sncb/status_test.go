@@ -1,0 +1,308 @@
+package sncb
+
+import (
+	"bytes"
+	"compress/gzip"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const statusToday = "2026-12-08" // a Tuesday; the certificate window is 2026-12-01 .. 2026-12-07
+
+var (
+	outward = route{"Alpha", "Beta", "08:00"}
+	back    = route{"Beta", "Alpha", "17:30"}
+	weekend = route{"Gamma", "Delta", "10:15"}
+)
+
+// statusDeps pins today and an empty store; status must never fetch.
+func statusDeps(t *testing.T) Deps {
+	return Deps{
+		Fetch: func(u string, _ map[string]string) (*Response, error) {
+			t.Fatalf("status fetched %s", u)
+			return nil, nil
+		},
+		ReadInput: readInput,
+		Now:       func() int64 { return epochMs(t, statusToday+"T11:00:00Z") },
+		StoreDir:  filepath.Join(t.TempDir(), "store"),
+	}
+}
+
+func writeStatusDay(t *testing.T, d Deps, date, dataset string) {
+	t.Helper()
+	if err := writeDay(d.StoreDir, DayData{date, dataset, "https://example.invalid/" + dataset, "2026-12-08T08:00:00.000Z", []TrainRun{}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func coverageOf(t *testing.T, doc map[string]any) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for _, c := range listOf(t, doc, "coverage") {
+		out[c["date"].(string)] = c
+	}
+	return out
+}
+
+func commands(t *testing.T, doc map[string]any) []string {
+	var out []string
+	for _, s := range listOf(t, doc, "suggestedIngest") {
+		out = append(out, s["command"].(string))
+	}
+	return out
+}
+
+func TestStatusEmptyStore(t *testing.T) {
+	d := statusDeps(t)
+	doc := mustRun(t, []string{"status"}, d, 0)
+	if doc["schema"] != "sncb-delay/status@1" || doc["today"] != statusToday || doc["since"] != "2026-09-08" || doc["until"] != statusToday {
+		t.Errorf("header: %v", doc)
+	}
+	store := doc["store"].(map[string]any)
+	if store["path"] != d.StoreDir || store["exists"] != false || store["daySchema"] != daySchema || store["logSchemaVersion"] != nil {
+		t.Errorf("store: %v", store)
+	}
+	cov := coverageOf(t, doc)
+	if len(cov) != 91 || cov["2026-09-08"]["state"] != "missing" || cov["2026-11-30"]["state"] != "missing" || cov[statusToday] != nil {
+		t.Errorf("coverage: %d days, %v", len(cov), cov["2026-09-08"])
+	}
+	if c := cov["2026-12-07"]; c["state"] != "missing" {
+		t.Errorf("yesterday: %v", c)
+	}
+	if c := cov["2026-12-06"]; c["state"] != "not-yet-published" || c["expectedPublication"] != "2027-01-05" {
+		t.Errorf("this month: %v", c)
+	}
+	want := []string{"sncb-delay ingest --yesterday", "sncb-delay ingest --month 2026-09", "sncb-delay ingest --month 2026-10", "sncb-delay ingest --month 2026-11"}
+	if got := commands(t, doc); !reflect.DeepEqual(got, want) {
+		t.Errorf("suggestedIngest: %v", got)
+	}
+	notes := strings.Join(toStrings(doc["notes"]), "\n")
+	if !strings.Contains(notes, "no day in this range and no travel log") || !strings.Contains(notes, compensationURLNL) || !strings.Contains(notes, delayCertificateURL) {
+		t.Errorf("notes: %s", notes)
+	}
+	if len(listOf(t, doc, "certificateWindow")) != 0 {
+		t.Errorf("certificates in an empty store: %v", doc["certificateWindow"])
+	}
+	if _, err := os.Stat(d.StoreDir); !os.IsNotExist(err) {
+		t.Fatalf("status created the store: %v", err)
+	}
+	// --store goes into every suggested command, quoted for a shell.
+	d.StoreDir = filepath.Join(t.TempDir(), "my store")
+	for _, c := range commands(t, mustRun(t, []string{"status", "--store", d.StoreDir}, d, 0)) {
+		if !strings.HasSuffix(c, " --store '"+d.StoreDir+"'") {
+			t.Errorf("command without the store: %s", c)
+		}
+	}
+}
+
+func TestStatusCoverage(t *testing.T) {
+	d := statusDeps(t)
+	for date := "2026-11-01"; date <= "2026-11-30"; date = addDays(date, 1) {
+		writeStatusDay(t, d, date, monthlyDataset("2026-11"))
+	}
+	writeStatusDay(t, d, "2026-12-03", d1Dataset)
+	writeStatusDay(t, d, "2026-10-30", d1Dataset)
+	// Unusable files hold no data: an older format and a file that is not gzip.
+	writeStatusDay(t, d, "2026-10-01", monthlyDataset("2026-10"))
+	old, _ := os.ReadFile(dayPath(d.StoreDir, "2026-10-01"))
+	text, _ := gunzip(old)
+	var gz bytes.Buffer
+	w := gzip.NewWriter(&gz)
+	w.Write(bytes.Replace(text, []byte(daySchema), []byte("sncb-delay/day@1"), 1))
+	w.Close()
+	os.WriteFile(dayPath(d.StoreDir, "2026-10-01"), gz.Bytes(), 0o644)
+	os.WriteFile(dayPath(d.StoreDir, "2026-10-02"), []byte("not gzip"), 0o644)
+
+	doc := mustRun(t, []string{"status", "--since", "2026-10-01"}, d, 0)
+	cov := coverageOf(t, doc)
+	for date, want := range map[string]map[string]any{
+		"2026-11-15": {"date": "2026-11-15", "state": "present", "dataset": "monthly"},
+		"2026-12-03": {"date": "2026-12-03", "state": "present", "dataset": "d1"},
+		"2026-10-30": {"date": "2026-10-30", "state": "present", "dataset": "d1"},
+		"2026-10-01": {"date": "2026-10-01", "state": "missing"},
+		"2026-10-02": {"date": "2026-10-02", "state": "missing"},
+		"2026-12-07": {"date": "2026-12-07", "state": "missing"},
+		"2026-12-04": {"date": "2026-12-04", "state": "not-yet-published", "expectedPublication": "2027-01-05"},
+	} {
+		if !reflect.DeepEqual(cov[date], want) {
+			t.Errorf("%s: %v, want %v", date, cov[date], want)
+		}
+	}
+	summary := doc["summary"].(map[string]any)
+	if !reflect.DeepEqual(summary, map[string]any{"days": 68.0, "monthly": 30.0, "d1": 2.0, "missing": 31.0, "notYetPublished": 5.0, "certificates": 0.0}) {
+		t.Errorf("summary: %v", summary)
+	}
+	ingest := listOf(t, doc, "suggestedIngest")
+	if got := commands(t, doc); !reflect.DeepEqual(got, []string{"sncb-delay ingest --yesterday", "sncb-delay ingest --month 2026-10"}) {
+		t.Fatalf("suggestedIngest: %v", got)
+	}
+	if r := ingest[1]["reason"]; r != "2026-10: 30 days missing, 1 day holds only D-1 data, which the monthly file replaces; Infrabel publishes a month around the 5th of the next month (2026-11-05)" {
+		t.Errorf("reason: %v", r)
+	}
+	notes := strings.Join(toStrings(doc["notes"]), "\n")
+	if strings.Contains(notes, "no day in this range") || !strings.Contains(notes, "expectedPublication is an estimate") {
+		t.Errorf("notes: %s", notes)
+	}
+}
+
+// statusFixture: a weekday profile with two legs, a weekend trip outside it, and the travel log
+// entries and scans that rule trips in or out of the certificate window.
+func statusFixture(t *testing.T) Deps {
+	d := statusDeps(t)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--weekdays", "mon,tue,wed,thu,fri",
+		"--leg", "out", "--from", outward.from, "--to", outward.to, "--dep", outward.dep,
+		"--leg", "back", "--from", back.from, "--to", back.to, "--dep", back.dep}, d, 0)
+	trip := func(sub, date string, r route, extra ...string) {
+		mustRun(t, append([]string{"log", sub, "--date", date, "--from", r.from, "--to", r.to, "--dep", r.dep}, extra...), d, 0)
+	}
+	trip("confirm", "2026-12-01", outward, "--train", "IC 1234")
+	trip("confirm", "2026-11-30", outward, "--train", "IC 1234") // 8 days back: past the certificate
+	trip("skip", "2026-12-03", outward)
+	trip("confirm", "2026-12-05", weekend)
+	// Another spelling of the outward leg merges with it.
+	trip("confirm", "2026-12-07", route{" alpha ", "BETA", "08:00"})
+	seedLog(t, d, outward, logUnlogged, 4, true, "2026-12-04")
+	seedLog(t, d, back, logUnlogged, 4, false, "2026-12-07")
+	writeStatusDay(t, d, "2026-12-02", d1Dataset)
+	return d
+}
+
+func certificateKeys(items []map[string]any) []string {
+	var out []string
+	for _, it := range items {
+		out = append(out, it["date"].(string)+" "+it["from"].(string)+">"+it["to"].(string))
+	}
+	return out
+}
+
+func TestStatusCertificateWindow(t *testing.T) {
+	d := statusFixture(t)
+	doc := mustRun(t, []string{"status"}, d, 0)
+	items := listOf(t, doc, "certificateWindow")
+	want := []string{
+		"2026-12-01 Alpha>Beta", "2026-12-01 Beta>Alpha",
+		"2026-12-03 Beta>Alpha",
+		"2026-12-04 Beta>Alpha",
+		"2026-12-05 Gamma>Delta",
+		"2026-12-07 Alpha>Beta", "2026-12-07 Beta>Alpha",
+	}
+	if got := certificateKeys(items); !reflect.DeepEqual(got, want) {
+		t.Fatalf("certificateWindow:\n got %v\nwant %v", got, want)
+	}
+	first := items[0]
+	if first["profile"] != "commute" || first["leg"] != "out" || first["log"] != "confirmed" || first["dep"] != "08:00" ||
+		!reflect.DeepEqual(first["trains"], []any{"IC 1234"}) || first["lastDay"] != "2026-12-08" || first["daysLeft"] != 0.0 ||
+		first["certificateUrl"] != delayCertificateURL ||
+		!reflect.DeepEqual(first["fieldsToEnter"], map[string]any{"date": "2026-12-01", "train": "IC 1234"}) {
+		t.Errorf("confirmed trip: %v", first)
+	}
+	if steps := toStrings(first["nextSteps"]); len(steps) != 2 || !strings.Contains(steps[0], delayCertificateURL) ||
+		!strings.Contains(steps[1], "sncb-delay check --date 2026-12-01 --from Alpha --to Beta --dep 08:00 --actuals FILE") {
+		t.Errorf("confirmed trip steps: %v", steps)
+	}
+	unknown := items[1]
+	if unknown["log"] != "unlogged" || unknown["leg"] != "back" || !reflect.DeepEqual(unknown["trains"], []any{}) ||
+		!reflect.DeepEqual(unknown["fieldsToEnter"], map[string]any{"date": "2026-12-01", "train": nil}) {
+		t.Errorf("unlogged leg: %v", unknown)
+	}
+	if steps := toStrings(unknown["nextSteps"]); len(steps) != 3 ||
+		steps[0] != "Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers." {
+		t.Errorf("unlogged leg steps: %v", steps)
+	}
+	if r := unknown["reason"]; r != "no official actuals for 2026-12-01 in the store: Infrabel publishes 2026-12 around 2027-01-05 (an estimate); no check of this trip in the travel log" {
+		t.Errorf("reason: %v", r)
+	}
+	weekendTrip := items[4]
+	if _, ok := weekendTrip["profile"]; ok || weekendTrip["log"] != "confirmed" {
+		t.Errorf("trip outside the profile: %v", weekendTrip)
+	}
+	merged, scanned := items[5], items[6]
+	if merged["from"] != "Alpha" || merged["log"] != "confirmed" || merged["leg"] != "out" || merged["daysLeft"] != 6.0 {
+		t.Errorf("respelled trip did not merge with its leg: %v", merged)
+	}
+	if !strings.HasSuffix(scanned["reason"].(string), "; its check in the travel log is not definite") ||
+		!slices.Contains(toStrings(scanned["nextSteps"]), "`sncb-delay ingest --yesterday` also gives official actuals for 2026-12-07.") {
+		t.Errorf("yesterday's scanned trip: %v", scanned)
+	}
+	if doc["summary"].(map[string]any)["certificates"] != 7.0 || !strings.Contains(strings.Join(toStrings(doc["notes"]), "\n"), "never requests, downloads or files the delay certificate") {
+		t.Errorf("summary or notes: %v %v", doc["summary"], doc["notes"])
+	}
+	if v := doc["store"].(map[string]any)["logSchemaVersion"]; v != float64(logSchemaVersion) {
+		t.Errorf("logSchemaVersion: %v", v)
+	}
+
+	narrowed := mustRun(t, []string{"status", "--profile", "commute"}, d, 0)
+	if got := certificateKeys(listOf(t, narrowed, "certificateWindow")); !reflect.DeepEqual(got, slices.Delete(slices.Clone(want), 4, 5)) {
+		t.Errorf("--profile: %v", got)
+	}
+	if narrowed["profile"] != "commute" || len(listOf(t, narrowed, "coverage")) != len(listOf(t, doc, "coverage")) {
+		t.Errorf("--profile header or coverage: %v", narrowed["profile"])
+	}
+	if e := mustRun(t, []string{"status", "--profile", "nobody"}, d, 1); errorCode(e) != "profile_not_found" {
+		t.Errorf("missing profile: %v", e)
+	}
+}
+
+func TestStatusText(t *testing.T) {
+	d := statusFixture(t)
+	var out bytes.Buffer
+	if code := Main([]string{"status", "--format", "text", "--since", "2026-11-25"}, d, &out); code != 0 {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	text := out.String()
+	for _, line := range []string{
+		"store: " + d.StoreDir,
+		"storeExists: true",
+		"since: 2026-11-25",
+		"coverage: 2026-11: monthly 0, d1 0, missing 6, not-yet-published 0",
+		"coverage: 2026-12: monthly 0, d1 1, missing 1, not-yet-published 5 (d1: 2026-12-02); expected publication 2027-01-05",
+		"ingest: sncb-delay ingest --yesterday",
+		"ingest: sncb-delay ingest --month 2026-11",
+		"certificate: 2026-12-01 Alpha -> Beta 08:00 (profile commute, leg out)",
+		"train: IC 1234",
+		"fieldsToEnter: date 2026-12-01, train IC 1234",
+		"daysLeft: 0 (until about 2026-12-08)",
+		"certificateUrl: " + delayCertificateURL,
+		"certificate: 2026-12-05 Gamma -> Delta 10:15",
+		"train: unknown",
+		"nextStep: Run `sncb-delay check --date 2026-12-01 --from Beta --to Alpha --dep 17:30` to read the planned train numbers.",
+	} {
+		if !slices.Contains(strings.Split(text, "\n"), line) {
+			t.Errorf("missing line %q in\n%s", line, text)
+		}
+	}
+	if strings.Count(text, "\ncertificate: ") != 7 || !strings.Contains(text, "\nnote: sncb-delay never requests") {
+		t.Errorf("text:\n%s", text)
+	}
+}
+
+func TestStatusUsageErrors(t *testing.T) {
+	d := statusDeps(t)
+	for args, message := range map[string]string{
+		"--since 2026-12-05 --until 2026-12-04": "--since must not be after --until",
+		"--since 2025-12-01 --until 2026-12-02": "status spans at most 366 days",
+		"--format ics":                          "--format: expected json or text",
+		"--profile Bad":                         "--profile: invalid value \"Bad\"",
+		"--since 2026-02-30":                    "--since: no such calendar date \"2026-02-30\"",
+	} {
+		doc := mustRun(t, append([]string{"status"}, strings.Fields(args)...), d, 1)
+		if errorCode(doc) != "usage" || errorMessage(doc) != message {
+			t.Errorf("%s: %v", args, doc)
+		}
+	}
+	// 366 days is the limit, not past it.
+	mustRun(t, []string{"status", "--since", "2025-12-02", "--until", "2026-12-02"}, d, 0)
+}
+
+func toStrings(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i], _ = s.(string)
+	}
+	return out
+}

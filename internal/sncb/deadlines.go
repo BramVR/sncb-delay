@@ -199,9 +199,10 @@ func deadlineItems(trips []scannedTrip, legs map[string]string, withFrequent, in
 	return items
 }
 
-// travelRange reads --since/--until, by default the 9 months up to today: the longest a claim stays open.
-func travelRange(f flags, today string) (since, until string, err error) {
-	since, until = addMonths(today, -9), today
+// travelRange reads --since/--until, by default from since through today.
+func travelRange(f flags, since, today string) (string, string, error) {
+	until := today
+	var err error
 	if f.str("since") != nil {
 		if since, err = calendarDate(f.str("since"), "--since"); err != nil {
 			return "", "", err
@@ -242,7 +243,7 @@ func runDeadlines(args []string, d Deps) (any, error) {
 		include = append(include, *v)
 	}
 	today := localDate(d.Now())
-	since, until, err := travelRange(f, today)
+	since, until, err := travelRange(f, addMonths(today, -9), today) // the longest a claim stays open
 	if err != nil {
 		return nil, err
 	}
