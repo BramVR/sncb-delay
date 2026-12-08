@@ -131,6 +131,27 @@ func TestNamedTransferOnlyAtTheTransferStation(t *testing.T) {
 	}
 }
 
+// Finding 5: a window scan's listing (the 07:59 page) shows IC 1001 and IC 1002 leaving 08:00; the reply
+// for 08:00 itself lists only IC 1001. The listing counts: the day is open, not a claim.
+func TestWindowListingRivalKeepsTheDayOpen(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrailAt(ttDeps(t), func(_, at string) []any {
+		switch {
+		case at == "0759":
+			return []any{ttConnection(ic1001), ttConnection(ic1002)}
+		case at > "0800":
+			return []any{}
+		}
+		return []any{ttConnection(ic1001)}
+	})
+	mustRun(t, onRoute(ttTrip, "log", "confirm", "--date", ttDate), d, 0)
+	scan := mustRun(t, []string{"scan", "--from", ttTrip.from, "--to", ttTrip.to, "--dep-from", "07:59", "--dep-to", "08:00", "--since", ttDate, "--until", ttDate}, d, 0)
+	day := listOf(t, scan, "days")[0]
+	if day["status"] != "unknown" || !strings.Contains(day["reason"].(string), "IC 1002 (planned arrival 08:40)") || len(listOf(t, scan, "claims")) != 0 {
+		t.Errorf("day %v, claims %v", day, scan["claims"])
+	}
+}
+
 // Finding 6: --dep 02:03 on the autumn change. The reply lists IC 1001 at 02:03+02:00; the search for
 // alternatives lists IC 1002 at 02:03+01:00. A train at the minute's other instant is another trip the
 // traveller may have taken: open, with none named and with IC 1002 named. Both in the reply for --dep

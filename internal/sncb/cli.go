@@ -337,7 +337,7 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual, nil}
 	if window != nil {
 		return checkWindow(q, *window, d.context(f.str("store")))
 	}

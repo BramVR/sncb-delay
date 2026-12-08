@@ -192,7 +192,7 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 // returns claim's form, or the reasons claim would refuse and what settles them.
 func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
 	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
-	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil}, ctx)
+	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil, nil}, ctx)
 	if err != nil {
 		ce, ok := asCliError(err, "")
 		if !ok {

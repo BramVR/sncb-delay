@@ -20,6 +20,7 @@ type checkQuery struct {
 	minTransfer         float64
 	offline             bool
 	manual              *ManualActuals
+	seen                []Journey // a window's listing: journeys check holds the plan against (judgePlan), never plans on
 }
 
 type QueryOut struct {
@@ -332,8 +333,8 @@ func choosePlan(q checkQuery, journeys []Journey) (*Journey, error) {
 }
 
 // sighting is a planned journey a source listed during the check, with the basis a plan on it has: the
-// iRail reply ("irail"), the iRail timetable on a cached date ("irail-timetable"), or Infrabel's planned
-// times ("infrabel-planned").
+// iRail reply ("irail"), the iRail timetable ("irail-timetable", on a cached date and in a window's
+// listing), or Infrabel's planned times ("infrabel-planned").
 type sighting struct {
 	journey Journey
 	basis   string
@@ -787,8 +788,8 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	}
 
 	// seen is every planned journey a source listed, in the order seen. The plan comes from the reply for
-	// --dep and Infrabel's planned times (selectPlan); every one, the replies to the search for
-	// alternatives too, decides whether it is the traveller's (judgePlan).
+	// --dep and Infrabel's planned times (selectPlan); every one, the window's listing and the replies to
+	// the search for alternatives too, decides whether it is the traveller's (judgePlan).
 	var seen []sighting
 	responses := []labeledConnections{}
 	// reply is iRail's reply for --dep (the timetable on a cached date), nil when iRail failed on one.
@@ -872,6 +873,11 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		}
 		return nil, noMatch(q, reply.Journeys)
 	}
+	// The window's listing never plans: on a date the store lacks its timetable times carry no realtime.
+	for _, j := range q.seen {
+		seen = append(seen, sighting{j, "irail-timetable"})
+	}
+
 	matched := newMatched()
 	notes := []string{}
 	// Stops the cached alternative search skipped for lack of an official time.
