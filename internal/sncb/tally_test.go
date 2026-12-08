@@ -24,7 +24,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 	defer l.close()
 	var scans []scanRecord
 	for _, date := range dates {
-		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), "", rulesVersion}
+		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), seedTrain, rulesVersion, trainFromProfile}
 		if arrival != "" {
 			rec.actualArrival = ptr(toIso(brusselsToEpochSeconds(date, arrival) * 1000))
 		}
@@ -39,6 +39,10 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 		t.Fatal(err)
 	}
 }
+
+// seedTrain is the train a seeded scan planned on: a profile leg's, which stands while the travel log
+// names none (staleTrain), so a seeded definite scan settles its trip.
+const seedTrain = "IC1"
 
 // seedScan saves rec as a scan of r saves its check of one date.
 func seedScan(t *testing.T, d Deps, r route, rec scanRecord) {

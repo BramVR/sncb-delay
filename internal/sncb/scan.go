@@ -13,6 +13,7 @@ type scanQuery struct {
 	From        string           `json:"from"`
 	To          string           `json:"to"`
 	Dep         string           `json:"dep,omitempty"`
+	Train       string           `json:"train,omitempty"` // a profile leg's booked first train, for its --dep
 	Window      *departureWindow `json:"window,omitempty"`
 	Since       string           `json:"since"`
 	Until       string           `json:"until"`
@@ -244,7 +245,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
 		}
-		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.MinTransfer, false, nil}
+		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Train, q.Ticket, q.Price, q.MinTransfer, false, nil}
 		d := scannedDate{date: date}
 		var err error
 		if q.Window != nil {
@@ -289,7 +290,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
 			default:
-				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, trainKey(c.check.Query.Train), c.check.RulesVersion})
+				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, c.check.Query.Train, c.check.RulesVersion, c.check.Query.TrainSource})
 			}
 		}
 	}
@@ -302,24 +303,13 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 }
 
 // trainMoved: the travel log changed between the check reading the trip's train and scan reading the
-// log it labels the day with, so the check measured another train than the one logged now. The row it
-// saves keeps the check's train, so later reads see it as stale too.
+// log it labels the day with, so the check measured another train than the trip's now (staleTrain). The
+// row it saves keeps the check's train, so later reads see it as stale too.
 func trainMoved(c *CheckOutput, entry logEntry) string {
-	logged, planned := "", c.Query.Train
-	if entry.Status == logConfirmed {
-		logged = entry.Train
+	if stale := staleTrain(&entry, c.Query.Train, c.Query.TrainSource); stale != "" {
+		return stale + ": the log changed while scan ran"
 	}
-	if trainKey(logged) == trainKey(planned) {
-		return ""
-	}
-	now, on := "no train", "named no train"
-	if logged != "" {
-		now = logged
-	}
-	if planned != "" {
-		on = "planned on " + planned
-	}
-	return fmt.Sprintf("the travel log names %s for this trip now, but this scan's check %s: the log changed while scan ran", now, on)
+	return ""
 }
 
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's

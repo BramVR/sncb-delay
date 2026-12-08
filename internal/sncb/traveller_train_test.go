@@ -11,6 +11,9 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -302,7 +305,7 @@ func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 		t.Helper()
 		doc := mustRun(t, scan, d, 0)
 		day := listOf(t, doc, "days")[0]
-		if day["status"] != "unknown" || !strings.Contains(fmt.Sprint(day["reason"]), "the travel log names IC 1002 for this trip now") ||
+		if day["status"] != "unknown" || !strings.Contains(fmt.Sprint(day["reason"]), "the travel log now names IC 1002 for this trip") ||
 			!strings.Contains(fmt.Sprint(day["nextStep"]), "rerun") || len(listOf(t, doc, "claims")) > 0 {
 			t.Errorf("%s: day %v, claims %v", what, day, doc["claims"])
 		}
@@ -472,5 +475,123 @@ func TestConfirmDuringAliasMergeNeedsARescan(t *testing.T) {
 	check = entriesOf(t, mustRun(t, []string{"log", "show", "--since", ttDate, "--until", ttDate}, d, 0))[0]["check"].(map[string]any)
 	if check["delayMinutes"] != 52.0 || check["certainty"].(map[string]any)["definite"] != true {
 		t.Errorf("rescanned: %v", check)
+	}
+}
+
+// A profile leg names the booked first train (profile add --leg ... --train): check --profile and scan
+// --profile plan on it, and a log confirm --train for a date overrides it. IC 1001 (due 08:30, 62 late)
+// and IC 1002 (due 08:40, 52 late) leave 08:00.
+func TestProfileLegTrain(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	mustRun(t, append(onRoute(ttTrip, "profile", "add", "--name", "commute", "--ticket", "season", "--leg", "out"), "--train", " IC 1002 "), d, 0)
+	shown := mustRun(t, []string{"profile", "show", "--name", "commute"}, d, 0)
+	if leg := shown["legs"].([]any)[0].(map[string]any); shown["schema"] != "sncb-delay/profile@2" || leg["train"] != "IC 1002" {
+		t.Fatalf("profile show: %v", shown)
+	}
+	checked := func() map[string]any {
+		t.Helper()
+		return legEntries(t, mustRun(t, []string{"check", "--profile", "commute", "--date", ttDate}, d, 0))[0]["check"].(map[string]any)
+	}
+	if c := checked(); c["delayMinutes"] != 52.0 || !reflect.DeepEqual(c["query"].(map[string]any)["train"], "IC 1002") || c["query"].(map[string]any)["trainSource"] != "profile" {
+		t.Errorf("check --profile: delay %v, query %v", c["delayMinutes"], c["query"])
+	}
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	scan := append([]string{"scan", "--profile", "commute"}, dates...)
+	row := func() (bool, any) {
+		t.Helper()
+		check := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]["check"].(map[string]any)
+		return check["certainty"].(map[string]any)["definite"].(bool), check["delayMinutes"]
+	}
+	scanned := legEntries(t, mustRun(t, scan, d, 0))[0]["scan"].(map[string]any)
+	if q := scanned["query"].(map[string]any); q["train"] != "IC 1002" || listOf(t, scanned, "days")[0]["delayMinutes"] != 52.0 {
+		t.Errorf("scan --profile: %v", scanned)
+	}
+	mustRun(t, []string{"log", "confirm", "--date", ttDate, "--profile", "commute", "--leg", "out"}, d, 0)
+	if definite, delay := row(); !definite || delay != 52.0 {
+		t.Errorf("confirmed without a train: definite %v, delay %v", definite, delay)
+	}
+	mustRun(t, []string{"log", "confirm", "--date", ttDate, "--profile", "commute", "--leg", "out", "--train", "IC 1001"}, d, 0)
+	if c := checked(); c["delayMinutes"] != 62.0 || c["query"].(map[string]any)["trainSource"] != "log" {
+		t.Errorf("IC 1001 logged: delay %v, query %v", c["delayMinutes"], c["query"])
+	}
+	if definite, _ := row(); definite {
+		t.Errorf("IC 1001 logged after a scan on the leg's IC 1002: definite %v", definite)
+	}
+	mustRun(t, scan, d, 0)
+	if definite, delay := row(); !definite || delay != 62.0 {
+		t.Errorf("rescanned with IC 1001 logged: definite %v, delay %v", definite, delay)
+	}
+}
+
+// A profile@1 file, from before legs took a train, still reads: as profile@2 with no leg train named.
+func TestProfileV1FileReads(t *testing.T) {
+	d := profileDeps(t, nil)
+	path := profilePath(d.StoreDir, "p")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	v1 := `{"schema":"sncb-delay/profile@1","name":"p","ticket":"single","legs":[{"id":"a","from":"Puurs","to":"Turnhout","dep":"17:06"}]}`
+	if err := os.WriteFile(path, []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shown := mustRun(t, []string{"profile", "show", "--name", "p"}, d, 0)
+	if leg := shown["legs"].([]any)[0].(map[string]any); shown["schema"] != "sncb-delay/profile@2" || leg["train"] != nil {
+		t.Errorf("profile@1 shown: %v", shown)
+	}
+	if c := legEntries(t, mustRun(t, []string{"check", "--profile", "p", "--date", "2026-12-04"}, d, 0))[0]["check"].(map[string]any); c["query"].(map[string]any)["train"] != nil {
+		t.Errorf("check --profile on a profile@1 file: %v", c["query"])
+	}
+}
+
+// devLayoutV4 turns the store's travel log into the schema 4 an unreleased build of #57 wrote: plan_*
+// columns, a sightings table, and no train_source.
+func devLayoutV4(t *testing.T, d Deps) {
+	t.Helper()
+	for _, stmt := range []string{
+		"ALTER TABLE scanned DROP COLUMN train_source",
+		"ALTER TABLE scanned ADD COLUMN plan_train TEXT",
+		"ALTER TABLE scanned ADD COLUMN plan_departure TEXT",
+		"CREATE TABLE sightings (date TEXT NOT NULL, origin TEXT NOT NULL, train TEXT NOT NULL, seen_at TEXT NOT NULL)",
+		"INSERT INTO sightings VALUES ('" + ttDate + "', 'BE.NMBS.008821121', 'irail BE.NMBS.IC1002', '2026-12-06T08:00:00.000Z')",
+	} {
+		sqlRows(t, d, stmt)
+	}
+}
+
+// A travel log an unreleased build of #57 wrote (schema 4 with sightings, no train_source) reads as it
+// is, its scans named by the log as those builds named them; the first write brings it to schema 4 as
+// released.
+func TestDevBuildSchema4LogOpens(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+	mustRun(t, append(confirm, "--train", "IC 1002"), d, 0)
+	mustRun(t, onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate), d, 0)
+	devLayoutV4(t, d)
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	row := func() (bool, any) {
+		t.Helper()
+		check := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]["check"].(map[string]any)
+		return check["certainty"].(map[string]any)["definite"].(bool), check["delayMinutes"]
+	}
+	if definite, delay := row(); !definite || delay != 52.0 {
+		t.Errorf("read as written: definite %v, delay %v", definite, delay)
+	}
+	if got := sqlRows(t, d, "SELECT name FROM sqlite_master WHERE name = 'sightings'"); len(got) != 1 {
+		t.Fatalf("a read wrote the log: %v", got)
+	}
+	mustRun(t, confirm, d, 0) // the log no longer names IC 1002: the scan it named settles nothing
+	if definite, _ := row(); definite {
+		t.Errorf("IC 1002 no longer logged: definite %v", definite)
+	}
+	if got := sqlRows(t, d, "SELECT name FROM sqlite_master WHERE name = 'sightings'"); len(got) != 0 || userVersion(t, d) != "4" ||
+		len(sqlRows(t, d, "SELECT 1 FROM pragma_table_info('scanned') WHERE name = 'train_source'")) != 1 {
+		t.Errorf("after a write: sightings %v, schema %s", got, userVersion(t, d))
+	}
+	mustRun(t, append(confirm, "--train", "IC 1002"), d, 0)
+	mustRun(t, onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate), d, 0)
+	if definite, delay := row(); !definite || delay != 52.0 {
+		t.Errorf("rescanned: definite %v, delay %v", definite, delay)
 	}
 }

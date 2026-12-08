@@ -70,7 +70,8 @@ Usage:
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
-                         --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
+                         --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ID ...]...
+                         [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
@@ -284,7 +285,7 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	train, err := note(f, "train", 32)
+	train, err := note(f, "train", maxTrainRunes)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +338,7 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	q := checkQuery{date, from, to, dep, train, "", common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
 	if window != nil {
 		return checkWindow(q, *window, d.context(f.str("store")))
 	}
@@ -420,7 +421,7 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scan(scanQuery{from, to, dep, window, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
+	return scan(scanQuery{from, to, dep, "", window, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
 }
 
 func scanRange(f flags) (since, until string, err error) {
@@ -893,7 +894,7 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 			"Rerun check, or claim with the --store whose travel log names the train.")
 	default:
 		if stale := staleTrain(entry, c.train, c.trainSource); stale != "" {
-			notDefinite(stale, "Rerun check: it plans on the train the travel log names now.")
+			notDefinite(stale+"; rerun check", "Rerun check: it plans on the train the travel log names now.")
 		}
 	}
 	var why []string
@@ -912,10 +913,11 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 	return append(why, reason), status, nil
 }
 
-// staleTrain: a check is the train it planned on (query.train, none when not named). The trip's travel
-// log entry that confirms another train, or a check that read its train from the log (trainSource
-// "log") when the log no longer names it, means it measured a train that is not the traveller's now.
-// A train given with --train stands while the log names none: the traveller said it.
+// staleTrain says why a check, or a scan that saved one, no longer measures the trip's train, "" when it
+// still does. It is the train it planned on (query.train, none when not named), named by source
+// (query.trainSource). The trip's travel log entry that confirms another train, or one that no longer
+// names the train the check read from it (source "log"), means it measured a train that is not the
+// traveller's now. A train given with --train or on a profile leg stands while the log names none.
 func staleTrain(entry *logEntry, train, source string) string {
 	logged := ""
 	if entry != nil && entry.Status == logConfirmed {
@@ -923,11 +925,11 @@ func staleTrain(entry *logEntry, train, source string) string {
 	}
 	switch {
 	case logged != "" && train == "":
-		return fmt.Sprintf("the travel log now names %s for this trip, and the check named no train; rerun check", logged)
+		return fmt.Sprintf("the travel log now names %s for this trip, and the check named no train", logged)
 	case logged != "" && trainKey(logged) != trainKey(train):
-		return fmt.Sprintf("the travel log now names %s for this trip, not %s, the train the check planned on; rerun check", logged, train)
+		return fmt.Sprintf("the travel log now names %s for this trip, not %s, the train the check planned on", logged, train)
 	case logged == "" && train != "" && source == trainFromLog:
-		return fmt.Sprintf("the travel log no longer names %s for this trip, the train the check read from it; rerun check", train)
+		return fmt.Sprintf("the travel log no longer names %s for this trip, the train the check read from it", train)
 	}
 	return ""
 }

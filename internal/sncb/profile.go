@@ -12,15 +12,24 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
-const profileSchema = "sncb-delay/profile@1"
+// profileSchema is the schema profile add writes. profile@1 had no train per leg; it reads as profile@2
+// with every leg's train unnamed.
+const (
+	profileSchema   = "sncb-delay/profile@2"
+	profileSchemaV1 = "sncb-delay/profile@1"
+)
 
 type profileLeg struct {
 	ID   string `json:"id"`
 	From string `json:"from"`
 	To   string `json:"to"`
 	Dep  string `json:"dep"`
+	// Train is the first train the traveller is booked on for this leg: what check and scan plan on,
+	// unless log confirm --train names another for a date. "" for none.
+	Train string `json:"train,omitempty"`
 }
 
 type profile struct {
@@ -37,7 +46,7 @@ var profileNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 func (p profile) validate() error {
 	switch {
-	case p.Schema != profileSchema:
+	case p.Schema != profileSchema && p.Schema != profileSchemaV1:
 		return fmt.Errorf("schema must be %s", stringify(profileSchema))
 	case !profileNamePattern.MatchString(p.Name):
 		return fmt.Errorf("name %s must match %s", stringify(p.Name), profileNamePattern)
@@ -63,6 +72,8 @@ func (p profile) validate() error {
 			return fmt.Errorf("leg %s needs a from and a to station", stringify(leg.ID))
 		case !hhmmPattern.MatchString(leg.Dep):
 			return fmt.Errorf("leg %s: dep %s must be HH:MM", stringify(leg.ID), stringify(leg.Dep))
+		case leg.Train != "" && (jsTrim(leg.Train) != leg.Train || utf8.RuneCountInString(leg.Train) > maxTrainRunes):
+			return fmt.Errorf("leg %s: train %s must be at most %d characters, with no space around them", stringify(leg.ID), stringify(leg.Train), maxTrainRunes)
 		}
 	}
 	return nil
@@ -122,13 +133,14 @@ func loadProfile(store, name string, storeFlag *string) (profile, error) {
 		err = errors.New("data after the profile object")
 	}
 	if err != nil {
-		err = fmt.Errorf("not a profile@1 JSON document (%w)", err)
+		err = fmt.Errorf("not a profile JSON document (%w)", err)
 	} else if err = p.validate(); err == nil && p.Name != name {
 		err = fmt.Errorf("name %s does not match the file name", stringify(p.Name))
 	}
 	if err != nil {
 		return profile{}, cliError("invalid_profile", fmt.Sprintf("%s: %s; fix or re-add it with sncb-delay profile add", path, err))
 	}
+	p.Schema = profileSchema
 	return p, nil
 }
 
@@ -163,7 +175,8 @@ func runProfile(args []string, d Deps) (any, error) {
 	}
 	options := map[string][]option{
 		"add": {{name: "name"}, {name: "ticket"}, {name: "price"}, {name: "weekdays"},
-			{name: "leg", multiple: true}, {name: "from", multiple: true}, {name: "to", multiple: true}, {name: "dep", multiple: true}, {name: "store"}},
+			{name: "leg", multiple: true}, {name: "from", multiple: true}, {name: "to", multiple: true}, {name: "dep", multiple: true},
+			{name: "train", multiple: true}, {name: "store"}},
 		"list":   {{name: "store"}},
 		"show":   {{name: "name"}, {name: "store"}},
 		"remove": {{name: "name"}, {name: "store"}},
@@ -337,7 +350,7 @@ func checkProfile(f flags, d Deps) (any, error) {
 	}
 	head := Obj{{"schema", "sncb-delay/check-set@1"}, {"profile", p.Name}, {"date", date}}
 	return runLegs(head, "check", p.Legs, func(leg profileLeg) (any, error) {
-		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
+		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", leg.Train, p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
 		if w := windows[leg.ID]; w != nil {
 			return checkWindow(q, *w, ctx)
 		}
@@ -391,7 +404,7 @@ func scanProfile(f flags, d Deps) (any, error) {
 	// is read from the travel log once all are saved.
 	scans := make([]legScan, len(p.Legs))
 	for i, leg := range p.Legs {
-		q := scanQuery{leg.From, leg.To, leg.Dep, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}
+		q := scanQuery{leg.From, leg.To, leg.Dep, leg.Train, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}
 		out, err := scan(q, ctx)
 		if _, shown := asCliError(err, ""); err != nil && !shown {
 			return nil, err
@@ -525,10 +538,10 @@ func worseExit(a, b int) int {
 	return b
 }
 
-// legGroups reads --leg ID --from A --to B --dep HH:MM groups in command-line order: each --leg starts
-// a leg that takes exactly one of each.
+// legGroups reads --leg ID --from A --to B --dep HH:MM [--train TRAIN] groups in command-line order: each
+// --leg starts a leg that takes exactly one of each, and at most one --train.
 func legGroups(seq []KV) ([]profileLeg, error) {
-	malformed := usageError("profile add: give each leg as --leg ID --from STATION --to STATION --dep HH:MM")
+	malformed := usageError("profile add: give each leg as --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN]")
 	var legs []profileLeg
 	for _, kv := range seq {
 		v := kv.Value.(string)
@@ -540,7 +553,12 @@ func legGroups(seq []KV) ([]profileLeg, error) {
 			return nil, malformed
 		}
 		leg := &legs[len(legs)-1]
-		field := map[string]*string{"from": &leg.From, "to": &leg.To, "dep": &leg.Dep}[kv.Key]
+		field := map[string]*string{"from": &leg.From, "to": &leg.To, "dep": &leg.Dep, "train": &leg.Train}[kv.Key]
+		if kv.Key == "train" {
+			if v = jsTrim(v); v == "" {
+				return nil, usageError("missing --train")
+			}
+		}
 		if *field != "" {
 			return nil, malformed
 		}

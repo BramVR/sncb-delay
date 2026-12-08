@@ -67,7 +67,7 @@ func logTrip(f flags, d Deps, sub string) (any, error) {
 		status = logSkipped
 		reason, err = note(f, "reason", 200)
 	} else {
-		train, err = note(f, "train", 32)
+		train, err = note(f, "train", maxTrainRunes)
 	}
 	if err != nil {
 		return nil, err

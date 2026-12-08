@@ -15,6 +15,7 @@ var irailAttribution = Attribution{
 type checkQuery struct {
 	date, from, to, dep string
 	train               string // --train: the first train the traveller was booked on
+	legTrain            string // a profile leg's: named when neither --train nor the travel log names one
 	ticket              string
 	price               *float64
 	minTransfer         float64
@@ -169,29 +170,42 @@ type namedTrain struct{ name, source, kind string }
 
 // query.trainSource values.
 const (
-	trainFromFlag = "flag"
-	trainFromLog  = "log"
+	trainFromFlag    = "flag"
+	trainFromLog     = "log"
+	trainFromProfile = "profile"
 )
+
+// maxTrainRunes is the longest train name --train takes.
+const maxTrainRunes = 32
 
 // logTrainSource names the travel log as what named a train, in a message.
 const logTrainSource = "the travel log (log confirm --train)"
 
 // trainOf is the train the traveller names for q's trip: --train, else the one the travel log confirms
-// (log confirm --train, matched as the log matches trips). Every check of a trip reads it here.
+// (log confirm --train, matched as the log matches trips), else the profile leg's. Every check of a trip
+// reads it here.
 func (c *checkContext) trainOf(q checkQuery) (namedTrain, error) {
 	if q.train != "" {
 		return namedTrain{q.train, "--train", trainFromFlag}, nil
 	}
 	l, err := c.catalog.openLog(false)
-	if err != nil || l == nil {
+	if err != nil {
 		return namedTrain{}, err
 	}
-	defer l.close()
-	entry, err := l.trip(q.date, route{q.from, q.to, q.dep})
-	if err != nil || entry == nil || entry.Status != logConfirmed || entry.Train == "" {
-		return namedTrain{}, err
+	if l != nil {
+		defer l.close()
+		entry, err := l.trip(q.date, route{q.from, q.to, q.dep})
+		if err != nil {
+			return namedTrain{}, err
+		}
+		if entry != nil && entry.Status == logConfirmed && entry.Train != "" {
+			return namedTrain{entry.Train, logTrainSource, trainFromLog}, nil
+		}
 	}
-	return namedTrain{entry.Train, logTrainSource, trainFromLog}, nil
+	if q.legTrain != "" {
+		return namedTrain{q.legTrain, "the profile leg (profile add --train)", trainFromProfile}, nil
+	}
+	return namedTrain{}, nil
 }
 
 // firstTrains lists each journey's first train once, for a message.
@@ -207,9 +221,13 @@ func firstTrains(journeys []Journey) string {
 
 // noMatchingTrain: no connection leaving --dep starts on the named train, so there is no plan on it.
 func noMatchingTrain(q checkQuery, train namedTrain, departing []Journey, storeFlag *string) *CliError {
+	confirm := logCommand("confirm", q.date, route{q.from, q.to, q.dep}, storeFlag)
 	step := fmt.Sprintf("Check the first train on your ticket and rerun check with --train naming it: one of the trains leaving at %s.", q.dep)
-	if train.kind == trainFromLog {
-		step = fmt.Sprintf("If the travel log names the wrong train, run `%s --train FIRSTTRAIN` with the first train on your ticket, then rerun.", logCommand("confirm", q.date, route{q.from, q.to, q.dep}, storeFlag))
+	switch train.kind {
+	case trainFromLog:
+		step = fmt.Sprintf("If the travel log names the wrong train, run `%s --train FIRSTTRAIN` with the first train on your ticket, then rerun.", confirm)
+	case trainFromProfile:
+		step = fmt.Sprintf("If the profile leg names the wrong train, run `%s --train FIRSTTRAIN` with the first train on your ticket for this date, or profile add again with that --train on the leg, then rerun.", confirm)
 	}
 	e := cliError("no_matching_train",
 		fmt.Sprintf("no connection from %s to %s departing at %s on %s starts on %s, the train %s names; first trains leaving then: %s", q.from, q.to, q.dep, q.date, train.name, train.source, firstTrains(departing)),

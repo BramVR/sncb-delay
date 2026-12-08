@@ -3,7 +3,7 @@ exit 0
   "saved": "$STORE/profiles/commute.json",
   "replaced": false,
   "profile": {
-    "schema": "sncb-delay/profile@1",
+    "schema": "sncb-delay/profile@2",
     "name": "commute",
     "ticket": "season",
     "legs": [
