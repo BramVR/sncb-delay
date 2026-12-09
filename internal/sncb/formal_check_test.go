@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -159,4 +160,82 @@ func TestFormalGapPastSixHours(t *testing.T) {
 	}
 	own := []ownLeg{{"IC 1100", "1100", 3, 1, at("08:00:00"), at("12:59:00"), noTime, noTime, true}}
 	checkOwnTrip(t, n, own, 2)
+}
+
+// README "check" (timetable view, #59): an alternative's change that is impossible on the timetable
+// (planned arrival plus --min-transfer after the next train's planned departure) carries
+// feasibleOnlyBecauseLate; the timetable view takes the fastest alternative with no such change, and
+// certainty is not definite exactly when the two views' delays fall in different bands (under 30, 30-59,
+// 60+). IC 100 (1 08:00 -> 3 08:25) did not run. IC 201 leaves 1 at 08:05 and reaches 2 at 08:20 planned
+// (on time or a minute late). From 2, IC 301 is planned around 08:22 (the timetable edge for a 2-minute
+// change) and runs 20 minutes, leaving up to 10 minutes late; IC 302 leaves 2 at 08:40 for 3 at 09:00;
+// IC 401 runs 1 08:30 -> 3 09:20. Every combination runs through check.
+func TestFormalTimetableView(t *testing.T) {
+	at := func(hhmmss string) int64 { return brusselsToEpochSeconds(synDate, hhmmss) }
+	plannedArr := at("08:25:00")
+	type itin struct {
+		trains []string
+		arr    int64
+	}
+	earliest := func(its []itin) itin {
+		best := its[0]
+		for _, it := range its[1:] {
+			if it.arr < best.arr {
+				best = it
+			}
+		}
+		return best
+	}
+	for _, xLate := range []int64{0, 60} {
+		for _, off := range []int64{-61, -1, 0, 1} {
+			for _, yLate := range []int64{0, 60, 179, 180, 600} {
+				xArr, yDep := at("08:20:00")+xLate, at("08:22:00")+off
+				doc, check, _, _ := checkThenClaim(t, 3, []TrainRun{
+					synRun("201", "IC 30", StopRecord{1, noTime, at("08:05:00"), noTime, at("08:05:00")}, StopRecord{2, at("08:20:00"), noTime, xArr, noTime}),
+					synRun("301", "IC 30", StopRecord{2, noTime, yDep, noTime, yDep + yLate}, StopRecord{3, yDep + 1200, noTime, yDep + 1200 + yLate, noTime}),
+					synRun("302", "IC 30", StopRecord{2, noTime, at("08:40:00"), noTime, at("08:40:00")}, StopRecord{3, at("09:00:00"), noTime, at("09:00:00"), noTime}),
+					synRun("401", "IC 30", StopRecord{1, noTime, at("08:30:00"), noTime, at("08:30:00")}, StopRecord{3, at("09:20:00"), noTime, at("09:20:00"), noTime}),
+				}, []synPlanLeg{{train: "IC 100", from: 1, dep: "08:00", to: 3, arr: "08:25"}})
+				var out CheckOutput
+				if err := json.Unmarshal([]byte(check), &out); err != nil {
+					t.Fatal(err)
+				}
+				// Oracle: a change is caught on actual times with 2 minutes to spare; it works on the
+				// timetable when the planned times leave 2 minutes too.
+				flagged := at("08:20:00")+120 > yDep
+				viaY := itin{[]string{"IC 201", "IC 301"}, yDep + 1200 + yLate}
+				others := []itin{{[]string{"IC 201", "IC 302"}, at("09:00:00")}, {[]string{"IC 401"}, at("09:20:00")}}
+				actualIts, timetableIts := others, others
+				if xArr+120 <= yDep+yLate {
+					actualIts = append([]itin{viaY}, others...)
+					if !flagged {
+						timetableIts = actualIts
+					}
+				}
+				actual, onTimetable := earliest(actualIts), earliest(timetableIts)
+				delay, timetableDelay := floorMinutes(actual.arr-plannedArr), floorMinutes(onTimetable.arr-plannedArr)
+				differ := !slices.Equal(actual.trains, onTimetable.trains)
+				fail := func(format string, a ...any) {
+					t.Helper()
+					t.Fatalf("IC 201 arrives %s, IC 301 planned %s leaves %d s late: %s\n%s", iso(xArr)[11:19], iso(yDep)[11:19], yLate, fmt.Sprintf(format, a...), check)
+				}
+				if !slices.Equal(out.TrainsTaken, actual.trains) || out.DelayMinutes == nil || int64(*out.DelayMinutes) != delay {
+					fail("trainsTaken %v delay %v, want %v %d", out.TrainsTaken, deref(out.DelayMinutes), actual.trains, delay)
+				}
+				if a := out.FastestAlternative; a == nil || a.Legs[0].FeasibleOnlyBecauseLate || (len(a.Legs) > 1 && a.Legs[1].FeasibleOnlyBecauseLate != (a.Legs[1].Train == "IC 301" && flagged)) {
+					fail("fastestAlternative %+v, want the change onto IC 301 flagged exactly when flagged=%v", a, flagged)
+				}
+				switch tv := out.Timetable; {
+				case !differ && tv != nil:
+					fail("timetable view %+v, want none", *tv)
+				case differ && (tv == nil || !slices.Equal(tv.TrainsTaken, onTimetable.trains) || tv.DelayMinutes == nil || int64(*tv.DelayMinutes) != timetableDelay ||
+					tv.SameBand != (oracleBand(delay) == oracleBand(timetableDelay))):
+					fail("timetable view %+v, want trains %v, %d min", deref(tv), onTimetable.trains, timetableDelay)
+				}
+				if want := !differ || oracleBand(delay) == oracleBand(timetableDelay); doc.Certainty.Definite != want {
+					fail("definite %v reasons %q, want definite %v", doc.Certainty.Definite, doc.Certainty.Reasons, want)
+				}
+			}
+		}
+	}
 }

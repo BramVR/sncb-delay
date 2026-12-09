@@ -37,5 +37,9 @@
   {"name": "trip: a later candidate wins ties", "property": 5, "file": "internal/sncb/evaluate.go", "old": "*t.arrival < *best.arrival", "new": "*t.arrival <= *best.arrival", "expect": "TestFormalTripExhaustive|TestFormalSearchSeeded"},
   {"name": "trip: guess an unknown planned arrival", "property": 5, "file": "internal/sncb/evaluate.go", "old": "if depth == 0 {", "new": "if false {", "expect": "TestFormalTripExhaustive|TestFormalSearchSeeded"},
 
-  {"name": "output: certaintyOf drops the skipped-stop reason", "property": 6, "file": "internal/sncb/check.go", "old": "if len(m.unusable) > 0 {", "new": "if false {", "expect": "TestFormalSkippedStopReachesCertainty"}
+  {"name": "output: certaintyOf drops the skipped-stop reason", "property": 6, "file": "internal/sncb/check.go", "old": "if len(m.unusable) > 0 {", "new": "if false {", "expect": "TestFormalSkippedStopReachesCertainty"},
+  {"name": "bands: drop the timetable view band rule (#59)", "property": 3, "file": "internal/sncb/check.go", "old": "band(*m.delayMinutes) != band(*tv.DelayMinutes) {", "new": "band(*m.delayMinutes) != band(*tv.DelayMinutes) && false {", "expect": "TestFormalCertaintyBands|TestFormalTimetableView"},
+  {"name": "timetable: flag a change that works with exactly --min-transfer to spare (#59)", "property": 7, "file": "internal/sncb/evaluate.go", "old": "+minTransfer*minuteMs > fromIso(out[i].From.Planned)", "new": "+minTransfer*minuteMs >= fromIso(out[i].From.Planned)", "expect": "TestFormalTimetableView"},
+  {"name": "timetable: the timetable walk keeps flagged alternatives (#59)", "property": 7, "file": "internal/sncb/evaluate.go", "old": "if w.timetable && slices.ContainsFunc(", "new": "if false && w.timetable && slices.ContainsFunc(", "expect": "TestFormalTimetableView"},
+  {"name": "timetable: no candidates planned on the timetable (#59)", "property": 7, "file": "internal/sncb/check.go", "old": "return append(actual, onTimetable...), nil", "new": "return append(actual, onTimetable[:0]...), nil", "expect": "TestFormalTimetableView"}
 ]
