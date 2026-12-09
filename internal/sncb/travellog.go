@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	_ "modernc.org/sqlite"
 )
@@ -139,10 +140,6 @@ type catalog struct {
 	points []Point
 	err    error
 	ids    stationIDs
-	// the profile legs that name a train (legTrains)
-	profilesRead bool
-	legs         []legTrain
-	profilesErr  error
 }
 
 func (c *catalog) load() ([]Point, error) {
@@ -282,8 +279,10 @@ type logView struct {
 	tx      *sql.Tx
 	version int
 	ids     stationIDs
-	sourced bool     // scanned has train_source (hasTrainSource)
-	cat     *catalog // for the profile legs that name a train (currentTrain)
+	sourced bool // scanned has train_source (hasTrainSource)
+	// legTrains is the store's profile legs that name a train, read once per view: with the view's
+	// snapshot of the log, one reading of what names trips' trains (currentTrain).
+	legTrains func() ([]legTrain, error)
 }
 
 func logPath(store string) string { return filepath.Join(store, logFileName) }
@@ -447,7 +446,7 @@ func (l *travelLog) view() (*logView, error) {
 	if err != nil {
 		return nil, l.failed(err)
 	}
-	v := &logView{tx: tx, ids: l.catalog.stations(), cat: l.catalog}
+	v := &logView{tx: tx, ids: l.catalog.stations(), legTrains: sync.OnceValues(func() ([]legTrain, error) { return readLegTrains(l.catalog.store) })}
 	err = tx.QueryRow("PRAGMA user_version").Scan(&v.version)
 	switch {
 	case err != nil:
@@ -690,53 +689,93 @@ type scanAttempts struct {
 	unresolved []string     // no check result: saved as not definite so tally sees the trip, never over a fresh result
 }
 
-// saveScans records a scan of a route in one transaction. A saved scan that is not fresh (its train is
-// not the trip's current named train, or its rules predate it) settles nothing, so any result of the
-// rescan replaces it. With nothing to record it writes nothing, so a reader may call it.
-func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
+// routeScan is what one scan learned about one route.
+type routeScan struct {
+	route    route
+	attempts scanAttempts
+}
+
+// saveScans records what a scan learned about its routes in one transaction, and returns the travel log
+// as it reads at the end of it, for since through until, with the profiles read in it: the final read a
+// scan holds every row it saves and every day it reports to. A saved scan that is not fresh (its train
+// is not the trip's current named train, or its rules predate it) settles nothing, so any result of the
+// rescan replaces it; a result that is not fresh never replaces one that is.
+func (l *travelLog) saveScans(scans []routeScan, at, since, until string) (loggedTrips, error) {
+	var out loggedTrips
+	err := l.inTx(func(tx *sql.Tx) error {
+		legs, err := readLegTrains(l.catalog.store)
+		if err != nil {
+			return err
+		}
+		view := func() (*logView, error) {
+			pins, err := pinsIn(tx)
+			read := func() ([]legTrain, error) { return legs, nil }
+			return &logView{tx: tx, version: logSchemaVersion, ids: l.catalog.stations().pinned(pins), sourced: true, legTrains: read}, err
+		}
+		for _, s := range scans {
+			if err := saveScan(tx, l, view, s, at); err != nil {
+				return err
+			}
+		}
+		v, err := view()
+		if err != nil {
+			return err
+		}
+		out.ids, out.legs = v.ids, legs
+		out.entries, err = v.tripsScanned(since, until)
+		return err
+	})
+	return out, err
+}
+
+// saveScan records one route of a scan in the transaction saveScans holds.
+func saveScan(tx *sql.Tx, l *travelLog, view func() (*logView, error), s routeScan, at string) error {
+	a := s.attempts
 	if len(a.checked)+len(a.unresolved) == 0 {
 		return nil
 	}
 	dates := slices.Clone(a.unresolved)
-	for _, s := range a.checked {
-		dates = append(dates, s.date)
+	for _, c := range a.checked {
+		dates = append(dates, c.date)
 	}
-	return l.inTx(func(tx *sql.Tx) error {
-		id, err := l.reconcile(tx, r)
-		if err != nil {
-			return err
-		}
-		pins, err := pinsIn(tx)
-		if err != nil {
-			return err
-		}
-		v := &logView{tx: tx, version: logSchemaVersion, ids: l.catalog.stations().pinned(pins), sourced: true, cat: l.catalog}
-		saved, err := v.scans(slices.Min(dates), slices.Max(dates))
-		if err != nil {
-			return err
-		}
-		upsert := func(s scanRecord) error {
-			_, err := tx.Exec(`INSERT INTO scanned (date, route, `+scanColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	id, err := l.reconcile(tx, s.route)
+	if err != nil {
+		return err
+	}
+	v, err := view()
+	if err != nil {
+		return err
+	}
+	saved, err := v.scans(slices.Min(dates), slices.Max(dates))
+	if err != nil {
+		return err
+	}
+	upsert := func(c scanRecord) error {
+		_, err := tx.Exec(`INSERT INTO scanned (date, route, `+scanColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET `+scanUpdate,
-				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), nullable(s.rulesVersion), nullable(s.trainSource))
+			c.date, id, c.delayMinutes, c.definite, c.reached, at, c.actualArrival, c.delaySeconds, s.route.key(), nullable(c.train), nullable(c.rulesVersion), nullable(c.trainSource))
+		return err
+	}
+	for _, date := range a.unresolved {
+		if kept, ok := saved[tripID{date, id}]; !ok || !kept.fresh {
+			if err := upsert(scanRecord{date: date}); err != nil {
+				return err
+			}
+		}
+	}
+	for _, c := range a.checked {
+		now, err := v.current(c.date, id)
+		if err != nil {
 			return err
 		}
-		for _, date := range a.unresolved {
-			if kept, ok := saved[tripID{date, id}]; !ok || !kept.fresh {
-				if err := upsert(scanRecord{date: date}); err != nil {
-					return err
-				}
+		fresh := c.isFresh(now)
+		if kept, ok := saved[tripID{c.date, id}]; !ok || !kept.fresh || (fresh && (!kept.measured || c.measured())) {
+			if err := upsert(c); err != nil {
+				return err
 			}
 		}
-		for _, s := range a.checked {
-			if kept, ok := saved[tripID{s.date, id}]; !ok || !kept.fresh || !kept.measured || s.measured() {
-				if err := upsert(s); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // tripID is one date of one route id: what the travel log reads as one trip, whichever route ids
@@ -971,14 +1010,11 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	legs, err := v.cat.legTrains()
+	legs, err := v.legTrains()
 	if err != nil {
 		return nil, err
 	}
-	var entries []logEntry
-	for _, t := range best(trips) {
-		entries = append(entries, t.logEntry)
-	}
+	entries := latest(trips)
 	checks := best(out)
 	for id, s := range checks {
 		s.fresh, s.measured = s.isFresh(currentTrain(id.date, id.route, entries, legs, v.ids)), s.scanRecord.measured()
@@ -986,6 +1022,25 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 		checks[id] = s
 	}
 	return checks, nil
+}
+
+// latest is the entry of each trip rows are of, the row that outranks the others.
+func latest(rows []storedTrip) []logEntry {
+	var out []logEntry
+	for _, t := range best(rows) {
+		out = append(out, t.logEntry)
+	}
+	return out
+}
+
+// current is the current named train of trip (date, id) as the view reads it.
+func (v *logView) current(date, id string) (namedTrain, error) {
+	trips, err := v.trips(date, date)
+	if err != nil {
+		return namedTrain{}, err
+	}
+	legs, err := v.legTrains()
+	return currentTrain(date, id, latest(trips), legs, v.ids), err
 }
 
 // tripsScanned is the entry of every trip with date in [since, until] the log holds a row of, unlogged for one
@@ -1089,7 +1144,7 @@ func readLoggedTrips(c *catalog, since, until string) (loggedTrips, error) {
 
 // noLoggedTrips is a store without a travel log: its catalog and profiles only.
 func noLoggedTrips(c *catalog) (loggedTrips, error) {
-	legs, err := c.legTrains()
+	legs, err := readLegTrains(c.store)
 	return loggedTrips{ids: c.stations(), legs: legs}, err
 }
 
@@ -1098,7 +1153,7 @@ func (l *travelLog) loggedTrips(since, until string) (loggedTrips, error) {
 	var out loggedTrips
 	err := l.reading(func(v *logView) (err error) {
 		out.ids = v.ids
-		if out.legs, err = v.cat.legTrains(); err != nil {
+		if out.legs, err = v.legTrains(); err != nil {
 			return err
 		}
 		out.entries, err = v.tripsScanned(since, until)

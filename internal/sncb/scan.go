@@ -100,8 +100,6 @@ type scanOutput struct {
 	FrequentDelays frequentDelays `json:"frequentDelays"`
 	Days           []ScanDay      `json:"days"`
 	Attribution    []Attribution  `json:"attribution"`
-	// found is what the checks returned, by date: scan --profile reports a trip two legs name from both.
-	found []scannedDate
 }
 
 const (
@@ -232,7 +230,22 @@ func needsChoiceDay(q scanQuery, date string, found windowChecks, storeFlag *str
 	}
 }
 
+// scan checks each date (gatherScan), then saves and reports what it found, held to the final read.
 func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
+	dates, err := gatherScan(q, ctx)
+	if err != nil {
+		return nil, err
+	}
+	logged, err := scanLog(ctx, scanRoutes(q, dates), utcISO(ctx.now()), q.Since, q.Until)
+	if err != nil {
+		return nil, err
+	}
+	return scanReport(q, dates, logged, ctx), nil
+}
+
+// gatherScan is a scan's iRail work: what the checks find on each date. Nothing it found is held to the
+// trip's named train yet: scanReport does that, by the final read.
+func gatherScan(q scanQuery, ctx *checkContext) ([]scannedDate, error) {
 	var dates []scannedDate
 	confirmed := map[string][]string{}
 	if q.Window != nil {
@@ -269,8 +282,11 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		}
 		dates = append(dates, d)
 	}
+	return dates, nil
+}
 
-	// Each departure is its own trip in the travel log.
+// scanRoutes is what a scan's dates save to the travel log: each departure is its own trip there.
+func scanRoutes(q scanQuery, dates []scannedDate) []routeScan {
 	anchor := q.anchor()
 	routes := []routeScan{{route: anchor}}
 	at := map[string]int{anchor.key(): 0}
@@ -294,12 +310,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			}
 		}
 	}
-	// A late train is not a trip taken: each day says what the traveller logged for it.
-	logged, err := scanLog(ctx, routes, utcISO(ctx.now()), q.Since, q.Until)
-	if err != nil {
-		return nil, err
-	}
-	return scanReport(q, dates, logged, ctx), nil
+	return routes
 }
 
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
@@ -311,8 +322,9 @@ func (q scanQuery) anchor() route {
 	return route{q.From, q.To, q.Dep}
 }
 
-// scanReport is the scan document for what the checks found on each date; logged is the travel log as
-// saved with the scan.
+// scanReport is the scan document for what the checks found on each date, held to logged, the final
+// read: the travel log as saved with the scan, and the profiles. A late train is not a trip taken: each
+// day says what the traveller logged for it.
 func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *checkContext) *scanOutput {
 	anchor := q.anchor()
 	days := []ScanDay{}
@@ -324,7 +336,7 @@ func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *check
 		var day ScanDay
 		for i := range d.cands {
 			r := route{q.From, q.To, d.cands[i].dep}
-			d.cands[i].label(logged, d.date, r, "scan", "rerun `"+scanCommand(d.date, r, ctx.storeFlag)+"`: its check plans on the train named now")
+			d.cands[i].hold(logged, d.date, r, "scan", "rerun `"+scanCommand(d.date, r, ctx.storeFlag)+"`: its check plans on the train named now")
 		}
 		resolved := resolveWindow(d.windowChecks)
 		if q.Window == nil && len(d.cands) == 1 {
@@ -418,5 +430,5 @@ func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *check
 	if reached != nil && *reached && known.First != nil {
 		fd.FilingWindow = filingWindow(*known.First, bundleBasis)
 	}
-	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}, dates}
+	return &scanOutput{"sncb-delay/scan@1", q, travelCaveat, summary, claims, fd, days, []Attribution{irailAttribution, infrabelAttribution}}
 }

@@ -194,7 +194,7 @@ func TestSaveScansKeepsResults(t *testing.T) {
 		{unresolved: []string{"2026-10-06"}},
 	}
 	for _, a := range steps {
-		if err := l.saveScans(r, a, at); err != nil {
+		if err := saveRoute(l, r, a, at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -232,7 +232,7 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 			}
 			defer l.close()
 			for _, s := range []scanRecord{c.saved, c.rescan} {
-				if err := l.saveScans(fixtureRoute, scanAttempts{checked: []scanRecord{s}}, "2026-12-06T08:00:00.000Z"); err != nil {
+				if err := saveRoute(l, fixtureRoute, scanAttempts{checked: []scanRecord{s}}, "2026-12-06T08:00:00.000Z"); err != nil {
 					t.Fatal(err)
 				}
 			}

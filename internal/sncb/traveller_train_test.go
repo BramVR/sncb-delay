@@ -277,6 +277,11 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 	confirm("--train", "IC 1002")
 	refused(logged, "the travel log now names IC 1002 for this trip, not IC 1001")
 	refused(flagged, "the travel log now names IC 1002 for this trip, not IC 1001")
+	// check holds its own result as claim does: --train IC 1001 while the log names IC 1002 is not printed.
+	if code, doc, _ := ttCheck(t, d, ttTrip, "--train", "IC 1001"); code != 1 || errorCode(doc) != "train_moved" ||
+		!strings.Contains(errorMessage(doc), "the travel log now names IC 1002 for this trip, not IC 1001") {
+		t.Errorf("check --train IC 1001 with IC 1002 logged: exit %d %v", code, doc)
+	}
 	confirm()
 	refused(logged, "the travel log no longer names IC 1001 for this trip")
 	if got := claimOf(t, d, flagged); got != 0 {
@@ -295,7 +300,8 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 
 // The travel log changes while scan runs, after its check read IC 1001 and before
 // scan labels the day with the log. The day is unknown, with a rerun, and not claimed; the row keeps the
-// train its check planned on, so it reads as stale until rescanned.
+// train its check planned on, so it reads as stale until rescanned, and it never replaces a row current
+// for the train logged at the end of the scan.
 func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttDeps(t, ic1001, ic1002)
@@ -340,8 +346,8 @@ func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 	confirm("IC 1001")
 	relog = "IC 1002"
 	stale("changed back to IC 1002 mid-scan")
-	if definite, delay := row(); definite || delay != 62.0 {
-		t.Errorf("row after the second mid-scan change: definite %v, delay %v", definite, delay)
+	if definite, delay := row(); !definite || delay != 52.0 {
+		t.Errorf("the stale IC 1001 scan replaced the current IC 1002 row: definite %v, delay %v", definite, delay)
 	}
 	mustRun(t, scan, d, 0)
 	if definite, delay := row(); !definite || delay != 52.0 {

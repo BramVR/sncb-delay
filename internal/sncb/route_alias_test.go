@@ -108,9 +108,15 @@ func loggedRow(date string, r route, status logStatus, at string) func(*travelLo
 	}
 }
 
+// saveRoute saves one route of a scan.
+func saveRoute(l *travelLog, r route, a scanAttempts, at string) error {
+	_, err := l.saveScans([]routeScan{{r, a}}, at, "", "")
+	return err
+}
+
 func scannedRow(r route, at string, rec scanRecord) func(*travelLog) error {
 	return func(l *travelLog) error {
-		return l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, at)
+		return saveRoute(l, r, scanAttempts{checked: []scanRecord{rec}}, at)
 	}
 }
 

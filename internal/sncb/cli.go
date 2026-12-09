@@ -339,10 +339,7 @@ func runCheck(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
-	if window != nil {
-		return checkWindow(q, *window, d.context(f.str("store")))
-	}
-	return checkTrip(q, d.context(f.str("store")))
+	return checkOne(q, window, d.context(f.str("store")))
 }
 
 // depFlags reads --dep, or a departure window: --dep with --window, or --dep-from/--dep-to (dep "").
@@ -814,7 +811,17 @@ func runClaim(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 
-	why, logged, err := claimRefusal(&c, d.store(f.str("store")), f.str("store"))
+	stations := &catalog{store: d.store(f.str("store"))}
+	var l *travelLog
+	if c.trip != nil {
+		if l, err = stations.openLog(false); err != nil {
+			return nil, err
+		}
+		if l != nil {
+			defer l.close()
+		}
+	}
+	why, logged, err := claimRefusal(&c, l, stations, f.str("store"))
 	if err != nil {
 		return nil, err
 	}
@@ -873,38 +880,28 @@ func runClaim(args []string, d Deps) (any, error) {
 // claimRefusal lists why claim must not print a form for c, and the travel-log status behind a log
 // reason ("" when the log allows the claim). A trip whose current named train (the travel log's, else
 // its profile legs') is not the one c planned on makes c not definite (staleTrain), so c's certainty
-// says so too.
-func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logStatus, error) {
+// says so too. l is the store's travel log as one reader holds it, nil when it has none, and stations
+// its station list: with the profiles, what c is held to.
+func claimRefusal(c *claimable, l *travelLog, stations *catalog, storeFlag *string) ([]string, logStatus, error) {
 	reason, status := "", logStatus("")
 	var now namedTrain
-	hasLog := false
+	hasLog := l != nil
 	if c.trip != nil {
-		stations := &catalog{store: store}
-		legs, err := stations.legTrains()
+		var logged loggedTrips
+		var err error
+		if !hasLog {
+			logged, err = noLoggedTrips(stations)
+		} else if logged, err = l.loggedTrips(c.date, c.date); err == nil {
+			var entry *logEntry
+			if e := logged.entry(*c.trip, c.date); e.Status != logUnlogged {
+				entry = &e
+			}
+			reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry)
+		}
 		if err != nil {
 			return nil, "", err
 		}
-		l, err := stations.openLog(false)
-		if err != nil {
-			return nil, "", err
-		}
-		var entries []logEntry
-		if l != nil {
-			defer l.close()
-			hasLog = true
-			entry, err := l.trip(c.date, *c.trip)
-			if err != nil {
-				return nil, "", err
-			}
-			if reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry); err != nil {
-				return nil, "", err
-			}
-			if entries, err = l.entries(c.date, c.date); err != nil {
-				return nil, "", err
-			}
-		}
-		ids := logStations(l, stations)
-		now = currentTrain(c.date, ids.routeID(*c.trip), entries, legs, ids)
+		now = logged.current(*c.trip, c.date)
 	}
 	// What names the trip's train now, against the train c planned on, makes c not definite.
 	notDefinite := func(why, step string) {

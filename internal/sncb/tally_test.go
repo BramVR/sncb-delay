@@ -35,7 +35,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 			}
 		}
 	}
-	if err := l.saveScans(r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := saveRoute(l, r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,7 +53,7 @@ func seedScan(t *testing.T, d Deps, r route, rec scanRecord) {
 		t.Fatal(err)
 	}
 	defer l.close()
-	if err := l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := saveRoute(l, r, scanAttempts{checked: []scanRecord{rec}}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }

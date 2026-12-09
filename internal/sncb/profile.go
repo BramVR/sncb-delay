@@ -348,13 +348,31 @@ func checkProfile(f flags, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Every leg is checked first; then one final read holds them all (checkFound.settle).
+	type legCheck struct {
+		found checkFound
+		err   error
+	}
+	checks := map[string]legCheck{}
+	for _, leg := range p.Legs {
+		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
+		found, err := gatherCheck(q, windows[leg.ID], ctx)
+		if _, shown := asCliError(err, ""); err != nil && !shown {
+			return nil, err
+		}
+		checks[leg.ID] = legCheck{found, err}
+	}
+	final, err := readLoggedTrips(ctx.catalog, date, date)
+	if err != nil {
+		return nil, err
+	}
 	head := Obj{{"schema", "sncb-delay/check-set@1"}, {"profile", p.Name}, {"date", date}}
 	return runLegs(head, "check", p.Legs, func(leg profileLeg) (any, error) {
-		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
-		if w := windows[leg.ID]; w != nil {
-			return checkWindow(q, *w, ctx)
+		c := checks[leg.ID]
+		if c.err != nil {
+			return nil, c.err
 		}
-		return checkTrip(q, ctx)
+		return c.found.settle(final, ctx)
 	})
 }
 
@@ -400,18 +418,23 @@ func scanProfile(f flags, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Every leg is scanned as the route it names. Which legs are one trip, and what the log says of it,
-	// is read from the travel log once all are saved.
+	// Every leg is scanned as the route it names. Once all are checked, one transaction saves them and
+	// reads the travel log and profiles, the final read: which legs are one trip, what the log says of
+	// it, and whether each check still measures the trip's named train.
 	scans := make([]legScan, len(p.Legs))
+	var routes []routeScan
 	for i, leg := range p.Legs {
 		q := scanQuery{leg.From, leg.To, leg.Dep, leg.Train, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}
-		out, err := scan(q, ctx)
+		found, err := gatherScan(q, ctx)
 		if _, shown := asCliError(err, ""); err != nil && !shown {
 			return nil, err
 		}
-		scans[i] = legScan{q, out, err}
+		scans[i] = legScan{q, found, err}
+		if err == nil {
+			routes = append(routes, scanRoutes(q, found)...)
+		}
 	}
-	logged, err := readLoggedTrips(ctx.catalog, since, until)
+	logged, err := scanLog(ctx, routes, utcISO(ctx.now()), since, until)
 	if err != nil {
 		return nil, err
 	}
@@ -428,24 +451,21 @@ func scanProfile(f flags, d Deps) (any, error) {
 	})
 }
 
-// legScan is what scan returned for the route one leg names.
+// legScan is what scan's checks found on the route one leg names, or why they could not run.
 type legScan struct {
-	q   scanQuery
-	out *scanOutput
-	err error
+	q     scanQuery
+	found []scannedDate
+	err   error
 }
 
-// tripScan is the scan of one trip, from the scans of the legs that name it. Legs that read as one
-// route (two names of a station at one minute) are one trip: it is reported once, with the first
-// leg's query, from what all of them found and what the travel log says now that all are saved.
+// tripScan is the scan of one trip, from the scans of the legs that name it, held to logged, the final
+// read. Legs that read as one route (two names of a station at one minute) are one trip: it is reported
+// once, with the first leg's query, from what all of them found.
 func tripScan(legs []legScan, logged loggedTrips, ctx *checkContext) (any, error) {
-	if len(legs) == 1 {
-		return legs[0].out, legs[0].err
-	}
 	var found [][]scannedDate
 	for _, leg := range legs {
 		if leg.err == nil {
-			found = append(found, leg.out.found)
+			found = append(found, leg.found)
 		}
 	}
 	if found == nil {

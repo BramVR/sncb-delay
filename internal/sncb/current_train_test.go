@@ -5,6 +5,7 @@ package sncb
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -276,5 +277,96 @@ func TestInfrabelRunMatchesTheNamedTrainsType(t *testing.T) {
 	code, doc, _ = ttCheck(t, d, ttTrip, "--train", "IC 1001")
 	if code != 1 || errorCode(doc) != "itinerary_unknown" {
 		t.Errorf("--train IC 1001: exit %d %v", code, doc)
+	}
+}
+
+// Every command that prints or saves results holds them to one read of the travel log and profiles
+// after all of its iRail work. A profile leg names IC 1001 (62 late) at 08:00, and the traveller confirms
+// 08:00. check --profile --window 10 checks 08:00 on IC 1001, and while it checks 08:05 the leg is
+// corrected to IC 1002: the confirmed 08:00 resolves the window, but its check measured a train nothing
+// names now, so the leg is train_moved, never the 62.
+func TestWindowCheckSeesAProfileChangeDuringItsIRailWork(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	ic3001 := ttLeg("IC 3001", ttTrip.from, ttTrip.to, "08:05", "09:50", 0)
+	d := ttDeps(t, ic1001, ic1002, ic3001)
+	profile := func(train string) {
+		mustRun(t, append(onRoute(ttTrip, "profile", "add", "--name", "commute", "--ticket", "season", "--leg", "out"), "--train", train), d, 0)
+	}
+	profile("IC 1001")
+	mustRun(t, onRoute(ttTrip, "log", "confirm", "--date", ttDate), d, 0)
+	changed := false
+	d = ttIrailAt(d, func(_, at string) []any {
+		switch {
+		case at > "0805":
+			return []any{}
+		case at == "0805" && !changed:
+			changed = true
+			profile("IC 1002")
+		}
+		return []any{ttConnection(ic1001), ttConnection(ic1002), ttConnection(ic3001)}
+	})
+	leg := legEntries(t, mustRun(t, []string{"check", "--profile", "commute", "--date", ttDate, "--window", "10"}, d, 1))[0]
+	e, _ := leg["error"].(map[string]any)
+	if message, _ := e["message"].(string); !changed || e["code"] != "train_moved" || !strings.Contains(message, "the profile leg now names IC 1002 for this trip, not IC 1001") {
+		t.Errorf("leg: %v", leg)
+	}
+}
+
+// The profile leg is corrected from IC 1001 to IC 1002 while scan fetches the day it checked on IC 1001:
+// the day is unknown with a rerun, and scan prints no claim for the 62.
+func TestExactScanSeesAProfileChangeDuringItsIRailWork(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttDeps(t, ic1001, ic1002)
+	profile := func(train string) {
+		mustRun(t, append(onRoute(ttTrip, "profile", "add", "--name", "commute", "--ticket", "season", "--leg", "out"), "--train", train), d, 0)
+	}
+	profile("IC 1001")
+	mustRun(t, onRoute(ttTrip, "log", "confirm", "--date", ttDate), d, 0)
+	changed := false
+	d = ttIrail(d, func(string) []any {
+		if !changed {
+			changed = true
+			profile("IC 1002")
+		}
+		return []any{ttConnection(ic1001), ttConnection(ic1002)}
+	})
+	scan := mustRun(t, onRoute(ttTrip, "scan", "--ticket", "season", "--since", ttDate, "--until", ttDate), d, 0)
+	day := listOf(t, scan, "days")[0]
+	if !changed || len(listOf(t, scan, "claims")) != 0 || day["status"] != "unknown" ||
+		!strings.Contains(fmt.Sprint(day["reason"]), "the profile leg now names IC 1002 for this trip, not IC 1001") {
+		t.Errorf("day %v, claims %v", day, scan["claims"])
+	}
+}
+
+// A profile scans its outward leg (IC 1001 logged, 62 late), and while it fetches the return leg the
+// outward trip is corrected to IC 1002 in the travel log: the outward day is unknown, and the report
+// prints no claim for the 62.
+func TestProfileScanHoldsEveryLegToTheLogAtItsEnd(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	ic3001 := ttLeg("IC 3001", ttTrip.to, ttTrip.from, "18:00", "18:30", 120)
+	d := ttDeps(t, ic1001, ic1002, ic3001)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season",
+		"--leg", "out", "--from", ttTrip.from, "--to", ttTrip.to, "--dep", "08:00", "--train", "IC 1001",
+		"--leg", "back", "--from", ttTrip.to, "--to", ttTrip.from, "--dep", "18:00", "--train", "IC 3001"}, d, 0)
+	confirm := func(train string) {
+		mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", train), d, 0)
+	}
+	confirm("IC 1001")
+	corrected := false
+	d = ttIrail(d, func(from string) []any {
+		if from == ttTrip.to {
+			if !corrected {
+				corrected = true
+				confirm("IC 1002")
+			}
+			return []any{ttConnection(ic3001)}
+		}
+		return []any{ttConnection(ic1001), ttConnection(ic1002)}
+	})
+	out := legEntries(t, mustRun(t, []string{"scan", "--profile", "commute", "--since", ttDate, "--until", ttDate}, d, 0))[0]["scan"].(map[string]any)
+	day := listOf(t, out, "days")[0]
+	if !corrected || len(listOf(t, out, "claims")) != 0 || day["status"] != "unknown" ||
+		!strings.Contains(fmt.Sprint(day["reason"]), "the travel log now names IC 1002 for this trip, not IC 1001") {
+		t.Errorf("outward day %v, claims %v", day, out["claims"])
 	}
 }

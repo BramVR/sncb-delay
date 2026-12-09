@@ -17,22 +17,20 @@ type legTrain struct {
 	train        string
 }
 
-// legTrains is every profile leg in the store that names a train, read at first use and kept, like
-// the station list.
-func (c *catalog) legTrains() ([]legTrain, error) {
-	if !c.profilesRead {
-		c.profilesRead = true
-		profiles, err := listProfiles(c.store)
-		c.profilesErr = err
-		for _, p := range profiles {
-			for _, l := range p.Legs {
-				if l.Train != "" {
-					c.legs = append(c.legs, legTrain{p.Name, l.ID, route{l.From, l.To, l.Dep}, l.Train})
-				}
+// readLegTrains is every profile leg in the store that names a train, as the profiles read now. It is
+// never kept past one reading of the travel log (logView.legTrains): a profile can change while a
+// command runs.
+func readLegTrains(store string) ([]legTrain, error) {
+	profiles, err := listProfiles(store)
+	var out []legTrain
+	for _, p := range profiles {
+		for _, l := range p.Legs {
+			if l.Train != "" {
+				out = append(out, legTrain{p.Name, l.ID, route{l.From, l.To, l.Dep}, l.Train})
 			}
 		}
 	}
-	return c.legs, c.profilesErr
+	return out, err
 }
 
 // currentTrain is the current named train of trip (date, route id id): the train its travel log entry
@@ -125,24 +123,8 @@ func depOf(id string) string {
 // currentTrain reads the current named train of one trip from the store: its travel log (one snapshot)
 // and its profiles.
 func (c *catalog) currentTrain(date string, r route) (namedTrain, error) {
-	legs, err := c.legTrains()
-	if err != nil {
-		return namedTrain{}, err
-	}
-	l, err := c.openLog(false)
-	if err != nil {
-		return namedTrain{}, err
-	}
-	if l == nil {
-		ids := c.stations()
-		return currentTrain(date, ids.routeID(r), nil, legs, ids), nil
-	}
-	defer l.close()
-	entries, err := l.entries(date, date)
-	if err != nil {
-		return namedTrain{}, err
-	}
-	return currentTrain(date, l.routeID(r), entries, legs, l.stations()), nil
+	logged, err := readLoggedTrips(c, date, date)
+	return logged.current(r, date), err
 }
 
 // staleTrain says why a saved check, or a scan row that saved one, no longer measures the trip's train,
