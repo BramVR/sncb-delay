@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -223,6 +224,24 @@ func TestStatusDefiniteScanSettlesOnlyAnUnnamedTrain(t *testing.T) {
 	}
 	if step := toStrings(it["nextSteps"])[0]; step != "Run `sncb-delay check --date 2026-12-04 --from Alpha --to Beta --dep 08:00` first: if it is definite with trainsTaken equal to its planned trains (planned.legs[].train), which include IC 1002, no certificate is needed." {
 		t.Errorf("first step: %s", step)
+	}
+}
+
+// A definite scan by rules before the timetable view (rulesVersion 4) settles nothing, and a rescan by
+// newer rules replaces it even when that is not definite (#59). One by current rules settles its trip.
+func TestStatusOlderRulesScanSettlesNothing(t *testing.T) {
+	d := statusDeps(t)
+	for _, date := range []string{"2026-12-03", "2026-12-04"} {
+		mustRun(t, []string{"log", "confirm", "--date", date, "--from", outward.from, "--to", outward.to, "--dep", outward.dep}, d, 0)
+	}
+	seedScan(t, d, outward, scanRecord{date: "2026-12-03", delayMinutes: ptr(75), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile})
+	seedScan(t, d, outward, scanRecord{date: "2026-12-04", delayMinutes: ptr(75), definite: true, reached: true, train: seedTrain, rulesVersion: 4, trainSource: trainFromProfile})
+	if got := certificateKeys(listOf(t, mustRun(t, []string{"status"}, d, 0), "certificateWindow")); !reflect.DeepEqual(got, []string{"2026-12-04 Alpha>Beta"}) {
+		t.Errorf("certificateWindow: %v", got)
+	}
+	seedScan(t, d, outward, scanRecord{date: "2026-12-04", delayMinutes: ptr(20), train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile})
+	if got := sqlRows(t, d, "SELECT delay_minutes, definite, rules_version FROM scanned WHERE date = '2026-12-04'"); !reflect.DeepEqual(got, []string{"20 0 " + strconv.Itoa(rulesVersion)}) {
+		t.Errorf("rescan by newer rules: %v", got)
 	}
 }
 

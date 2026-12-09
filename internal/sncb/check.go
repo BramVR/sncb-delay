@@ -76,8 +76,9 @@ type ActualsStatus struct {
 // judges none by its version.
 const rulesVersion = 5
 
-// trainRulesVersion is the first rulesVersion that plans on the booked first train the traveller names.
-const trainRulesVersion = 4
+// settledRulesVersion is the first rulesVersion whose definite results a saved scan may settle on: 4
+// plans on the booked first train the traveller names, 5 weighs the timetable view.
+const settledRulesVersion = 5
 
 type CheckOutput struct {
 	Schema             string             `json:"schema"`

@@ -679,7 +679,8 @@ type scanAttempts struct {
 }
 
 // saveScans records a scan of a route in one transaction. With nothing to record it writes nothing,
-// so a reader may call it.
+// so a reader may call it. A checked result replaces the saved one when it is a measured delay, when
+// the saved one is not, or when newer rules computed it (a definite scan by older rules is no proof).
 func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
 	if len(a.checked)+len(a.unresolved) == 0 {
 		return nil
@@ -698,7 +699,8 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 		for _, s := range a.checked {
 			_, err := tx.Exec(`INSERT INTO scanned (date, route, `+scanColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET `+scanUpdate+`
-WHERE `+measuredIn("excluded")+` OR NOT `+measuredIn("scanned"),
+WHERE `+measuredIn("excluded")+` OR NOT `+measuredIn("scanned")+`
+  OR COALESCE(excluded.rules_version, 0) > COALESCE(scanned.rules_version, 0)`,
 				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion, nullable(s.trainSource))
 			if err != nil {
 				return err
@@ -750,10 +752,11 @@ type storedScan struct {
 func (s storedScan) id() tripID { return tripID{s.date, s.route} }
 
 // settled: the scan is a definite measured delay (a definite result without one settles nothing, #51),
-// planned on a named booked first train by rules that need one (check's rulesVersion 4), which the trip's
-// log entry has not changed since (staleTrain). Any other scan settles nothing until rescanned.
+// planned on a named booked first train by rules that need one and weigh the timetable view
+// (settledRulesVersion), which the trip's log entry has not changed since (staleTrain). Any other scan
+// settles nothing until rescanned, and a rescan by newer rules replaces it (saveScans).
 func (s storedScan) settled(entry storedTrip) bool {
-	return s.definite && s.delayMinutes != nil && s.rulesVersion >= trainRulesVersion && s.train != "" &&
+	return s.definite && s.delayMinutes != nil && s.rulesVersion >= settledRulesVersion && s.train != "" &&
 		staleTrain(&entry.logEntry, s.train, s.trainSource) == ""
 }
 
