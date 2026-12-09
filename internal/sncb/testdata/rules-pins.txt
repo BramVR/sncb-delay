@@ -33,7 +33,7 @@ f4a8d887a9699427 derived/check-timetable-first-train.out
 72f5c1399ead8dbe irail-repeated-hour/check-same-instant.out
 01715babff019584 irail-repeated-hour/check-same-minute-earlier-first.out
 01715babff019584 irail-repeated-hour/check-same-minute-earlier-second.out
-0e990aef1c37b7ab late-departure-reroute/check-timetable-vs-actual.out
+7e7a32667b9b7aa2 late-departure-reroute/check-timetable-vs-actual.out
 513e16a731434673 missing-official-times/check-2026-12-01.out
 9fd658ca19f9d6ea missing-official-times/check-2026-12-02.out
 1bb73963505476b1 missing-official-times/check-2026-12-03.out

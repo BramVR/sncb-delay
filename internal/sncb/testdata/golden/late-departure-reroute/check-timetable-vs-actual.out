@@ -146,7 +146,7 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
-      "the actual-time view (20 min late) and the timetable view (59 min late, via S32 2567 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance"
+      "the actual-time view (20 min late) and the timetable view (59 min late, via S32 2567 + IC 4318 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance"
     ],
     "nextSteps": [
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back): when the two views differ it is the best proof."
@@ -226,15 +226,37 @@ exit 0
     "alternative": {
       "legs": [
         {
-          "train": "IC 4239",
-          "vehicleId": "infrabel:4239",
+          "train": "IC 4318",
+          "vehicleId": "infrabel:4318",
           "from": {
             "station": {
               "id": "ptcar:139",
               "name": "Antwerpen-Berchem"
             },
-            "planned": "2026-12-04T18:52:00+01:00",
-            "delay": 0,
+            "planned": "2026-12-04T18:14:00+01:00",
+            "delay": 2.9166666666666665,
+            "canceled": false
+          },
+          "to": {
+            "station": {
+              "id": "ptcar:732",
+              "name": "Lier"
+            },
+            "planned": "2026-12-04T18:25:00+01:00",
+            "delay": 1.0333333333333334,
+            "canceled": false
+          }
+        },
+        {
+          "train": "IC 4239",
+          "vehicleId": "infrabel:4239",
+          "from": {
+            "station": {
+              "id": "ptcar:732",
+              "name": "Lier"
+            },
+            "planned": "2026-12-04T19:04:00+01:00",
+            "delay": 0.3333333333333333,
             "canceled": false
           },
           "to": {
@@ -253,6 +275,7 @@ exit 0
     },
     "trainsTaken": [
       "S32 2567",
+      "IC 4318",
       "IC 4239"
     ],
     "actualArrival": "2026-12-04T19:37:58+01:00",

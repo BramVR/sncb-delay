@@ -16,6 +16,9 @@ type mode int
 const (
 	modePlanned mode = iota
 	modeActual
+	// modeTimetable reads actual times like modeActual and changes only where onlyBecauseLate does not
+	// hold: check's timetable view (#59).
+	modeTimetable
 )
 
 type departure struct {
@@ -112,6 +115,9 @@ func newDay(data *DayData, places *Stations) *Day {
 }
 
 func (d *Day) departures(m mode) map[int][]departure {
+	if m == modeTimetable {
+		m = modeActual // the same times
+	}
 	if index, ok := d.indexes[m]; ok {
 		return index
 	}
@@ -327,7 +333,7 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 				if dep.time >= bound() || dep.time > horizon {
 					break
 				}
-				if !used[dep.run] {
+				if !used[dep.run] && (m != modeTimetable || !d.lateChange(l, dep, minTransfer)) {
 					rideOn(l.rides, dep.run, dep.stop, next)
 				}
 			}
@@ -405,15 +411,22 @@ func (d *Day) nearest(from, to int, depMs int64, minTransfer int64) []Journey {
 	return out
 }
 
+// lateChange reports whether the change from l's last train onto dep only worked because dep left
+// late (onlyBecauseLate).
+func (d *Day) lateChange(l *label, dep departure, minTransfer int64) bool {
+	last := l.rides[len(l.rides)-1]
+	plannedArr := d.data.Trains[last.run].Stops[last.alight].PlannedArr
+	return onlyBecauseLate(plannedArr*1000, l.time*1000, d.data.Trains[dep.run].Stops[dep.stop].PlannedDep*1000, minTransfer)
+}
+
 // alternatives returns one candidate per distinct first train leaving the station within 3 h of atMs
 // (actual time), each the earliest actual arrival at `to` when boarding that train first. Ordered by
 // arrival, then earliest departure (a traveller takes the first train that gets them there), then
 // fewest legs; evaluate keeps the first catchable candidate among equal arrivals. unusable names the
 // stops the search skipped for lack of an official time, first trains from here included.
-// In modePlanned the same search runs on planned times, so every change works on the timetable, and
-// unusable stays empty: check's timetable view uses it beside the actual-time candidates, so a route
-// sharing its first train with one that only worked because a train left late is not lost. Its
-// candidates carry official times; one riding a stop without them is dropped.
+// In modeTimetable every change also works on the timetable (see modeTimetable), and unusable stays
+// empty. Its search still keeps one label per station, the earliest actual arrival, so a later arrival
+// whose planned time would allow a change the earlier one cannot is not tried.
 func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int64, m mode) (journeys []Journey, unusable []string) {
 	skipped := newSet()
 	from := d.ptcarOfID(stationID)
@@ -445,7 +458,7 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 			continue
 		}
 		seen[x.run] = true
-		if l := d.search([]departure{x}, to, m, minTransfer, horizon, track); l != nil && (m == modeActual || d.officialTimes(l)) {
+		if l := d.search([]departure{x}, to, m, minTransfer, horizon, track); l != nil {
 			found = append(found, candidate{l, x.time})
 		}
 	}
@@ -466,17 +479,6 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 		journeys = append(journeys, d.journey(f.label, modeActual))
 	}
 	return journeys, skipped.values()
-}
-
-// officialTimes reports whether every boarding and alighting on l has an official time.
-func (d *Day) officialTimes(l *label) bool {
-	for _, r := range l.rides {
-		stops := d.data.Trains[r.run].Stops
-		if stops[r.board].ActualDep == noTime || stops[r.alight].ActualArr == noTime {
-			return false
-		}
-	}
-	return true
 }
 
 func (d *Day) findStop(run *TrainRun, from, to *int) (int, int) {

@@ -71,8 +71,9 @@ type ActualsStatus struct {
 // repeated autumn hour as missing. 3: a flex ticket gets the frequent-delays track. 4: the plan starts on
 // the booked first train the traveller names (query.train, named by query.trainSource), without which no
 // result is definite. 5: when the actual-time and timetable views (timetable) land in different delay
-// bands, the result is not definite. Documents without it predate 2. claim reruns check on a document's
-// query, so it judges none by its version.
+// bands, or a route that caught a train only because it left late has no timetable delay to compare, the
+// result is not definite. Documents without it predate 2. claim reruns check on a document's query, so it
+// judges none by its version.
 const rulesVersion = 5
 
 // trainRulesVersion is the first rulesVersion that plans on the booked first train the traveller names.
@@ -93,7 +94,8 @@ type CheckOutput struct {
 	FastestAlternative *Alternative       `json:"fastestAlternative"`
 	FasterIfOnTime     *Alternative       `json:"fasterIfOnTime"`
 	TrainsTaken        []string           `json:"trainsTaken"`
-	// Timetable is present only when the timetable view takes other trains than the actual-time view.
+	// Timetable is present only when the actual-time route has a feasibleOnlyBecauseLate leg and the
+	// timetable view takes other trains.
 	Timetable    *TimetableView `json:"timetable,omitempty"`
 	Compensation Compensation   `json:"compensation"`
 	Attribution  []Attribution  `json:"attribution"`
@@ -570,24 +572,41 @@ func certaintyOf(m measured) Certainty {
 			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
 		}
 	}
-	// SNCB does not say whether an alternative counts on the timetable or on actual times (#59).
-	if tv := m.timetable; tv != nil && m.delayMinutes != nil && tv.DelayMinutes != nil && band(*m.delayMinutes) != band(*tv.DelayMinutes) {
-		late := newSet()
-		if m.fastestAlternative != nil {
-			for _, l := range m.fastestAlternative.Legs {
-				if l.FeasibleOnlyBecauseLate {
-					late.add(l.Train)
-				}
-			}
+	// SNCB does not say whether an alternative counts on the timetable or on actual times (#59). A route
+	// that caught a train only because it left late needs the timetable view's delay to agree with it.
+	catches := ""
+	if late := caughtLate(m.fastestAlternative); len(late) > 0 {
+		catches = fmt.Sprintf("the actual-time route catches %s only because it left late, which could not be known in advance", strings.Join(late, ", "))
+	}
+	views := ""
+	switch tv := m.timetable; {
+	case m.delayMinutes == nil:
+	case tv != nil && tv.DelayMinutes != nil && band(*m.delayMinutes) != band(*tv.DelayMinutes):
+		views = fmt.Sprintf("the actual-time view (%d min late) and the timetable view (%d min late, via %s) land in different delay bands, and SNCB does not say which applies", *m.delayMinutes, *tv.DelayMinutes, strings.Join(tv.TrainsTaken, " + "))
+		if catches != "" {
+			views += ": " + catches
 		}
-		reason := fmt.Sprintf("the actual-time view (%d min late) and the timetable view (%d min late, via %s) land in different delay bands, and SNCB does not say which applies", *m.delayMinutes, *tv.DelayMinutes, strings.Join(tv.TrainsTaken, " + "))
-		if late.size() > 0 {
-			reason += fmt.Sprintf(": the actual-time route catches %s only because it left late, which could not be known in advance", strings.Join(late.list, ", "))
-		}
-		reasons = append(reasons, reason)
+	case catches != "" && (tv == nil || tv.DelayMinutes == nil):
+		views = catches + ", and the timetable view has no known delay to compare (no timetable alternative found, or its search failed), and SNCB does not say which view applies"
+	}
+	if views != "" {
+		reasons = append(reasons, views)
 		steps.add(fmt.Sprintf("Get the delay certificate (%s, about 7 days back): when the two views differ it is the best proof.", delayCertificateURL))
 	}
 	return Certainty{len(reasons) == 0, reasons, steps.values()}
+}
+
+// caughtLate lists the trains a's route caught only because they left late (feasibleOnlyBecauseLate).
+func caughtLate(a *Alternative) []string {
+	late := newSet()
+	if a != nil {
+		for _, l := range a.Legs {
+			if l.FeasibleOnlyBecauseLate {
+				late.add(l.Train)
+			}
+		}
+	}
+	return late.values()
 }
 
 // unknownArrival names what left the arrival unknown: a train on the plan without an actual time, or a
@@ -848,13 +867,10 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 			}
 			return out, nil
 		}
-		// The actual-time candidates and, so a route sharing its first train with one that only worked
-		// because a train left late is not lost, those planned on the timetable.
 		timetableMatched := newMatched()
 		findTimetable = func(stationID string, readyAt int64) ([]Journey, error) {
-			actual, _ := search(stationID, readyAt, modeActual, timetableMatched)
-			onTimetable, _ := search(stationID, readyAt, modePlanned, timetableMatched)
-			return append(actual, onTimetable...), nil
+			out, _ := search(stationID, readyAt, modeTimetable, timetableMatched)
+			return out, nil
 		}
 	} else {
 		planned = applyActuals(plan.journey, q.manual, matched)
@@ -903,7 +919,8 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		return nil, err
 	}
 	// The timetable view only adds to the result: a failure leaves it out with a note, never fails check.
-	onTimetable, timetableErr := evaluate(planned, minTransfer, observedArrival, findTimetable, true)
+	// It is a route the traveller may not have taken, so an observed arrival says nothing about it.
+	onTimetable, timetableErr := evaluate(planned, minTransfer, nil, findTimetable, true)
 	fasterSearchFailure := ""
 	if ev.FasterSearchErr != nil {
 		ce, ok := asCliError(ev.FasterSearchErr, "irail_error")
@@ -1036,7 +1053,9 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		out.ActualArrival, out.ArrivalBasis, out.DelayMinutes, out.DelaySeconds = ev.ActualArrival, ev.ArrivalBasis, ev.DelayMinutes, ev.DelaySeconds
 		delayMinutes, forecast = ev.DelayMinutes, nil
 	}
-	if timetableErr == nil && !slices.Equal(onTimetable.TrainsTaken, ev.TrainsTaken) {
+	// Only a route that caught a train because it left late has a timetable view of its own: otherwise the
+	// views differ only by the observed arrival, which the timetable view leaves out.
+	if timetableErr == nil && len(caughtLate(ev.FastestAlternative)) > 0 && !slices.Equal(onTimetable.TrainsTaken, ev.TrainsTaken) {
 		tv := &TimetableView{Alternative: onTimetable.FastestAlternative, TrainsTaken: onTimetable.TrainsTaken}
 		if onTimetable.ActualArrival != nil && fromIso(*onTimetable.ActualArrival) <= ctx.now() {
 			tv.ActualArrival, tv.DelayMinutes, tv.DelaySeconds = onTimetable.ActualArrival, onTimetable.DelayMinutes, onTimetable.DelaySeconds

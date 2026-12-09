@@ -27,10 +27,11 @@ type Leg struct {
 	VehicleID string `json:"vehicleId"`
 	From      Stop   `json:"from"`
 	To        Stop   `json:"to"`
-	// An alternative's change onto this leg is impossible on the timetable (planned arrival of the leg
-	// before plus --min-transfer is after its planned departure): it was catchable only because the train
-	// left late, which a traveller could not know in advance. Never set on an alternative's first leg,
-	// whose live departure is on the board where the traveller stands, nor on the planned itinerary.
+	// An alternative's change onto this leg is impossible on the timetable and needed the late departure
+	// (neither the planned nor the actual arrival of the leg before plus --min-transfer reaches its planned
+	// departure): it was catchable only because the train left late, which a traveller could not know in
+	// advance. Never set on an alternative's first leg, whose live departure is on the board where the
+	// traveller stands, nor on the planned itinerary.
 	FeasibleOnlyBecauseLate bool `json:"feasibleOnlyBecauseLate,omitempty"`
 }
 
@@ -257,13 +258,23 @@ func alternatives(station StationRef, readyAt, transfer int64, depth int, w walk
 	return trips, nil
 }
 
-// flagLate copies an alternative's legs, flagging each change that is impossible on the timetable.
+// flagLate copies an alternative's legs, flagging each change that only worked because the next train
+// left late.
 func flagLate(legs []Leg, minTransfer int64) []Leg {
 	out := slices.Clone(legs)
 	for i := 1; i < len(out); i++ {
-		out[i].FeasibleOnlyBecauseLate = fromIso(out[i-1].To.Planned)+minTransfer*minuteMs > fromIso(out[i].From.Planned)
+		prev := out[i-1].To
+		out[i].FeasibleOnlyBecauseLate = onlyBecauseLate(fromIso(prev.Planned), late(prev.Planned, delayOr(prev.Delay, 0)), fromIso(out[i].From.Planned), minTransfer)
 	}
 	return out
+}
+
+// onlyBecauseLate: a change from a train arriving at plannedArr (actually actualArr) onto one planned to
+// leave at plannedDep (all ms) is impossible on the timetable and needed the late departure: neither
+// arrival plus minTransfer reaches the planned departure. A feeder arriving early onto an on-time train
+// is a change that worked on its own (#59).
+func onlyBecauseLate(plannedArr, actualArr, plannedDep, minTransfer int64) bool {
+	return min(plannedArr, actualArr)+minTransfer*minuteMs > plannedDep
 }
 
 func earliest(trips []*trip) *trip {
