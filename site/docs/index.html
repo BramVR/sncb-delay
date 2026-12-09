@@ -1160,7 +1160,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
       <ul>
         <li><code>0</code>: success, also when actuals are unavailable.</li>
         <li><code>1</code>: usage or input error, iRail, store or station error, or <code>not_published</code>.</li>
-        <li><code>2</code>: no matching departure (<code>no_matching_departure</code>), a named train on no connection leaving then and not among the trains taken (<code>no_matching_train</code>), an ambiguous one (<code>ambiguous_departure</code>), or several in a departure window (<code>ambiguous_window</code>).</li>
+        <li><code>2</code>: no matching departure (<code>no_matching_departure</code>), a named train that no connection leaving then starts on, while some connection does leave then (<code>no_matching_train</code>; with none leaving <code>--dep</code>, a minute off say, it is <code>no_matching_departure</code> whatever train is named), an ambiguous one (<code>ambiguous_departure</code>), or several in a departure window (<code>ambiguous_window</code>).</li>
         <li><code>3</code>: <code>claim</code> refused (<code>claim_not_eligible</code>).</li>
       </ul>
       <p>Errors print <code>{"error": {"code", "message"}}</code> on stdout (a <code>claim --format text</code> refusal prints the same as text lines). The <a href="../agents/">page for AI agents</a> lists the schemas, the error codes and the rules an agent must follow.</p>
