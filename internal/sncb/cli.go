@@ -631,6 +631,12 @@ func parseCheck(text string) (q checkQuery, stale string, err error) {
 			return checkQuery{}, "", invalid
 		}
 	}
+	// A check run --offline is rerun offline: realtime iRail could plan another train than it measured.
+	if offline, has := field(raw, "query", "offline"); has {
+		if q.offline, ok = offline.(bool); !ok {
+			return checkQuery{}, "", invalid
+		}
+	}
 	var from, to, dep bool
 	q.from, from = str(raw, "query", "from")
 	q.to, to = str(raw, "query", "to")

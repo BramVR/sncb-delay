@@ -310,6 +310,25 @@ func TestClaimRerunsOnTheCurrentTrain(t *testing.T) {
 	}
 }
 
+// claim reruns a check made --offline offline. Realtime iRail says IC 1001 was canceled, which would
+// plan IC 1003, 70 late; the traveller's manual 25 minutes on IC 1001 stays the claim's delay.
+func TestClaimKeepsOffline(t *testing.T) {
+	ic1001, ic1003 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 0), ttLeg("IC 1003", ttTrip.from, ttTrip.to, "09:10", "09:40", 0)
+	d := ttIrail(ttDeps(t), func(string) []any {
+		canceled := ttConnection(ic1001).(map[string]any)
+		canceled["departure"].(map[string]any)["canceled"], canceled["arrival"].(map[string]any)["canceled"] = "1", "1"
+		return []any{canceled, ttConnection(ic1003)}
+	})
+	code, doc, raw := ttCheck(t, d, ttTrip, "--offline", "--train", "IC 1001", "--delay", "IC 1001=25")
+	if definite, reasons := certaintyOfDoc(doc); code != 0 || !definite || doc["delayMinutes"] != 25.0 {
+		t.Fatalf("check --offline: exit %d, delay %v, definite %v %q", code, doc["delayMinutes"], definite, reasons)
+	}
+	d.ReadInput = func(string) (string, error) { return raw, nil }
+	if code, doc := runCLI(t, []string{"claim"}, d); code != 3 || !strings.Contains(errorMessage(doc), "delay of 25 min is below 60") {
+		t.Errorf("claim: exit %d %v", code, doc)
+	}
+}
+
 // The travel log changes while scan runs, after its check read IC 1001 and before
 // scan labels the day with the log. The day is unknown, with a rerun, and not claimed; the row keeps the
 // train its check planned on, so it reads as stale until rescanned.
