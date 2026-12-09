@@ -15,7 +15,6 @@ var irailAttribution = Attribution{
 type checkQuery struct {
 	date, from, to, dep string
 	train               string // --train: the first train the traveller was booked on
-	legTrain            string // a profile leg's: named when neither --train nor the travel log names one
 	ticket              string
 	price               *float64
 	minTransfer         float64
@@ -182,20 +181,25 @@ const maxTrainRunes = 32
 // logTrainSource names the travel log as what named a train, in a message.
 const logTrainSource = "the travel log (log confirm --train)"
 
-// trainOf is the train the traveller names for q's trip: --train, else the one the travel log confirms
-// (log confirm --train, matched as the log matches trips), else the profile leg's. Every check of a trip
-// reads it here.
+// trainOf is the train the traveller names for q's trip: --train, else its current named train.
 func (c *checkContext) trainOf(q checkQuery) (namedTrain, error) {
 	if q.train != "" {
 		return namedTrain{q.train, "--train", trainFromFlag}, nil
 	}
+	return c.currentTrain(q.date, route{q.from, q.to, q.dep})
+}
+
+// currentTrain is the trip's current named train: the one the travel log confirms for it (log confirm
+// --train), else the one the profile legs on its route and departure name (profile add --train), none
+// when they name different trains. check, scan, claim and claim pack all read it here.
+func (c *checkContext) currentTrain(date string, r route) (namedTrain, error) {
 	l, err := c.catalog.openLog(false)
 	if err != nil {
 		return namedTrain{}, err
 	}
 	if l != nil {
 		defer l.close()
-		entry, err := l.trip(q.date, route{q.from, q.to, q.dep})
+		entry, err := l.trip(date, r)
 		if err != nil {
 			return namedTrain{}, err
 		}
@@ -203,10 +207,26 @@ func (c *checkContext) trainOf(q checkQuery) (namedTrain, error) {
 			return namedTrain{entry.Train, logTrainSource, trainFromLog}, nil
 		}
 	}
-	if q.legTrain != "" {
-		return namedTrain{q.legTrain, "the profile leg (profile add --train)", trainFromProfile}, nil
+	profiles, err := listProfiles(c.store)
+	if err != nil {
+		return namedTrain{}, err
 	}
-	return namedTrain{}, nil
+	ids, train := logStations(l, c.catalog), ""
+	for _, p := range profiles {
+		for _, leg := range p.Legs {
+			if leg.Train == "" || ids.routeID(route{leg.From, leg.To, leg.Dep}) != ids.routeID(r) {
+				continue
+			}
+			if train != "" && trainKey(train) != trainKey(leg.Train) {
+				return namedTrain{}, nil
+			}
+			train = leg.Train
+		}
+	}
+	if train == "" {
+		return namedTrain{}, nil
+	}
+	return namedTrain{train, "the profile leg (profile add --train)", trainFromProfile}, nil
 }
 
 // firstTrains lists each journey's first train once, for a message.

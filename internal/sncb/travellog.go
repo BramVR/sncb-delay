@@ -1070,7 +1070,6 @@ type scannedTrip struct {
 	actualArrival *string // nil when unknown or scanned before schema 2
 	delaySeconds  *int64
 	train         string // the train log confirm --train named, "" when none
-	profileTrain  string // the train the scan's check planned on when a profile leg named it, else ""
 }
 
 // scannedTrips lists every scanned trip with date in [since, until], logged or not. An unlogged trip
@@ -1103,9 +1102,6 @@ func (l *travelLog) scannedTrips(since, until string) ([]scannedTrip, error) {
 		for id, s := range checks {
 			trip := scannedTrip{date: s.date, key: s.route, status: logUnlogged, delayMinutes: s.delayMinutes, definite: s.definite,
 				reached: s.reached, actualArrival: s.actualArrival, delaySeconds: s.delaySeconds}
-			if s.trainSource == trainFromProfile {
-				trip.profileTrain = s.train
-			}
 			t, named := logged[id]
 			if named {
 				trip.status, trip.train = t.Status, t.Train
