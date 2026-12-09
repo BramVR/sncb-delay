@@ -5,7 +5,6 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 var irailAttribution = Attribution{
@@ -16,6 +15,7 @@ var irailAttribution = Attribution{
 type checkQuery struct {
 	date, from, to, dep string
 	train               string // --train: the first train the traveller was booked on
+	legTrain            string // a profile leg's: named when neither --train nor the travel log names one
 	ticket              string
 	price               *float64
 	minTransfer         float64
@@ -166,12 +166,8 @@ func nearestList(journeys []Journey) []nearestOut {
 }
 
 // namedTrain is the first train the traveller was booked on, and what named it: source for a message,
-// kind for query.trainSource. With no name, conflict says why what names the trip's train named none;
-// maybe are trains named on trips that may be this one (currentTrain).
-type namedTrain struct {
-	name, source, kind, conflict string
-	maybe                        []maybeTrain
-}
+// kind for query.trainSource.
+type namedTrain struct{ name, source, kind string }
 
 // query.trainSource values.
 const (
@@ -183,19 +179,34 @@ const (
 // maxTrainRunes is the longest train name --train takes.
 const maxTrainRunes = 32
 
-// logTrainSource and profileTrainSource name what named a train, in a message.
-const (
-	logTrainSource     = "the travel log (log confirm --train)"
-	profileTrainSource = "the profile leg (profile add --train)"
-)
+// logTrainSource names the travel log as what named a train, in a message.
+const logTrainSource = "the travel log (log confirm --train)"
 
-// trainOf is the train the traveller names for q's trip: --train, else its current named train (the
-// travel log's, else its profile legs'). Every check of a trip reads it here.
+// trainOf is the train the traveller names for q's trip: --train, else the one the travel log confirms
+// (log confirm --train, matched as the log matches trips), else the profile leg's. Every check of a trip
+// reads it here.
 func (c *checkContext) trainOf(q checkQuery) (namedTrain, error) {
 	if q.train != "" {
-		return namedTrain{name: q.train, source: "--train", kind: trainFromFlag}, nil
+		return namedTrain{q.train, "--train", trainFromFlag}, nil
 	}
-	return c.catalog.currentTrain(q.date, route{q.from, q.to, q.dep})
+	l, err := c.catalog.openLog(false)
+	if err != nil {
+		return namedTrain{}, err
+	}
+	if l != nil {
+		defer l.close()
+		entry, err := l.trip(q.date, route{q.from, q.to, q.dep})
+		if err != nil {
+			return namedTrain{}, err
+		}
+		if entry != nil && entry.Status == logConfirmed && entry.Train != "" {
+			return namedTrain{entry.Train, logTrainSource, trainFromLog}, nil
+		}
+	}
+	if q.legTrain != "" {
+		return namedTrain{q.legTrain, "the profile leg (profile add --train)", trainFromProfile}, nil
+	}
+	return namedTrain{}, nil
 }
 
 // firstTrains lists each journey's first train once, for a message.
@@ -285,32 +296,14 @@ func departingAt(q checkQuery, journeys []Journey) []Journey {
 
 // startsOn reports whether j's first train is train: an iRail train by its label, compared like manual
 // --delay keys (IC 1001 and L 1001 are two trains); an Infrabel run by its number, as the day matches
-// iRail's labels to its runs, and its type when both name one (S1 1001 is run 1001, which Infrabel labels
-// S 1001; IC 1001 is not).
+// iRail's labels to its runs (S1 1001 is run 1001, which Infrabel labels S 1001).
 func startsOn(j Journey, train string) bool {
-	return isTrain(j.Legs[0].Train, j.Legs[0].VehicleID, train)
-}
-
-// isTrain reports whether the train a leg names (label, vehicleID) is train, as startsOn compares them.
-func isTrain(label, vehicleID, train string) bool {
-	if run, ok := strings.CutPrefix(vehicleID, "infrabel:"); ok {
+	first := j.Legs[0]
+	if run, ok := strings.CutPrefix(first.VehicleID, "infrabel:"); ok {
 		number, ok := trainNumber(train)
-		named, ran := trainType(train), trainType(label)
-		return ok && number == run && (named == "" || ran == "" || named == ran)
+		return ok && number == run
 	}
-	return trainKey(label) == trainKey(train)
-}
-
-// trainType is the letters of a train label before its number, upper case: S1 1001 and S 1001 are both
-// S, IC 1001 is IC, and a bare number has none.
-func trainType(label string) string {
-	number, _ := trainNumber(label)
-	return strings.ToUpper(strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) {
-			return r
-		}
-		return -1
-	}, strings.TrimSuffix(jsTrim(label), number)))
+	return trainKey(first.Train) == trainKey(train)
 }
 
 // choosePlan is the earliest planned arrival among journeys, per UTC offset, the first listed on a tie:
@@ -935,9 +928,6 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	}
 	if train.name != "" {
 		notes = append(notes, fmt.Sprintf("Planned on %s, the train %s names: of the connections departing at %s, the earliest planned arrival that starts on it.", train.name, train.source, q.dep))
-	}
-	if train.conflict != "" {
-		notes = append(notes, train.conflict+", so neither names the booked first train; log confirm --train names it for this date.")
 	}
 
 	out := &CheckOutput{

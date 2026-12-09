@@ -90,28 +90,6 @@ type candidateCheck struct {
 	repeatedHour bool
 }
 
-// hold is the one check of a result against what names its trip's train: it gives the candidate its
-// travel-log status in final, the travel log and profiles as read after all of the command's iRail work,
-// and drops its check when the trip's current named train there is not the one it planned on
-// (staleTrain): the log or a profile changed after the check read the train, or, for a train --train
-// named, something names another. Every command that prints or saves a check result holds it here before
-// any is resolved, projected, counted or saved, so nothing settles on a train that is no longer the
-// trip's. A scan saves such a check with its own train, so later reads find it stale too.
-func (c *candidateCheck) hold(final loggedTrips, date string, r route, command, rerun string) {
-	c.log = final.entry(r, date).Status
-	if c.check == nil {
-		return
-	}
-	stale := staleTrain(final.current(r, date), c.check.Query.Train, c.check.Query.TrainSource)
-	switch {
-	case stale == "":
-		return
-	case c.check.Query.TrainSource != trainFromFlag:
-		stale += fmt.Sprintf(": the train named for this trip changed while %s ran", command)
-	}
-	c.check, c.err = nil, cliError("train_moved", stale, KV{"nextSteps", []string{rerun}})
-}
-
 func (c candidateCheck) project(date string) windowCandidate {
 	out := windowCandidate{Departure: c.dep, Trains: []string{}, Log: c.log}
 	if c.err != nil {
@@ -293,6 +271,9 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []s
 	for _, m := range minutes {
 		one := q
 		one.dep = m
+		if m != q.dep {
+			one.legTrain = "" // a profile leg's train is its --dep's, not a later departure's
+		}
 		c, err := checkTrip(one, ctx)
 		var ce *CliError
 		if err != nil {
@@ -362,64 +343,46 @@ func confirmedInWindow(c *catalog, from, to string, w departureWindow, since, un
 	return out, nil
 }
 
-// checkFound is what one check found before the final read: the direct check of its --dep as a lone
-// candidate, or every departure in its window.
-type checkFound struct {
-	q      checkQuery
-	window *departureWindow
-	found  windowChecks
-}
-
-// gatherCheck is a check's iRail work: a direct check of q, or of every departure in w (nil for none).
-func gatherCheck(q checkQuery, w *departureWindow, ctx *checkContext) (checkFound, error) {
-	if w == nil {
-		c, err := checkTrip(q, ctx)
-		return checkFound{q, nil, windowChecks{cands: []candidateCheck{{dep: q.dep, check: c}}}}, err
+// readLogs sets each candidate's travel-log status; check only reads the log, never creates it.
+func readLogs(c *catalog, date string, q checkQuery, cands []candidateCheck) error {
+	l, err := c.openLog(false)
+	if err != nil || l == nil {
+		return err
 	}
-	confirmed, err := confirmedInWindow(ctx.catalog, q.from, q.to, *w, q.date, q.date)
-	if err != nil {
-		return checkFound{}, err
-	}
-	found, err := checkEach(q, *w, ctx, confirmed[q.date])
-	return checkFound{q, w, found}, err
-}
-
-// settle is the check printed for what f found, held to final, the travel log and profiles as read
-// after all of the command's iRail work (candidateCheck.hold): the direct check, or the departure the
-// window resolves to, field for field, else ambiguous_window listing every candidate.
-func (f checkFound) settle(final loggedTrips, ctx *checkContext) (*CheckOutput, error) {
-	rerun := "Rerun the check: it plans on the train named now."
-	if f.q.train != "" {
-		rerun = fmt.Sprintf("If %s is the booked first train, log it for this date with `%s --train %s`, then rerun the check.",
-			f.q.train, logCommand("confirm", f.q.date, route{f.q.from, f.q.to, f.q.dep}, ctx.storeFlag), shellQuote(f.q.train))
-	}
-	for i := range f.found.cands {
-		f.found.cands[i].hold(final, f.q.date, route{f.q.from, f.q.to, f.found.cands[i].dep}, "check", rerun)
-	}
-	c := &f.found.cands[0]
-	if f.window != nil {
-		if c = resolveWindow(f.found); c == nil {
-			return nil, ambiguousWindow(f.q, *f.window, f.found, projectAll(f.q.date, f.found.cands), ctx.storeFlag)
+	defer l.close()
+	for i := range cands {
+		entry, err := l.trip(date, route{q.from, q.to, cands[i].dep})
+		if err != nil {
+			return err
+		}
+		if entry != nil {
+			cands[i].log = entry.Status
 		}
 	}
-	if c.err != nil {
-		return nil, c.err
-	}
-	return c.check, nil
+	return nil
 }
 
-// checkOne is check of one trip: its iRail work, then the final read (check only reads the log, never
-// creates it), then what it prints.
-func checkOne(q checkQuery, w *departureWindow, ctx *checkContext) (*CheckOutput, error) {
-	f, err := gatherCheck(q, w, ctx)
+// checkWindow returns a direct check of the departure the window resolves to, field for field, or
+// ambiguous_window listing every candidate.
+func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutput, error) {
+	confirmed, err := confirmedInWindow(ctx.catalog, q.from, q.to, w, q.date, q.date)
 	if err != nil {
 		return nil, err
 	}
-	final, err := readLoggedTrips(ctx.catalog, q.date, q.date)
+	found, err := checkEach(q, w, ctx, confirmed[q.date])
 	if err != nil {
 		return nil, err
 	}
-	return f.settle(final, ctx)
+	if err := readLogs(ctx.catalog, q.date, q, found.cands); err != nil {
+		return nil, err
+	}
+	if c := resolveWindow(found); c != nil {
+		if c.err != nil {
+			return nil, c.err
+		}
+		return c.check, nil
+	}
+	return nil, ambiguousWindow(q, w, found, projectAll(q.date, found.cands), ctx.storeFlag)
 }
 
 // autumnGap: the iRail URL names a wall-clock minute, so paging cannot reach the second pass of the

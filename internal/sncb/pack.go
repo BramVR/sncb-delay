@@ -138,6 +138,7 @@ type packTrip struct {
 	status                     logStatus
 	scanned, reached, definite bool
 	train                      string // the train log confirm --train named
+	profileTrain               string // the train its scan planned on when a profile leg named it
 }
 
 // packTrips lists the candidates dated since through until, skipped trips left out. legs (nil: every
@@ -163,7 +164,7 @@ func packTrips(l *travelLog, legs map[string]string, since, until string) ([]pac
 		if !inScope(s.key) || s.status == logSkipped || !(s.reached || !definite) {
 			continue
 		}
-		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, s.reached, definite, s.train})
+		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, s.reached, definite, s.train, s.profileTrain})
 	}
 	entries, err := l.entries(since, until)
 	if err != nil {
@@ -188,22 +189,19 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 	return cmd + storeOption(storeFlag)
 }
 
-// packCheck runs check on a confirmed 60+ trip, the pack's iRail work. The check plans on the trip's
-// current named train, never the train a saved scan planned on. A check that fails says why, with what
-// settles it.
-func packCheck(t packTrip, ticket string, minTransfer float64, ctx *checkContext) (*CheckOutput, []string, string, error) {
-	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil}, ctx)
-	if ce, ok := asCliError(err, ""); ok {
-		return nil, []string{ce.Message}, "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "` and follow its advice", nil
-	}
-	return out, nil, "", err
-}
-
-// packForm puts a pack's check of a trip through claim's parser and gate, held to final, the travel log
-// as read after all of the pack's checks (nil: the store has none), and the profiles. It returns claim's
-// form, or the reasons claim would refuse and what settles them.
-func packForm(t packTrip, out *CheckOutput, ticket string, minTransfer float64, final *travelLog, stations *catalog, ctx *checkContext) (*ClaimForm, []string, string, error) {
+// packForm runs check on a confirmed 60+ trip and puts its JSON through claim's parser and gate. It
+// returns claim's form, or the reasons claim would refuse and what settles them. Like the scan, the check
+// plans on the profile leg's train unless the travel log names one.
+func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
 	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
+	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", t.profileTrain, ticket, nil, minTransfer, false, nil}, ctx)
+	if err != nil {
+		ce, ok := asCliError(err, "")
+		if !ok {
+			return nil, nil, "", err
+		}
+		return nil, []string{ce.Message}, rerun + " and follow its advice", nil
+	}
 	var doc bytes.Buffer
 	if err := writeJSON(&doc, out, "  "); err != nil {
 		return nil, nil, "", err
@@ -212,7 +210,7 @@ func packForm(t packTrip, out *CheckOutput, ticket string, minTransfer float64, 
 	if err != nil {
 		return nil, nil, "", err
 	}
-	why, _, err := claimRefusal(&c, final, stations, ctx.storeFlag)
+	why, _, err := claimRefusal(&c, store, ctx.storeFlag)
 	switch {
 	case err != nil:
 		return nil, nil, "", err
@@ -311,15 +309,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 	ctx := d.context(storeFlag)
-	// Each trip's check runs first; every form is then held to one final read of the travel log and
-	// profiles, after all of them (packForm).
-	type packed struct {
-		skip  packSkip
-		check *CheckOutput // a check whose form waits on the final read
-	}
-	rows := make([]packed, len(trips))
-	for i, t := range trips {
-		var check *CheckOutput
+	for _, t := range trips {
 		skip := packSkip{Date: t.date, From: t.route.from, To: t.route.to, Dep: t.route.dep, Leg: t.leg, Track: trackLongDelay, Log: t.status}
 		scan := "rerun `" + scanCommand(t.date, t.route, storeFlag) + "` and follow its nextStep"
 		switch deadline := claimDeadline(t.date); {
@@ -335,23 +325,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		case !t.reached: // confirmed, its scan not settled
 			skip.Reasons, skip.NextStep = []string{"the scan result is not definite, so the delay may still reach 60 minutes"}, scan
 		default:
-			var err error
-			if check, skip.Reasons, skip.NextStep, err = packCheck(t, pack.Ticket, minTransfer, ctx); err != nil {
-				return nil, err
-			}
-		}
-		rows[i] = packed{skip, check}
-	}
-	final, err := stations.openLog(false)
-	if err != nil {
-		return nil, err
-	}
-	if final != nil {
-		defer final.close()
-	}
-	for i, row := range rows {
-		if row.check != nil {
-			form, why, next, err := packForm(trips[i], row.check, pack.Ticket, minTransfer, final, stations, ctx)
+			form, why, next, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -359,9 +333,9 @@ func runClaimPack(args []string, d Deps) (any, error) {
 				pack.Occasional = append(pack.Occasional, *form)
 				continue
 			}
-			row.skip.Reasons, row.skip.NextStep = why, next
+			skip.Reasons, skip.NextStep = why, next
 		}
-		pack.Skipped = append(pack.Skipped, row.skip)
+		pack.Skipped = append(pack.Skipped, skip)
 	}
 
 	switch {
@@ -370,14 +344,14 @@ func runClaimPack(args []string, d Deps) (any, error) {
 	case p == nil:
 		pack.FrequentNote = "frequent delays count on one corridor: pass --profile NAME, or run `sncb-delay tally --from STATION --to STATION`"
 	default:
-		c, legs, err := profileCorridor(*p, logStations(final, stations), storeFlag)
+		c, legs, err := profileCorridor(*p, ids, storeFlag)
 		if ce, ok := asCliError(err, ""); ok {
 			pack.FrequentNote = ce.Message
 			break
 		} else if err != nil {
 			return nil, err
 		}
-		r, err := computeTally(final, c, legs, since, until, today, storeFlag)
+		r, err := computeTally(l, c, legs, since, until, today, storeFlag)
 		if err != nil {
 			return nil, err
 		}

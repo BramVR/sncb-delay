@@ -338,8 +338,11 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
-	return checkOne(q, window, d.context(f.str("store")))
+	q := checkQuery{date, from, to, dep, train, "", common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	if window != nil {
+		return checkWindow(q, *window, d.context(f.str("store")))
+	}
+	return checkTrip(q, d.context(f.str("store")))
 }
 
 // depFlags reads --dep, or a departure window: --dep with --window, or --dep-from/--dep-to (dep "").
@@ -459,8 +462,7 @@ type savedCheck struct {
 	departure    string
 	arrival      string
 	actual       *string
-	train        string    // query.train: the booked first train check planned on, "" for none
-	first        [2]string // the plan's first leg: its train and vehicleId ("" when absent)
+	train        string // query.train: the booked first train check planned on, "" for none
 }
 
 var isoInstant = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$`)
@@ -515,8 +517,8 @@ func touchesRepeatedHour(fromMs, toMs int64) bool {
 // certaintyOf: a document is judged as check computed it, plus what its rules could not see. Before
 // rulesVersion 4 check planned on the earliest arrival among the trains leaving --dep, and nothing in the
 // document says which train the traveller was booked on. From 4 on only a check planned on a named booked
-// first train (query.train) is definite, so an edited one without it, or whose plan does not start on it
-// (as startsOn compares them), is not. Either way claim --force still overrides.
+// first train (query.train) is definite, so an edited one without it is not. Either way claim --force
+// still overrides.
 func (s savedCheck) certaintyOf() (any, bool, []string) {
 	certainty, definite, reasons := s.legacyCertainty()
 	why := fmt.Sprintf("the saved check predates rulesVersion %d, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check", trainRulesVersion)
@@ -524,8 +526,6 @@ func (s savedCheck) certaintyOf() (any, bool, []string) {
 	case s.rulesVersion == nil || *s.rulesVersion < trainRulesVersion:
 	case s.train == "" && definite:
 		why = "the saved check names no booked first train (query.train); rerun check with --train FIRSTTRAIN"
-	case definite && !isTrain(s.first[0], s.first[1], s.train):
-		why = fmt.Sprintf("the saved check's plan starts on %s, not on %s, the booked first train it names (query.train); rerun check", s.first[0], s.train)
 	default:
 		return certainty, definite, reasons
 	}
@@ -727,8 +727,6 @@ func parseCheck(text string) (claimable, error) {
 		c.trains = append(c.trains, train)
 		if i == 0 {
 			c.from = from
-			vehicle, _ := str(l, "vehicleId") // optional: a check before vehicleId still reads
-			saved.first = [2]string{train, vehicle}
 		}
 		c.to = to
 	}
@@ -811,17 +809,7 @@ func runClaim(args []string, d Deps) (any, error) {
 		return nil, err
 	}
 
-	stations := &catalog{store: d.store(f.str("store"))}
-	var l *travelLog
-	if c.trip != nil {
-		if l, err = stations.openLog(false); err != nil {
-			return nil, err
-		}
-		if l != nil {
-			defer l.close()
-		}
-	}
-	why, logged, err := claimRefusal(&c, l, stations, f.str("store"))
+	why, logged, err := claimRefusal(&c, d.store(f.str("store")), f.str("store"))
 	if err != nil {
 		return nil, err
 	}
@@ -878,45 +866,43 @@ func runClaim(args []string, d Deps) (any, error) {
 }
 
 // claimRefusal lists why claim must not print a form for c, and the travel-log status behind a log
-// reason ("" when the log allows the claim). A trip whose current named train (the travel log's, else
-// its profile legs') is not the one c planned on makes c not definite (staleTrain), so c's certainty
-// says so too. l is the store's travel log as one reader holds it, nil when it has none, and stations
-// its station list: with the profiles, what c is held to.
-func claimRefusal(c *claimable, l *travelLog, stations *catalog, storeFlag *string) ([]string, logStatus, error) {
+// reason ("" when the log allows the claim). A train the travel log names now that is not the one c
+// planned on makes c not definite (staleTrain), so c's certainty says so too.
+func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logStatus, error) {
 	reason, status := "", logStatus("")
-	var now namedTrain
-	hasLog := l != nil
+	var entry *logEntry
+	hasLog := false
 	if c.trip != nil {
-		var logged loggedTrips
-		var err error
-		if !hasLog {
-			logged, err = noLoggedTrips(stations)
-		} else if logged, err = l.loggedTrips(c.date, c.date); err == nil {
-			var entry *logEntry
-			if e := logged.entry(*c.trip, c.date); e.Status != logUnlogged {
-				entry = &e
-			}
-			reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry)
-		}
+		l, err := openLog(store, false)
 		if err != nil {
 			return nil, "", err
 		}
-		now = logged.current(*c.trip, c.date)
+		if l != nil {
+			defer l.close()
+			hasLog = true
+			if entry, err = l.trip(c.date, *c.trip); err != nil {
+				return nil, "", err
+			}
+			if reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry); err != nil {
+				return nil, "", err
+			}
+		}
 	}
-	// What names the trip's train now, against the train c planned on, makes c not definite.
+	// What the travel log says now about the train c planned on makes c not definite.
 	notDefinite := func(why, step string) {
 		steps, _ := field(c.certainty, "nextSteps")
 		list, _ := steps.([]any)
 		c.definite, c.reasons = false, append(slices.Clone(c.reasons), why)
 		c.certainty = Obj{{"definite", false}, {"reasons", c.reasons}, {"nextSteps", append(slices.Clone(list), step)}}
 	}
-	switch stale := staleTrain(now, c.train, c.trainSource); {
-	case stale == "":
-	case !hasLog && c.trainSource == trainFromLog && now.name == "":
+	switch {
+	case !hasLog && c.trainSource == trainFromLog:
 		notDefinite(fmt.Sprintf("the check read %s from a travel log, and this store has none, so nothing names it for this trip now; rerun check", c.train),
 			"Rerun check, or claim with the --store whose travel log names the train.")
 	default:
-		notDefinite(stale+"; rerun check", "Rerun check: it plans on the train the travel log or the profile leg names now.")
+		if stale := staleTrain(entry, c.train, c.trainSource); stale != "" {
+			notDefinite(stale+"; rerun check", "Rerun check: it plans on the train the travel log names now.")
+		}
 	}
 	var why []string
 	switch {
@@ -932,6 +918,27 @@ func claimRefusal(c *claimable, l *travelLog, stations *catalog, storeFlag *stri
 		return why, "", nil
 	}
 	return append(why, reason), status, nil
+}
+
+// staleTrain says why a check, or a scan that saved one, no longer measures the trip's train, "" when it
+// still does. It is the train it planned on (query.train, none when not named), named by source
+// (query.trainSource). The trip's travel log entry that confirms another train, or one that no longer
+// names the train the check read from it (source "log"), means it measured a train that is not the
+// traveller's now. A train given with --train or on a profile leg stands while the log names none.
+func staleTrain(entry *logEntry, train, source string) string {
+	logged := ""
+	if entry != nil && entry.Status == logConfirmed {
+		logged = entry.Train
+	}
+	switch {
+	case logged != "" && train == "":
+		return fmt.Sprintf("the travel log now names %s for this trip, and the check named no train", logged)
+	case logged != "" && trainKey(logged) != trainKey(train):
+		return fmt.Sprintf("the travel log now names %s for this trip, not %s, the train the check planned on", logged, train)
+	case logged == "" && train != "" && source == trainFromLog:
+		return fmt.Sprintf("the travel log no longer names %s for this trip, the train the check read from it", train)
+	}
+	return ""
 }
 
 // formLines are a form's key: value lines as claim --format text prints them.

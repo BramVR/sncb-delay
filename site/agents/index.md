@@ -218,11 +218,10 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
 | Code | Exit | What to do |
 | --- | --- | --- |
 | `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
-| `no_matching_train` | 2 | Connections leave `--dep`, but none starts on the named train (`--train`, `log confirm --train` or the profile leg's). Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. With no connection leaving `--dep` at all (a minute off), the code is `no_matching_departure` whatever train is named. |
+| `no_matching_train` | 2 | No connection leaving `--dep` starts on the named train (`--train`, `log confirm --train` or the profile leg's). Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
 | `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
 | `ambiguous_window` | 2 | Several departures in the window and none confirmed: show `error.candidates` and ask which one the traveller boarded. Never pick one. |
 | `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |
-| `train_moved` | 1 | The travel log or a profile leg names another train for the trip than the one the check planned on: it changed while the command ran, or names another than `--train`. Rerun; if `--train` is the booked first train, `log confirm --train` it for that date first. |
 | `itinerary_unknown` | 1 | Cached date, iRail down, no such train in Infrabel data. Rerun when iRail answers, or follow `error.nextSteps`. |
 | `store_error` | 1 | If it names an older `sncb-delay/day@` schema, run the `ingest` command it gives. |
 | `not_published` | 1 | Infrabel has not published that month yet; the error gives the expected date. |

@@ -318,11 +318,10 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
 | Code | Exit | What to do |
 | --- | --- | --- |
 | `no_matching_departure` | 2 | Show `error.nearest` and ask which departure was meant. |
-| `no_matching_train` | 2 | Connections leave `--dep`, but none starts on the named train (`--train`, `log confirm --train` or the profile leg's). Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. With no connection leaving `--dep` at all (a minute off), the code is `no_matching_departure` whatever train is named. |
+| `no_matching_train` | 2 | No connection leaving `--dep` starts on the named train (`--train`, `log confirm --train` or the profile leg's). Show `error.departing`, ask which train is on the ticket, and follow `error.nextSteps`. |
 | `ambiguous_departure` | 2 | A `--dep` in the hour repeated by the autumn clock change: show `error.departures`. The delay certificate for the train taken settles it. |
 | `ambiguous_window` | 2 | Several departures in the window and none confirmed: show `error.candidates` and ask which one the traveller boarded. Never pick one. |
 | `unknown_station`, `ambiguous_station` | 1 | Pick from `error.candidates`. |
-| `train_moved` | 1 | The travel log or a profile leg names another train for the trip than the one the check planned on: it changed while the command ran, or names another than `--train`. Rerun; if `--train` is the booked first train, `log confirm --train` it for that date first. |
 | `itinerary_unknown` | 1 | Cached date, iRail down, no such train in Infrabel data. Rerun when iRail answers, or follow `error.nextSteps`. |
 | `store_error` | 1 | If it names an older `sncb-delay/day@` schema, run the `ingest` command it gives. |
 | `not_published` | 1 | Infrabel has not published that month yet; the error gives the expected date. |
@@ -1326,7 +1325,7 @@ The [agent skill file SKILL.md](https://github.com/BramVR/sncb-delay/blob/main/s
 
 - `0`: success, also when actuals are unavailable.
 - `1`: usage or input error, iRail, store or station error, or `not_published`.
-- `2`: no matching departure (`no_matching_departure`), a named train that no connection leaving then starts on, while some connection does leave then (`no_matching_train`; with none leaving `--dep`, a minute off say, it is `no_matching_departure` whatever train is named), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
+- `2`: no matching departure (`no_matching_departure`), a named train on no connection leaving then and not among the trains taken (`no_matching_train`), an ambiguous one (`ambiguous_departure`), or several in a departure window (`ambiguous_window`).
 - `3`: `claim` refused (`claim_not_eligible`).
 
 Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text` refusal prints the same as text lines). The [page for AI agents](https://bramvr.github.io/sncb-delay/agents/) lists the schemas, the error codes and the rules an agent must follow.

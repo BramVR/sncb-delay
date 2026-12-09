@@ -24,7 +24,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 	defer l.close()
 	var scans []scanRecord
 	for _, date := range dates {
-		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), seedTrain, rulesVersion, trainFromFlag}
+		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), seedTrain, rulesVersion, trainFromProfile}
 		if arrival != "" {
 			rec.actualArrival = ptr(toIso(brusselsToEpochSeconds(date, arrival) * 1000))
 		}
@@ -35,14 +35,13 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 			}
 		}
 	}
-	if err := saveRoute(l, r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// seedTrain is the train a seeded scan planned on, named outright (source "flag", as check --train names
-// one): it stands while nothing names another train for the trip (staleTrain), so a seeded definite scan
-// settles its trip. SYNTHETIC: scan itself saves only a train the log or a profile leg names.
+// seedTrain is the train a seeded scan planned on: a profile leg's, which stands while the travel log
+// names none (staleTrain), so a seeded definite scan settles its trip.
 const seedTrain = "IC1"
 
 // seedScan saves rec as a scan of r saves its check of one date.
@@ -53,7 +52,7 @@ func seedScan(t *testing.T, d Deps, r route, rec scanRecord) {
 		t.Fatal(err)
 	}
 	defer l.close()
-	if err := saveRoute(l, r, scanAttempts{checked: []scanRecord{rec}}, "2026-12-06T08:00:00.000Z"); err != nil {
+	if err := l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }

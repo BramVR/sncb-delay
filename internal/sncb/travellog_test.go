@@ -188,13 +188,13 @@ func TestSaveScansKeepsResults(t *testing.T) {
 	defer l.close()
 	r := route{"Puurs", "Turnhout", "17:06"}
 	at := "2026-12-06T08:00:00.000Z"
-	checked := []scanRecord{{date: "2026-10-06", delayMinutes: ptr(70), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}}
+	checked := []scanRecord{{date: "2026-10-06", delayMinutes: ptr(70), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}}
 	steps := []scanAttempts{
 		{checked: checked, unresolved: []string{"2026-10-07"}},
 		{unresolved: []string{"2026-10-06"}},
 	}
 	for _, a := range steps {
-		if err := saveRoute(l, r, a, at); err != nil {
+		if err := l.saveScans(r, a, at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -208,11 +208,11 @@ func TestSaveScansKeepsResults(t *testing.T) {
 // definite delay; every other rescan replaces (#42).
 func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 	const date = "2026-10-06"
-	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200)), seedTrain, rulesVersion, trainFromFlag}
-	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860)), seedTrain, rulesVersion, trainFromFlag}
-	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720)), seedTrain, rulesVersion, trainFromFlag}
-	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840)), seedTrain, rulesVersion, trainFromFlag}
-	unmeasured := scanRecord{date, nil, true, false, nil, nil, seedTrain, rulesVersion, trainFromFlag} // a definite check with no arrival: timetable only
+	definite := scanRecord{date, ptr(70), true, true, ptr("2026-10-06T19:48:00+02:00"), ptr(int64(4200)), seedTrain, rulesVersion, trainFromProfile}
+	laterDefinite := scanRecord{date, ptr(31), true, false, ptr("2026-10-06T19:09:00+02:00"), ptr(int64(1860)), seedTrain, rulesVersion, trainFromProfile}
+	uncertain := scanRecord{date, ptr(12), false, false, ptr("2026-10-06T18:50:00+02:00"), ptr(int64(720)), seedTrain, rulesVersion, trainFromProfile}
+	laterUncertain := scanRecord{date, ptr(64), false, true, ptr("2026-10-06T19:42:00+02:00"), ptr(int64(3840)), seedTrain, rulesVersion, trainFromProfile}
+	unmeasured := scanRecord{date, nil, true, false, nil, nil, seedTrain, rulesVersion, trainFromProfile} // a definite check with no arrival: timetable only
 	for _, c := range []struct {
 		name                string
 		saved, rescan, want scanRecord
@@ -232,7 +232,7 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 			}
 			defer l.close()
 			for _, s := range []scanRecord{c.saved, c.rescan} {
-				if err := saveRoute(l, fixtureRoute, scanAttempts{checked: []scanRecord{s}}, "2026-12-06T08:00:00.000Z"); err != nil {
+				if err := l.saveScans(fixtureRoute, scanAttempts{checked: []scanRecord{s}}, "2026-12-06T08:00:00.000Z"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -240,7 +240,7 @@ func TestSaveScansKeepsADefiniteResult(t *testing.T) {
 			if err != nil || len(trips) != 1 {
 				t.Fatalf("%+v %v", trips, err)
 			}
-			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds, seedTrain, rulesVersion, trainFromFlag}
+			got := scanRecord{trips[0].date, trips[0].delayMinutes, trips[0].definite, trips[0].reached, trips[0].actualArrival, trips[0].delaySeconds, seedTrain, rulesVersion, trainFromProfile}
 			if !reflect.DeepEqual(got, c.want) {
 				t.Errorf("saved %v min definite %v reached %v, want %v min definite %v reached %v",
 					savedMinutes(got.delayMinutes), got.definite, got.reached, savedMinutes(c.want.delayMinutes), c.want.definite, c.want.reached)
