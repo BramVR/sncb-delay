@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 var irailAttribution = Attribution{
@@ -280,7 +281,8 @@ func departingAt(q checkQuery, journeys []Journey) []Journey {
 
 // startsOn reports whether j's first train is train: an iRail train by its label, compared like manual
 // --delay keys (IC 1001 and L 1001 are two trains); an Infrabel run by its number, as the day matches
-// iRail's labels to its runs (S1 1001 is run 1001, which Infrabel labels S 1001).
+// iRail's labels to its runs, and its type when both name one (S1 1001 is run 1001, which Infrabel labels
+// S 1001; IC 1001 is not).
 func startsOn(j Journey, train string) bool {
 	return isTrain(j.Legs[0].Train, j.Legs[0].VehicleID, train)
 }
@@ -289,9 +291,22 @@ func startsOn(j Journey, train string) bool {
 func isTrain(label, vehicleID, train string) bool {
 	if run, ok := strings.CutPrefix(vehicleID, "infrabel:"); ok {
 		number, ok := trainNumber(train)
-		return ok && number == run
+		named, ran := trainType(train), trainType(label)
+		return ok && number == run && (named == "" || ran == "" || named == ran)
 	}
 	return trainKey(label) == trainKey(train)
+}
+
+// trainType is the letters of a train label before its number, upper case: S1 1001 and S 1001 are both
+// S, IC 1001 is IC, and a bare number has none.
+func trainType(label string) string {
+	number, _ := trainNumber(label)
+	return strings.ToUpper(strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) {
+			return r
+		}
+		return -1
+	}, strings.TrimSuffix(jsTrim(label), number)))
 }
 
 // choosePlan is the earliest planned arrival among journeys, per UTC offset, the first listed on a tie:

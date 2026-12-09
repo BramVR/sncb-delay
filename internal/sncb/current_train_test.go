@@ -211,3 +211,24 @@ func TestAStationsOtherNameJoinsByItsIRailStation(t *testing.T) {
 		t.Errorf("log show with the station list: %v", entries)
 	}
 }
+
+// iRail is down on a stored day, so the plan comes from Infrabel's planned times, whose run 1001 is an S
+// train (labelled S 1001) leaving Berchem at 08:00. --train S1 1001 names it; IC 1001, a wrong type with
+// the right number, names no run leaving then, so the itinerary is unknown.
+func TestInfrabelRunMatchesTheNamedTrainsType(t *testing.T) {
+	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00"), func(string) []any { return nil })
+	withCatalog(t, d, fixturePoints(t))
+	dep, arr := brusselsToEpoch(ttDate, "08:00")/1000, brusselsToEpoch(ttDate, "08:30")/1000
+	run := TrainRun{"1001", "S", domesticOperator, []StopRecord{{139, noTime, dep, noTime, dep}, {732, arr, noTime, arr + 3720, noTime}}}
+	if err := writeDay(d.StoreDir, DayData{ttDate, "Data_raw_punctuality_202612.csv", "fixture", "2026-12-06T08:00:00.000Z", []TrainRun{run}}); err != nil {
+		t.Fatal(err)
+	}
+	code, doc, _ := ttCheck(t, d, ttTrip, "--train", "S1 1001")
+	if legs, _ := doc["planned"].(map[string]any)["legs"].([]any); code != 0 || len(legs) != 1 || legs[0].(map[string]any)["vehicleId"] != "infrabel:1001" {
+		t.Errorf("--train S1 1001: exit %d %v", code, doc)
+	}
+	code, doc, _ = ttCheck(t, d, ttTrip, "--train", "IC 1001")
+	if code != 1 || errorCode(doc) != "itinerary_unknown" {
+		t.Errorf("--train IC 1001: exit %d %v", code, doc)
+	}
+}
