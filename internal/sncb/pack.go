@@ -189,9 +189,9 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 
 // packForm reruns check on a confirmed 60+ trip, as claim does (claimRecheck). It returns claim's form,
 // or the reasons claim would refuse and what settles them.
-func packForm(t packTrip, ticket string, minTransfer float64, ctx *checkContext) (*ClaimForm, []string, string, error) {
-	r, err := claimRecheck(checkQuery{date: t.date, from: t.route.from, to: t.route.to, dep: t.route.dep, ticket: ticket, minTransfer: minTransfer}, ctx)
-	again := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
+func packForm(t packTrip, ticket string, minTransfer float64, storeFlag *string, rerun func(date string, r route) (recheck, error)) (*ClaimForm, []string, string, error) {
+	r, err := rerun(t.date, t.route)
+	again := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, storeFlag) + "`"
 	switch {
 	case err != nil:
 		return nil, nil, "", err
@@ -290,7 +290,17 @@ func runClaimPack(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx := d.context(storeFlag)
+	// Every trip the pack forms or counts is rerun at claim time, once, on its current named train.
+	ctx, rechecks := d.context(storeFlag), map[string]recheck{}
+	rerun := func(date string, r route) (recheck, error) {
+		key := date + "\x1f" + r.key()
+		if got, ok := rechecks[key]; ok {
+			return got, nil
+		}
+		got, err := claimRecheck(checkQuery{date: date, from: r.from, to: r.to, dep: r.dep, ticket: pack.Ticket, minTransfer: minTransfer}, ctx)
+		rechecks[key] = got
+		return got, err
+	}
 	for _, t := range trips {
 		skip := packSkip{Date: t.date, From: t.route.from, To: t.route.to, Dep: t.route.dep, Leg: t.leg, Track: trackLongDelay, Log: t.status}
 		scan := "rerun `" + scanCommand(t.date, t.route, storeFlag) + "` and follow its nextStep"
@@ -307,7 +317,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		case !t.reached: // confirmed, its scan not settled
 			skip.Reasons, skip.NextStep = []string{"the scan result is not definite, so the delay may still reach 60 minutes"}, scan
 		default:
-			form, why, next, err := packForm(t, pack.Ticket, minTransfer, ctx)
+			form, why, next, err := packForm(t, pack.Ticket, minTransfer, storeFlag, rerun)
 			if err != nil {
 				return nil, err
 			}
@@ -333,10 +343,24 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		} else if err != nil {
 			return nil, err
 		}
-		r, err := computeTally(l, c, legs, since, until, today, storeFlag)
+		trips, err := tallyTrips(l, c, legs, since, until)
 		if err != nil {
 			return nil, err
 		}
+		for i, t := range trips {
+			if class, _ := classifyTally(t); !t.scanned || t.Log != logConfirmed || class == notCounted {
+				continue
+			}
+			r, err := rerun(t.Date, t.route())
+			if err != nil {
+				return nil, err
+			}
+			trips[i].Certainty, trips[i].DelayMinutes, trips[i].DelaySeconds, trips[i].actualArrival = definiteOnly{false}, nil, nil, nil
+			if r.out != nil {
+				trips[i].Certainty, trips[i].DelayMinutes, trips[i].DelaySeconds, trips[i].actualArrival = definiteOnly{r.out.Certainty.Definite}, r.out.DelayMinutes, r.out.DelaySeconds, r.out.ActualArrival
+			}
+		}
+		r := computeTally(trips, since, until, today, storeFlag)
 		pack.Frequent = &packFrequent{c.from, c.to, r, "sncb-delay tally --profile " + p.Name + " --since " + since + " --until " + until + storeOption(storeFlag)}
 	}
 	pack.Checklist = packChecklist(pack.Ticket)

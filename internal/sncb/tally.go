@@ -378,10 +378,11 @@ func runTally(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := computeTally(l, c, legs, since, until, today, storeFlag)
+	trips, err := tallyTrips(l, c, legs, since, until)
 	if err != nil {
 		return nil, err
 	}
+	r := computeTally(trips, since, until, today, storeFlag)
 	doc := Obj{{"schema", tallySchema}, {"store", store}}
 	if p != nil {
 		doc = append(doc, KV{"profile", p.Name})
@@ -410,18 +411,18 @@ type tallyResult struct {
 	unknown    []tallyFollowUp
 }
 
-// computeTally counts the corridor's frequent delays dated since through until.
-func computeTally(l *travelLog, c corridor, legs map[string]string, since, until, today string, storeFlag *string) (tallyResult, error) {
-	// A day either side of the range, so a pair across a range boundary is seen.
+// tallyTrips are the corridor's trips computeTally counts from: a day either side of since through
+// until, so a pair across a range boundary is seen.
+func tallyTrips(l *travelLog, c corridor, legs map[string]string, since, until string) ([]tallyTrip, error) {
 	after := addDays(until, 1)
 	if len(after) > len(until) {
 		after = until // 9999-12-31: year 10000 would sort before every date
 	}
-	trips, err := corridorTrips(l, c, legs, addDays(since, -1), after)
-	if err != nil {
-		return tallyResult{}, err
-	}
+	return corridorTrips(l, c, legs, addDays(since, -1), after)
+}
 
+// computeTally counts the corridor's frequent delays dated since through until from trips (tallyTrips).
+func computeTally(trips []tallyTrip, since, until, today string, storeFlag *string) tallyResult {
 	var pool []tallyTrip
 	var classes []tallyClass
 	var reasons []string
@@ -469,5 +470,5 @@ func computeTally(l *travelLog, c corridor, legs map[string]string, since, until
 	if r.best.First != nil {
 		r.last = windowLast(dates, *r.best.First)
 	}
-	return r, nil
+	return r
 }

@@ -83,21 +83,26 @@ func ttIrail(d Deps, reply func(from string) []any) Deps {
 func ttDeps(t *testing.T, rides ...ttRide) Deps {
 	d := depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00")
 	withCatalog(t, d, fixturePoints(t))
-	if len(rides) == 0 {
-		return d
+	if len(rides) > 0 {
+		ttDay(t, d, ttDate, rides...)
 	}
+	return d
+}
+
+// ttDay writes an Infrabel day of rides on date to d's store.
+func ttDay(t *testing.T, d Deps, date string, rides ...ttRide) {
+	t.Helper()
 	var runs []TrainRun
 	for _, r := range rides {
-		dep, arr := brusselsToEpoch(ttDate, r.dep)/1000, brusselsToEpoch(ttDate, r.arr)/1000
+		dep, arr := brusselsToEpoch(date, r.dep)/1000, brusselsToEpoch(date, r.arr)/1000
 		number := strings.Fields(r.train)[1]
 		runs = append(runs, TrainRun{number, "IC", domesticOperator, []StopRecord{
 			{ttStations[r.from].ptcar, noTime, dep, noTime, dep},
 			{ttStations[r.to].ptcar, arr, noTime, arr + int64(r.delay), noTime}}})
 	}
-	if err := writeDay(d.StoreDir, DayData{ttDate, "Data_raw_punctuality_202612.csv", "fixture", "2026-12-06T08:00:00.000Z", runs}); err != nil {
+	if err := writeDay(d.StoreDir, DayData{date, "Data_raw_punctuality_" + strings.ReplaceAll(date[:7], "-", "") + ".csv", "fixture", "2026-12-06T08:00:00.000Z", runs}); err != nil {
 		t.Fatal(err)
 	}
-	return d
 }
 
 var ttTrip = route{"Antwerpen-Berchem", "Lier", "08:00"}
