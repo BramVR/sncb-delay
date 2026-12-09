@@ -123,3 +123,31 @@ func TestProfileCorrectionUnsettlesSavedResults(t *testing.T) {
 		t.Errorf("the IC 1001 row after the unknown rescan: %v", got)
 	}
 }
+
+// A profile leg names IC 1001 at 08:00; check --profile --window 10 lists 08:00 and 08:05. After the
+// 08:00 departure is checked on IC 1001 (62 late), and while 08:05 is, the traveller confirms 08:00 with
+// IC 1002. The confirmation selects 08:00, but its check measured a train nothing names now: the window
+// settles on no result, as scan's window does, never on the 62.
+func TestWindowCheckHoldsItsCandidateToTheTrainNamedNow(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	ic3001 := ttLeg("IC 3001", ttTrip.from, ttTrip.to, "08:05", "09:50", 0)
+	d := ttDeps(t, ic1001, ic1002, ic3001)
+	mustRun(t, append(onRoute(ttTrip, "profile", "add", "--name", "commute", "--ticket", "single", "--leg", "out"), "--train", "IC 1001"), d, 0)
+	confirmed := false
+	d = ttIrailAt(d, func(_, at string) []any {
+		switch {
+		case at > "0805":
+			return []any{}
+		case at == "0805" && !confirmed: // the 08:05 departure's own check
+			confirmed = true
+			mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", "IC 1002"), d, 0)
+		}
+		return []any{ttConnection(ic1001), ttConnection(ic1002), ttConnection(ic3001)}
+	})
+	leg := legEntries(t, mustRun(t, []string{"check", "--profile", "commute", "--date", ttDate, "--window", "10"}, d, 1))[0]
+	e, _ := leg["error"].(map[string]any)
+	if message, _ := e["message"].(string); e["code"] != "train_moved" || !strings.Contains(message, "the travel log now names IC 1002 for this trip, not IC 1001") ||
+		!strings.Contains(message, "changed while check ran") || !confirmed {
+		t.Errorf("leg: %v", leg)
+	}
+}

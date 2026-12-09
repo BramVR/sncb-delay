@@ -302,15 +302,6 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	return scanReport(q, dates, logged, ctx), nil
 }
 
-// trainMoved: the travel log changed between the check reading the trip's train and scan reading the
-// log it labels the day with, so the check measured another train than the trip's now (staleTrain). The
-// row it saves keeps the check's train, so later reads see it as stale too.
-func trainMoved(c *CheckOutput, now namedTrain) string {
-	if stale := staleTrain(now, c.Query.Train, c.Query.TrainSource); stale != "" {
-		return stale + ": the log changed while scan ran"
-	}
-	return ""
-}
 
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
 // start, as scan without a window does.
@@ -333,17 +324,8 @@ func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *check
 	for _, d := range dates {
 		var day ScanDay
 		for i := range d.cands {
-			c := &d.cands[i]
-			r := route{q.From, q.To, c.dep}
-			entry := logged.entry(r, d.date)
-			c.log = entry.Status
-			// Before any candidate is projected, counted or resolved: a check of a train the log no longer
-			// names settles nothing.
-			if c.check != nil {
-				if moved := trainMoved(c.check, logged.current(r, d.date)); moved != "" {
-					c.check, c.err = nil, cliError("train_moved", moved, KV{"nextSteps", []string{"rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}})
-				}
-			}
+			r := route{q.From, q.To, d.cands[i].dep}
+			d.cands[i].label(logged, d.date, r, "scan", "rerun `"+scanCommand(d.date, r, ctx.storeFlag)+"`: its check plans on the train named now")
 		}
 		resolved := resolveWindow(d.windowChecks)
 		if q.Window == nil && len(d.cands) == 1 {

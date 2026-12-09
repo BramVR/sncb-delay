@@ -90,6 +90,21 @@ type candidateCheck struct {
 	repeatedHour bool
 }
 
+// label gives the candidate its travel-log status in logged, the snapshot the window is resolved by,
+// and drops its check when the trip's current named train there is not the one it planned on: the log
+// or a profile changed after the check read the train (staleTrain). Every candidate is labelled before
+// any is resolved, projected or counted, so a confirmation never selects a check of another train. A
+// scan saves such a check with its own train, so later reads find it stale too.
+func (c *candidateCheck) label(logged loggedTrips, date string, r route, command, rerun string) {
+	c.log = logged.entry(r, date).Status
+	if c.check == nil {
+		return
+	}
+	if stale := staleTrain(logged.current(r, date), c.check.Query.Train, c.check.Query.TrainSource); stale != "" {
+		c.check, c.err = nil, cliError("train_moved", fmt.Sprintf("%s: the train named for this trip changed while %s ran", stale, command), KV{"nextSteps", []string{rerun}})
+	}
+}
+
 func (c candidateCheck) project(date string) windowCandidate {
 	out := windowCandidate{Departure: c.dep, Trains: []string{}, Log: c.log}
 	if c.err != nil {
@@ -340,25 +355,6 @@ func confirmedInWindow(c *catalog, from, to string, w departureWindow, since, un
 	return out, nil
 }
 
-// readLogs sets each candidate's travel-log status; check only reads the log, never creates it.
-func readLogs(c *catalog, date string, q checkQuery, cands []candidateCheck) error {
-	l, err := c.openLog(false)
-	if err != nil || l == nil {
-		return err
-	}
-	defer l.close()
-	for i := range cands {
-		entry, err := l.trip(date, route{q.from, q.to, cands[i].dep})
-		if err != nil {
-			return err
-		}
-		if entry != nil {
-			cands[i].log = entry.Status
-		}
-	}
-	return nil
-}
-
 // checkWindow returns a direct check of the departure the window resolves to, field for field, or
 // ambiguous_window listing every candidate.
 func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutput, error) {
@@ -370,8 +366,13 @@ func checkWindow(q checkQuery, w departureWindow, ctx *checkContext) (*CheckOutp
 	if err != nil {
 		return nil, err
 	}
-	if err := readLogs(ctx.catalog, q.date, q, found.cands); err != nil {
+	// check only reads the log, never creates it.
+	logged, err := readLoggedTrips(ctx.catalog, q.date, q.date)
+	if err != nil {
 		return nil, err
+	}
+	for i := range found.cands {
+		found.cands[i].label(logged, q.date, route{q.from, q.to, found.cands[i].dep}, "check", "Rerun the check: it plans on the train named now.")
 	}
 	if c := resolveWindow(found); c != nil {
 		if c.err != nil {

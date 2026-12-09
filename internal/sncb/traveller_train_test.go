@@ -452,7 +452,7 @@ func TestWindowCandidateOfAChangedLogIsNotSettled(t *testing.T) {
 	scan := mustRun(t, []string{"scan", "--from", ttTrip.from, "--to", ttTrip.to, "--dep-from", "07:59", "--dep-to", "08:00", "--since", ttDate, "--until", ttDate}, d, 0)
 	day := listOf(t, scan, "days")[0]
 	candidate := day["candidates"].([]any)[0].(map[string]any)
-	if day["status"] != "unknown" || candidate["status"] != "unknown" || !strings.Contains(candidate["reason"].(string), "the log changed while scan ran") {
+	if day["status"] != "unknown" || candidate["status"] != "unknown" || !strings.Contains(candidate["reason"].(string), "the train named for this trip changed while scan ran") {
 		t.Errorf("day %v", day)
 	}
 }
