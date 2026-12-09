@@ -2246,6 +2246,23 @@
     "stdin": "{\n  \"schema\": \"sncb-delay/check@1\",\n  \"rulesVersion\": 4,\n  \"query\": {\n    \"date\": \"2026-10-25\",\n    \"from\": \"Hove\",\n    \"to\": \"Antwerpen-Centraal\",\n    \"dep\": \"01:47\",\n    \"train\": \"S1 1974\",\n    \"trainSource\": \"flag\",\n    \"ticket\": \"single\",\n    \"minTransfer\": 2,\n    \"offline\": false\n  },\n  \"planned\": {\n    \"basis\": \"irail-timetable\",\n    \"departure\": \"2026-10-25T01:47:00+02:00\",\n    \"arrival\": \"2026-10-25T02:02:00+02:00\",\n    \"legs\": [\n      {\n        \"train\": \"S1 1974\",\n        \"vehicleId\": \"BE.NMBS.S11974\",\n        \"from\": {\n          \"station\": {\n            \"id\": \"test:Hove\",\n            \"name\": \"Hove\"\n          },\n          \"planned\": \"2026-10-25T01:47:00+02:00\",\n          \"delay\": null,\n          \"canceled\": false\n        },\n        \"to\": {\n          \"station\": {\n            \"id\": \"test:Antwerpen-Centraal\",\n            \"name\": \"Antwerpen-Centraal\"\n          },\n          \"planned\": \"2026-10-25T02:02:00+02:00\",\n          \"delay\": null,\n          \"canceled\": false\n        }\n      }\n    ]\n  },\n  \"actuals\": {\n    \"available\": false,\n    \"sources\": [\n      {\n        \"kind\": \"infrabel\",\n        \"dataset\": \"Data_raw_punctuality_202610.csv\",\n        \"date\": \"2026-10-25\",\n        \"url\": \"https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_202610.csv\",\n        \"license\": \"CC0 1.0\"\n      }\n    ],\n    \"tried\": [\n      {\n        \"source\": \"infrabel\",\n        \"result\": \"Data_raw_punctuality_202610.csv: 1 trains on 2026-10-25\"\n      },\n      {\n        \"source\": \"irail timetable\",\n        \"result\": \"planned itinerary found\"\n      }\n    ],\n    \"evidence\": []\n  },\n  \"actualArrival\": null,\n  \"arrivalBasis\": null,\n  \"delayMinutes\": null,\n  \"delaySeconds\": null,\n  \"certainty\": {\n    \"definite\": true,\n    \"reasons\": [],\n    \"nextSteps\": []\n  },\n  \"missedConnections\": [],\n  \"fastestAlternative\": null,\n  \"fasterIfOnTime\": null,\n  \"trainsTaken\": [],\n  \"compensation\": {\n    \"ticket\": \"single\",\n    \"tracks\": [\n      {\n        \"track\": \"occasional-long-delay\",\n        \"reached\": null,\n        \"thresholdMinutes\": 60,\n        \"rate\": 1,\n        \"claimDeadline\": \"2027-01-25\",\n        \"conditions\": [\n          \"Delay of at least 60 minutes at the destination compared to the planned itinerary.\",\n          \"100% of the value of the journey (price of the ticket for this journey).\",\n          \"Ticket must be valid at the time of the delay.\",\n          \"Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).\",\n          \"Claim within 3 months of the travel date.\"\n        ],\n        \"source\": \"https://www.belgiantrain.be/nl/support/customer-service/compensation\"\n      }\n    ]\n  },\n  \"attribution\": [\n    {\n      \"data\": \"iRail API (https://api.irail.be), built on NMBS/SNCB open data\",\n      \"license\": \"CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)\"\n    },\n    {\n      \"data\": \"Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points\",\n      \"license\": \"CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated\"\n    }\n  ],\n  \"notes\": [\n    \"Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).\",\n    \"Actual arrival delay unknown for: S1 1974.\",\n    \"Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \\\"TRAIN=MIN\\\" or --observed-arrival HH:MM. Actuals are never guessed.\"\n  ]\n}\n"
    },
    {
+    "name": "log-confirm-2026-10-07",
+    "args": [
+     "log",
+     "confirm",
+     "--date",
+     "2026-10-07",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--train",
+     "S32 2567"
+    ]
+   },
+   {
     "name": "scan-s1-1974",
     "irail": false,
     "served": {
@@ -2295,23 +2312,6 @@
      "Turnhout",
      "--dep",
      "17:06"
-    ]
-   },
-   {
-    "name": "log-confirm-2026-10-07",
-    "args": [
-     "log",
-     "confirm",
-     "--date",
-     "2026-10-07",
-     "--from",
-     "Puurs",
-     "--to",
-     "Turnhout",
-     "--dep",
-     "17:06",
-     "--train",
-     "S32 2567"
     ]
    },
    {
