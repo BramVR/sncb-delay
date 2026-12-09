@@ -825,10 +825,13 @@ func (s storedScan) id() tripID { return tripID{s.date, s.route} }
 // measured: a definite result with a delay (a definite result without one settles nothing, #51).
 func (s scanRecord) measured() bool { return s.definite && s.delayMinutes != nil }
 
-// isFresh: the scan's check planned by rules that need a named booked first train (rulesVersion 4), on
-// the trip's current named train now (staleTrain). A scan that is not settles nothing until rescanned.
+// isFresh: the scan's check planned by rules that need a named booked first train (rulesVersion 4),
+// with what named its train recorded beside it (a train has a train_source, no train none), on the trip's
+// current named train now (staleTrain). A scan that is not settles nothing until rescanned. The
+// provenance is read from the row whether or not repairDevLayout ran: an unreleased build's version 4
+// file, repaired by an earlier build, keeps its rules_version with no train_source.
 func (s scanRecord) isFresh(now namedTrain) bool {
-	return s.rulesVersion >= trainRulesVersion && staleTrain(now, s.train, s.trainSource) == ""
+	return s.rulesVersion >= trainRulesVersion && (s.train == "") == (s.trainSource == "") && staleTrain(now, s.train, s.trainSource) == ""
 }
 
 // outranks orders two scans of one trip as reconcile merges them: a measured delay (definite, with

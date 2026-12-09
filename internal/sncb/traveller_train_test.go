@@ -624,6 +624,33 @@ func TestDevBuildSchema4LogOpens(t *testing.T) {
 	}
 }
 
+// A dev schema-4 log that an earlier build repaired kept its rows' rules_version with no train_source.
+// Such a row has no record of what named its train, so it settles nothing: once the logged train is
+// cleared it is not definite, tally counts nothing, and status still reminds of the certificate.
+func TestARowWithoutTrainSourceSettlesNothing(t *testing.T) {
+	ic1001 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720)
+	d := ttIrail(ttDeps(t, ic1001), func(string) []any { return []any{ttConnection(ic1001)} })
+	confirm := onRoute(ttTrip, "log", "confirm", "--date", ttDate)
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	mustRun(t, append(confirm, "--train", "IC 1001"), d, 0)
+	mustRun(t, onRoute(ttTrip, append([]string{"scan"}, dates...)...), d, 0)
+	devLayoutV4(t, d)
+	// The first write of an earlier build: train_source added, rules_version kept.
+	sqlRows(t, d, "ALTER TABLE scanned ADD COLUMN train_source TEXT")
+	sqlRows(t, d, "DROP TABLE sightings")
+	mustRun(t, confirm, d, 0)
+	check := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]["check"].(map[string]any)
+	if check["certainty"].(map[string]any)["definite"] != false {
+		t.Errorf("log show: %v", check)
+	}
+	if n := len(listOf(t, mustRun(t, append([]string{"tally", "--from", ttTrip.from, "--to", ttTrip.to}, dates...), d, 0), "qualifying")); n != 0 {
+		t.Errorf("tally counts %d", n)
+	}
+	if len(listOf(t, mustRun(t, append([]string{"status"}, dates...), d, 0), "certificateWindow")) == 0 {
+		t.Error("status hides the certificate reminder")
+	}
+}
+
 // The issue's minute: IC 1001 (due 08:30, 62 late) and IC 1002 (due 08:40, 52 late) leave Berchem at
 // 08:00. Unnamed, check plans on the earliest arrival, IC 1001, and the result is not definite: claim
 // refuses and asks for the booked first train. --train IC 1002 is a definite 52, --train ic1001 a
