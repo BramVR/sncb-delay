@@ -175,9 +175,9 @@ func TestClaimRerunsALegacyCheck(t *testing.T) {
 	ic1001 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720)
 	d := ttIrail(ttDeps(t, ic1001), func(string) []any { return []any{ttConnection(ic1001)} })
 	_, _, raw := ttCheck(t, d, ttTrip)
-	legacy := strings.Replace(raw, `"rulesVersion": 4,`, `"rulesVersion": 3,`, 1)
+	legacy := strings.Replace(raw, fmt.Sprintf(`"rulesVersion": %d,`, rulesVersion), `"rulesVersion": 3,`, 1)
 	if legacy == raw {
-		t.Fatal("no rulesVersion 4 in the check")
+		t.Fatalf("no rulesVersion %d in the check", rulesVersion)
 	}
 	d.ReadInput = func(string) (string, error) { return legacy, nil }
 	if code, doc := runCLI(t, []string{"claim"}, d); code != 3 || !strings.Contains(errorMessage(doc), "no booked first train named") {

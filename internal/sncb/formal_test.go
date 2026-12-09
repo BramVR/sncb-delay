@@ -60,10 +60,10 @@ func TestFormalDelayRounding(t *testing.T) {
 	plannedArr := brusselsToEpochSeconds(synDate, "10:00:00")
 	for s := int64(-3600); s <= 3*3600; s++ {
 		delay := float64(s) / 60
-		planned := Journey{[]Leg{{"IC 1", "infrabel:1",
-			Stop{Station: synRef(1), Planned: iso(plannedArr - 3600), Delay: ptr(0.0)},
-			Stop{Station: synRef(2), Planned: iso(plannedArr), Delay: &delay}}}}
-		ev, err := evaluate(planned, 2, nil, noAlternatives)
+		planned := Journey{[]Leg{{Train: "IC 1", VehicleID: "infrabel:1",
+			From: Stop{Station: synRef(1), Planned: iso(plannedArr - 3600), Delay: ptr(0.0)},
+			To:   Stop{Station: synRef(2), Planned: iso(plannedArr), Delay: &delay}}}}
+		ev, err := evaluate(planned, 2, nil, noAlternatives, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,10 +104,10 @@ func TestFormalDelayRounding(t *testing.T) {
 	// iRail and manual delays are whole minutes and must land on that minute.
 	for m := -1440; m <= 1440; m++ {
 		delay := float64(m)
-		planned := Journey{[]Leg{{"IC 1", "IC1",
-			Stop{Station: synRef(1), Planned: iso(plannedArr - 3600), Delay: ptr(0.0)},
-			Stop{Station: synRef(2), Planned: iso(plannedArr), Delay: &delay}}}}
-		ev, err := evaluate(planned, 2, nil, noAlternatives)
+		planned := Journey{[]Leg{{Train: "IC 1", VehicleID: "IC1",
+			From: Stop{Station: synRef(1), Planned: iso(plannedArr - 3600), Delay: ptr(0.0)},
+			To:   Stop{Station: synRef(2), Planned: iso(plannedArr), Delay: &delay}}}}
+		ev, err := evaluate(planned, 2, nil, noAlternatives, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,9 +117,10 @@ func TestFormalDelayRounding(t *testing.T) {
 	}
 }
 
-// A faster route known only from the timetable (fasterIfOnTime) makes the result not definite exactly
-// when it would put the delay in another band: every delayMinutes from -2 to 125 against every such
-// arrival from 2 minutes early up to the actual arrival, second by second.
+// A faster route known only from the timetable (fasterIfOnTime), or a timetable view, makes the result
+// not definite exactly when it would put the delay in another band: every delayMinutes from -2 to 125
+// against every such arrival from 2 minutes early up to the actual arrival, second by second, and against
+// every timetable view delay from -2 to 125 minutes.
 func TestFormalCertaintyBands(t *testing.T) {
 	plannedArr := brusselsToEpochSeconds(synDate, "10:00:00") * 1000
 	for dm := int64(-2); dm <= 125; dm++ {
@@ -131,6 +132,18 @@ func TestFormalCertaintyBands(t *testing.T) {
 			want := oracleBand(floorMinutes(off)) != oracleBand(dm)
 			if c.Definite == want || (len(c.Reasons) > 0) != want {
 				t.Fatalf("delay %d min, faster route %d s late: definite %v reasons %v, want definite %v", dm, off, c.Definite, c.Reasons, !want)
+			}
+		}
+		// README (#59): a timetable view makes the result not definite exactly when its delay is in
+		// another band.
+		for tm := int64(-2); tm <= 125; tm++ {
+			m := measured{date: synDate, basis: "irail-timetable", plannedArrival: toIso(plannedArr), firstTrain: "IC 1", booked: "IC 1",
+				actualArrival: ptr(toIso(plannedArr + dm*60_000)), delayMinutes: ptr(int(dm)),
+				timetable: &TimetableView{TrainsTaken: []string{"L 9999"}, DelayMinutes: ptr(int(tm))}}
+			c := certaintyOf(m)
+			want := oracleBand(tm) != oracleBand(dm)
+			if c.Definite == want || (len(c.Reasons) > 0) != want {
+				t.Fatalf("delay %d min, timetable view %d min: definite %v reasons %v, want definite %v", dm, tm, c.Definite, c.Reasons, !want)
 			}
 		}
 	}

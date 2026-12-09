@@ -113,9 +113,9 @@ func TestOverlayReadsIneligibleOwnTrain(t *testing.T) {
 	}
 	points, _ := readPoints(store)
 	day := newDay(data, stations(points))
-	j, _ := day.overlay(journey(Leg{"EURST 9435", "x",
-		Stop{Station: day.ref(139), Planned: "2026-12-01T10:05:00+01:00"},
-		Stop{Station: day.ref(732), Planned: "2026-12-01T10:20:00+01:00"}}))
+	j, _ := day.overlay(journey(Leg{Train: "EURST 9435", VehicleID: "x",
+		From: Stop{Station: day.ref(139), Planned: "2026-12-01T10:05:00+01:00"},
+		To:   Stop{Station: day.ref(732), Planned: "2026-12-01T10:20:00+01:00"}}))
 	l := j.Legs[0]
 	if l.From.Delay == nil || *l.From.Delay != 0 || l.To.Delay == nil || *l.To.Delay != 0 || l.To.Canceled {
 		t.Fatalf("overlay: %+v", l)

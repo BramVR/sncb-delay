@@ -236,7 +236,7 @@ func (d *Day) leg(r ride, m mode) Leg {
 	if !ok {
 		train = trainLabel(run)
 	}
-	return Leg{train, "infrabel:" + run.Number, d.stop(b.Ptcar, b.PlannedDep, b.ActualDep, m), d.stop(a.Ptcar, a.PlannedArr, a.ActualArr, m)}
+	return Leg{Train: train, VehicleID: "infrabel:" + run.Number, From: d.stop(b.Ptcar, b.PlannedDep, b.ActualDep, m), To: d.stop(a.Ptcar, a.PlannedArr, a.ActualArr, m)}
 }
 
 func (d *Day) journey(l *label, m mode) Journey {
@@ -410,20 +410,28 @@ func (d *Day) nearest(from, to int, depMs int64, minTransfer int64) []Journey {
 // arrival, then earliest departure (a traveller takes the first train that gets them there), then
 // fewest legs; evaluate keeps the first catchable candidate among equal arrivals. unusable names the
 // stops the search skipped for lack of an official time, first trains from here included.
-func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int64) (journeys []Journey, unusable []string) {
+// In modePlanned the same search runs on planned times, so every change works on the timetable, and
+// unusable stays empty: check's timetable view uses it beside the actual-time candidates, so a route
+// sharing its first train with one that only worked because a train left late is not lost. Its
+// candidates carry official times; one riding a stop without them is dropped.
+func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int64, m mode) (journeys []Journey, unusable []string) {
 	skipped := newSet()
 	from := d.ptcarOfID(stationID)
 	if from == nil {
 		return []Journey{}, []string{}
 	}
 	at := float64(atMs) / 1000
-	for _, g := range d.missingDepartures(*from) {
-		// Not the planned time: a train planned just past the window may have left inside it.
-		if float64(d.lastOfficial(g.run, g.stop)) <= at+alternativeWindowS {
-			skipped.add(d.unusable(g.run, g.stop, false))
+	var track *orderedSet
+	if m == modeActual {
+		track = skipped
+		for _, g := range d.missingDepartures(*from) {
+			// Not the planned time: a train planned just past the window may have left inside it.
+			if float64(d.lastOfficial(g.run, g.stop)) <= at+alternativeWindowS {
+				skipped.add(d.unusable(g.run, g.stop, false))
+			}
 		}
 	}
-	list := d.departures(modeActual)[*from]
+	list := d.departures(m)[*from]
 	seen := map[int]bool{}
 	type candidate struct {
 		label   *label
@@ -437,7 +445,7 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 			continue
 		}
 		seen[x.run] = true
-		if l := d.search([]departure{x}, to, modeActual, minTransfer, horizon, skipped); l != nil {
+		if l := d.search([]departure{x}, to, m, minTransfer, horizon, track); l != nil && (m == modeActual || d.officialTimes(l)) {
 			found = append(found, candidate{l, x.time})
 		}
 	}
@@ -458,6 +466,17 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 		journeys = append(journeys, d.journey(f.label, modeActual))
 	}
 	return journeys, skipped.values()
+}
+
+// officialTimes reports whether every boarding and alighting on l has an official time.
+func (d *Day) officialTimes(l *label) bool {
+	for _, r := range l.rides {
+		stops := d.data.Trains[r.run].Stops
+		if stops[r.board].ActualDep == noTime || stops[r.alight].ActualArr == noTime {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *Day) findStop(run *TrainRun, from, to *int) (int, int) {
