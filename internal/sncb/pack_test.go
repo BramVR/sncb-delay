@@ -329,14 +329,13 @@ func TestPackLoggedTrain(t *testing.T) {
 	if got := mustRun(t, checkArgs, d, 2); errorCode(got) != "no_matching_train" {
 		t.Errorf("check with IC 9999 logged: %v", got)
 	}
-	// claim holds a saved check against the train logged now: this one read S32 2567 from the log, so it
-	// is not definite until check reruns; --force still prints its form.
+	// claim reruns the saved check, which read S32 2567 from the log, on IC 9999 logged now: no plan, so
+	// nothing to print, --force or not.
 	d.ReadInput = func(string) (string, error) { return saved.String(), nil }
-	if got := mustRun(t, []string{"claim"}, d, 3); !strings.Contains(errorMessage(got), "the travel log now names IC 9999 for this trip, not S32 2567, the train the check planned on") {
-		t.Errorf("claim: %v", got)
-	}
-	if got := mustRun(t, []string{"claim", "--force"}, d, 0)["form"]; !reflect.DeepEqual(got, want) {
-		t.Errorf("claim --force: %v", got)
+	for _, args := range [][]string{{"claim"}, {"claim", "--force"}} {
+		if got := mustRun(t, args, d, 3); !strings.Contains(errorMessage(got), "starts on IC 9999, the train the travel log (log confirm --train) names") {
+			t.Errorf("%v: %v", args, got)
+		}
 	}
 }
 

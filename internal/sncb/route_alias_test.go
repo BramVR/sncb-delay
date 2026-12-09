@@ -218,7 +218,8 @@ func userVersion(t *testing.T, d Deps) string {
 	return sqlRows(t, d, "PRAGMA user_version")[0]
 }
 
-// claimOn is the golden eligible check with its query moved to r, so claim consults the log for r.
+// claimOn is the golden eligible check with its query moved to r on --train IC 1001, so claim's rerun
+// (on claimIrail) is eligible and claim consults the log for r.
 func claimOn(t *testing.T, r route) string {
 	t.Helper()
 	var doc map[string]any
@@ -226,7 +227,9 @@ func claimOn(t *testing.T, r route) string {
 		t.Fatal(err)
 	}
 	q := doc["query"].(map[string]any)
-	q["from"], q["to"], q["dep"] = r.from, r.to, r.dep
+	q["from"], q["to"], q["dep"], q["train"] = r.from, r.to, r.dep, "IC 1001"
+	delete(q, "actuals")
+	doc["actuals"].(map[string]any)["sources"] = []any{}
 	text, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -234,11 +237,18 @@ func claimOn(t *testing.T, r route) string {
 	return string(text)
 }
 
+// claimIrail answers every iRail request with IC 1001, Berchem 17:06 to Turnhout 17:52, 70 minutes late.
+func claimIrail(d Deps) Deps {
+	return ttIrail(d, func(string) []any {
+		return []any{ttConnectionOn(claimDate, ttLeg("IC 1001", "Antwerpen-Berchem", "Turnhout", "17:06", "17:52", 70*60))}
+	})
+}
+
 func claimExit(t *testing.T, d Deps, r route) int {
 	t.Helper()
 	check := claimOn(t, r)
 	d.ReadInput = func(string) (string, error) { return check, nil }
-	code, _ := runCLI(t, []string{"claim"}, d)
+	code, _ := runCLI(t, []string{"claim"}, claimIrail(d))
 	return code
 }
 
@@ -737,6 +747,7 @@ func TestReadsNeverWrite(t *testing.T) {
 			if r.claim != nil {
 				check := claimOn(t, *r.claim)
 				d.ReadInput = func(string) (string, error) { return check, nil }
+				d = claimIrail(d)
 			}
 			if code, out := runAny(r.args, d); code != 0 && code != 3 {
 				t.Errorf("%s: %v: exit %d %s", name, r.args, code, out)

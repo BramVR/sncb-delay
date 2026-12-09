@@ -10,7 +10,18 @@ exit 0
     "ticket": "single",
     "priceEur": 0.004999999999999999,
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {
+        "S322567": {
+          "arrivalDelay": 25
+        },
+        "IC4239": {
+          "arrivalDelay": 0
+        }
+      }
+    }
   },
   "planned": {
     "basis": "irail",

@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// A saved check document outlives the binary that wrote it: claim judges it by its rulesVersion. So a
+// A saved check document outlives the binary that wrote it: scan rows keep its rulesVersion. So a
 // change to what claim reads from a check (certainty, arrival, delay, trains, tracks and deadlines, plan)
 // needs a rulesVersion bump and a legacy rule for the older documents, or saved checks get judged by
 // rules that did not compute them (4 review rounds on the backfill PRs, once more on #5).
@@ -23,8 +23,8 @@ var pinRules = flag.Bool("pin-rules", false, "rewrite testdata/rules-pins.txt fo
 
 const rulesPinsPath = "testdata/rules-pins.txt"
 
-// What claim reads from a check@1 document: every field parseCheck and tripInstants (cli.go) look at,
-// whole, rulesVersion included (a different value sends claim down the legacy rules). Left out: free-text notes and the iRail source bookkeeping, which claim never reads.
+// What claim reads from a check@1 document: every field parseCheck (cli.go) validates, whole, rulesVersion
+// included; it reruns check on the query alone. Left out: free-text notes and the iRail source bookkeeping.
 func claimView(doc map[string]any) any {
 	view := map[string]any{}
 	for _, k := range []string{"rulesVersion", "query", "planned", "compensation", "certainty", "actualArrival", "delayMinutes",

@@ -1,15 +1,15 @@
 exit 0
 My NMBS compensation form values (this tool never logs in or submits):
-WARNING: forced: actual arrival is unknown
+WARNING: forced: delay of 50 min is below 60
 travelDate: 2026-12-04
 from: Puurs
 to: Turnhout
 plannedDeparture: 17:06
 plannedArrival: 18:38
 trains: S32 2567 -> IC 4238
-trainsTaken: 
-actualArrival: unknown
-delayMinutes: unknown
+trainsTaken: S32 2567 -> IC 4238
+actualArrival: 19:28
+delayMinutes: 50
 ticketType: flex
 track: occasional-long-delay
 claimDeadline: 2027-03-04

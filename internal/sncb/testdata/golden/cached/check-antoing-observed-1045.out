@@ -9,7 +9,12 @@ exit 0
     "dep": "09:33",
     "ticket": "flex",
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {},
+      "observedArrival": "10:45"
+    }
   },
   "planned": {
     "basis": "irail-timetable",

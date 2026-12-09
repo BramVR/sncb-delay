@@ -44,11 +44,13 @@ func ttLeg(n, from, to, dep, arr string, delay int) ttRide {
 	return ttRide{n, from, to, dep, arr, delay}
 }
 
-// ttConnection is an iRail connection riding rides in turn.
-func ttConnection(rides ...ttRide) any {
+// ttConnection is an iRail connection on ttDate riding rides in turn.
+func ttConnection(rides ...ttRide) any { return ttConnectionOn(ttDate, rides...) }
+
+func ttConnectionOn(date string, rides ...ttRide) any {
 	end := func(r ttRide, station, at string, delay int) any {
 		return map[string]any{"station": station, "stationinfo": map[string]string{"id": ttStations[station].id, "name": station},
-			"time": strconv.FormatInt(brusselsToEpoch(ttDate, at)/1000, 10), "delay": strconv.Itoa(delay), "canceled": "0",
+			"time": strconv.FormatInt(brusselsToEpoch(date, at)/1000, 10), "delay": strconv.Itoa(delay), "canceled": "0",
 			"vehicle": "BE.NMBS." + strings.ReplaceAll(r.train, " ", ""), "vehicleinfo": map[string]string{"shortname": r.train}}
 	}
 	first, last := rides[0], rides[len(rides)-1]
@@ -162,26 +164,23 @@ func TestInfrabelPlanKeepsOffsetsAndTies(t *testing.T) {
 	}
 }
 
-// A check below rulesVersion 4 never planned on a named booked first train, and nothing in it says which
-// train the traveller was booked on, so claim refuses every one; --force still prints it.
-func TestClaimRefusesEveryCheckBeforeRulesVersion4(t *testing.T) {
+// claim reads only the trip from a saved check and reruns check on the train named now, so a check saved
+// before rulesVersion 4, which names no train, claims once the travel log names one.
+func TestClaimRerunsALegacyCheck(t *testing.T) {
 	ic1001 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720)
-	d := ttIrail(ttDeps(t), func(string) []any { return []any{ttConnection(ic1001)} })
-	_, doc, raw := ttCheck(t, d, ttTrip, "--train", "IC 1001")
-	if definite, reasons := certaintyOfDoc(doc); !definite || claimOf(t, d, raw) != 0 {
-		t.Fatalf("current check: definite %v %q", definite, reasons)
-	}
+	d := ttIrail(ttDeps(t, ic1001), func(string) []any { return []any{ttConnection(ic1001)} })
+	_, _, raw := ttCheck(t, d, ttTrip)
 	legacy := strings.Replace(raw, `"rulesVersion": 4,`, `"rulesVersion": 3,`, 1)
 	if legacy == raw {
 		t.Fatal("no rulesVersion 4 in the check")
 	}
 	d.ReadInput = func(string) (string, error) { return legacy, nil }
-	code, refused := runCLI(t, []string{"claim"}, d)
-	if code != 3 || !strings.Contains(errorMessage(refused), "the saved check predates rulesVersion 4") {
-		t.Errorf("rulesVersion 3: exit %d %v", code, refused)
+	if code, doc := runCLI(t, []string{"claim"}, d); code != 3 || !strings.Contains(errorMessage(doc), "no booked first train named") {
+		t.Errorf("no train named: exit %d %v", code, doc)
 	}
-	if got := claimOf(t, d, legacy, "--force"); got != 0 {
-		t.Errorf("rulesVersion 3 --force: exit %d", got)
+	mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", "IC 1001"), d, 0)
+	if form := mustRun(t, []string{"claim"}, d, 0)["form"].(map[string]any); form["delayMinutes"] != 62.0 || form["plannedArrival"] != "08:30" {
+		t.Errorf("IC 1001 logged: %v", form)
 	}
 }
 
@@ -237,10 +236,11 @@ func TestSavedScanFollowsTheLoggedTrain(t *testing.T) {
 	}
 }
 
-// A saved check is the train it planned on. Once the travel log names another train for the trip, or no
-// longer names the one the check read from it, claim refuses the saved check until check reruns; --force
-// still prints it. A train given with --train stands while the log names none.
-func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
+// claim never trusts a saved check: it reruns check on the train the travel log, else a profile leg,
+// names now. IC 1001 is 62 minutes late, IC 1002 52. A check saved on IC 1001 claims IC 1002's 52 once the
+// log or the profile names IC 1002, and never prints IC 1001's form. A --train stands while nothing
+// names another train.
+func TestClaimRerunsOnTheCurrentTrain(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
 	confirm := func(train ...string) {
@@ -254,38 +254,55 @@ func TestSavedCheckFollowsTheLoggedTrain(t *testing.T) {
 		}
 		return raw
 	}
-	refused := func(raw, why string) {
+	// claimsIC1002 is claim on raw once IC 1002 is named: refused, 52 below 60; forced, IC 1002's form.
+	claimsIC1002 := func(raw string) {
 		t.Helper()
 		d.ReadInput = func(string) (string, error) { return raw, nil }
-		code, doc := runCLI(t, []string{"claim"}, d)
-		if code != 3 || !strings.Contains(errorMessage(doc), why) {
-			t.Errorf("claim: exit %d, want 3 with %q: %v", code, why, doc)
+		if code, doc := runCLI(t, []string{"claim"}, d); code != 3 || !strings.Contains(errorMessage(doc), "delay of 52 min is below 60") {
+			t.Errorf("claim: exit %d %v", code, doc)
 		}
-		if got := claimOf(t, d, raw, "--force"); got != 0 {
-			t.Errorf("claim --force: exit %d", got)
+		if form := mustRun(t, []string{"claim", "--force"}, d, 0)["form"].(map[string]any); form["delayMinutes"] != 52.0 || form["plannedArrival"] != "08:40" {
+			t.Errorf("claim --force: %v", form)
+		}
+	}
+	claimsIC1001 := func(raw string) {
+		t.Helper()
+		d.ReadInput = func(string) (string, error) { return raw, nil }
+		if form := mustRun(t, []string{"claim"}, d, 0)["form"].(map[string]any); form["delayMinutes"] != 62.0 || form["plannedArrival"] != "08:30" {
+			t.Errorf("claim: %v", form)
 		}
 	}
 
 	confirm("--train", "IC 1001")
-	logged := saved()
-	flagged := saved("--train", "IC 1001")
+	logged, flagged := saved(), saved("--train", "IC 1001")
 	confirm("--train", "IC 1002")
-	refused(logged, "the travel log now names IC 1002 for this trip, not IC 1001")
-	refused(flagged, "the travel log now names IC 1002 for this trip, not IC 1001")
+	claimsIC1002(logged)
+	claimsIC1002(flagged)
 	confirm()
-	refused(logged, "the travel log no longer names IC 1001 for this trip")
-	if got := claimOf(t, d, flagged); got != 0 {
-		t.Errorf("--train IC 1001 with no train logged: claim exit %d, want 0", got)
+	d.ReadInput = func(string) (string, error) { return logged, nil }
+	if code, doc := runCLI(t, []string{"claim"}, d); code != 3 || !strings.Contains(errorMessage(doc), "no booked first train named") {
+		t.Errorf("no train logged: exit %d %v", code, doc)
 	}
+	claimsIC1001(flagged)
 
-	// A check that named no train is never definite, and stale once the log names one.
-	d = ttIrail(ttDeps(t, ic1001), func(string) []any { return []any{ttConnection(ic1001)} })
-	_, doc, unnamed := ttCheck(t, d, ttTrip)
-	if definite, reasons := certaintyOfDoc(doc); definite || !strings.Contains(reasons, "no booked first train named") {
-		t.Fatalf("unnamed check: definite %v %q", definite, reasons)
+	// A check that named no train claims the train a profile leg names now, and follows the leg.
+	d = ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	_, _, unnamed := ttCheck(t, d, ttTrip)
+	leg := func(train string) {
+		mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "single", "--leg", "home", "--from", ttTrip.from, "--to", ttTrip.to, "--dep", ttTrip.dep, "--train", train}, d, 0)
 	}
-	confirm("--train", "IC 1001")
-	refused(unnamed, "the travel log now names IC 1001 for this trip, and the check named no train")
+	leg("IC 1001")
+	claimsIC1001(unnamed)
+	claimsIC1001(logged)
+	leg("IC 1002")
+	claimsIC1002(unnamed)
+	claimsIC1002(logged)
+	// Two profiles naming different trains for the trip name none.
+	mustRun(t, []string{"profile", "add", "--name", "other", "--ticket", "single", "--leg", "home", "--from", ttTrip.from, "--to", ttTrip.to, "--dep", ttTrip.dep, "--train", "IC 1001"}, d, 0)
+	d.ReadInput = func(string) (string, error) { return unnamed, nil }
+	if code, doc := runCLI(t, []string{"claim"}, d); code != 3 || !strings.Contains(errorMessage(doc), "no booked first train named") {
+		t.Errorf("profiles disagree: exit %d %v", code, doc)
+	}
 }
 
 // The travel log changes while scan runs, after its check read IC 1001 and before
@@ -402,28 +419,6 @@ func ttIrailAt(d Deps, reply func(from, at string) []any) Deps {
 		return &Response{200, io.NopCloser(bytes.NewReader(body))}, nil
 	}
 	return d
-}
-
-// A check that read IC 1001 from the travel log (query.trainSource "log") claimed against a
-// store with no travel log: nothing names IC 1001 there, so it is not definite. One given --train stands.
-func TestClaimAgainstAStoreWithoutTheTravelLog(t *testing.T) {
-	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
-	d := ttIrail(ttDeps(t), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
-	mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", "IC 1001"), d, 0)
-	_, logged, fromLog := ttCheck(t, d, ttTrip)
-	_, _, fromFlag := ttCheck(t, d, ttTrip, "--train", "IC 1001")
-	if definite, reasons := certaintyOfDoc(logged); !definite || logged["query"].(map[string]any)["trainSource"] != "log" {
-		t.Fatalf("logged check: definite %v %q, query %v", definite, reasons, logged["query"])
-	}
-	empty := t.TempDir()
-	d.ReadInput = func(string) (string, error) { return fromLog, nil }
-	code, doc := runCLI(t, []string{"claim", "--store", empty}, d)
-	if code != 3 || !strings.Contains(errorMessage(doc), "the check read IC 1001 from a travel log, and this store has none") {
-		t.Errorf("log-sourced check, no travel log: exit %d %v", code, doc)
-	}
-	if got := claimOf(t, d, fromFlag, "--store", empty); got != 0 {
-		t.Errorf("--train check, no travel log: claim exit %d, want 0", got)
-	}
 }
 
 // The travel log moves from IC 1001 to IC 1002 while a window scan runs. The window's

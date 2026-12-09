@@ -84,7 +84,7 @@ func checkThenClaim(t *testing.T, stations int, trains []TrainRun, plan []synPla
 	}
 	deps.ReadInput = func(string) (string, error) { return check, nil }
 	out.Reset()
-	claimCode = Main([]string{"claim", "--check", "-"}, deps, &out)
+	claimCode = Main([]string{"claim", "--check", "-", "--store", dir}, deps, &out) // claim reruns check on the same store
 	return doc, check, claimCode, out.String()
 }
 

@@ -11,7 +11,15 @@ exit 0
     "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {
+        "S322567": {
+          "arrivalDelay": 15
+        }
+      }
+    }
   },
   "planned": {
     "basis": "irail",

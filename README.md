@@ -446,7 +446,7 @@ A saved check measured the train it planned on: `query.train`, named by `--train
 
 `claim` trusts iRail's reply to match the stations queried, as `scan` does: it reads the log entry of the route its check queried. Not supported: a station list that gives an existing name to another station, after which a claim can read that name as the new station (see [travel log](#travel-log)).
 
-Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --train "S32 2567" --delay "S32 2567=25" --delay "IC 4239=0" | sncb-delay claim --format text` (golden `claim-text.out`):
+Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --train "S32 2567" --delay "S32 2567=0" --delay "IC 4238=70" --delay "IC 3416=70" --delay "L 2867=0" | sncb-delay claim --format text` (golden `claim-text.out`):
 
 <!-- golden: nostore/claim-text.out -->
 ```text
@@ -457,9 +457,9 @@ to: Turnhout
 plannedDeparture: 17:06
 plannedArrival: 18:38
 trains: S32 2567 -> IC 4238
-trainsTaken: S32 2567 -> IC 4239
-actualArrival: 19:38
-delayMinutes: 60
+trainsTaken: S32 2567 -> IC 4238
+actualArrival: 19:48
+delayMinutes: 70
 ticketType: flex
 track: occasional-long-delay
 claimDeadline: 2027-03-04

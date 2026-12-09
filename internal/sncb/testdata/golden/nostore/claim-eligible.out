@@ -14,10 +14,10 @@ exit 0
     ],
     "trainsTaken": [
       "S32 2567",
-      "IC 4239"
+      "IC 4238"
     ],
-    "actualArrival": "19:38",
-    "delayMinutes": 60,
+    "actualArrival": "19:48",
+    "delayMinutes": 70,
     "ticketType": "flex",
     "track": "occasional-long-delay",
     "claimDeadline": "2027-03-04",

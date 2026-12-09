@@ -9,7 +9,19 @@ exit 0
     "dep": "17:06",
     "ticket": "season",
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "delay certificate",
+      "trains": {
+        "S322567": {
+          "arrivalDelay": 0
+        },
+        "IC4238": {
+          "arrivalDelay": 35,
+          "departureDelay": 0
+        }
+      }
+    }
   },
   "planned": {
     "basis": "irail",

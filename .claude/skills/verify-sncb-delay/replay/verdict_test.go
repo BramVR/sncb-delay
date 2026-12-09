@@ -94,6 +94,9 @@ var verdicts = []struct {
 		"\"Run `sncb-delay ingest --yesterday` to load official Infrabel actuals for yesterday, then rerun. Infrabel publishes"), today: later, want: "CLOCK"},
 
 	{name: "check without recorded iRail", step: "nostore/check-realtime", got: irailError, want: "NEEDS-HTTP"},
+	{name: "claim reruns check without recorded iRail", step: "nostore/claim-eligible", got: func(string) string {
+		return "exit 3\n{\n  \"error\": {\n    \"code\": \"claim_not_eligible\",\n    \"message\": \"not claiming: iRail request failed: " + proxyRefused + "\"\n  }\n}\n"
+	}, want: "NEEDS-HTTP"},
 	{name: "points download refused", step: "nostore/ingest-points-error", got: func(want string) string {
 		return strings.Replace(want, "HTTP 500", "request failed: "+proxyRefused, 1)
 	}, want: "NEEDS-HTTP"},

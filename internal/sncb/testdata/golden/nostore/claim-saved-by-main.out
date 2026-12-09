@@ -2,13 +2,16 @@ exit 3
 {
   "error": {
     "code": "claim_not_eligible",
-    "message": "not claiming: the result is not definite: the saved check predates rulesVersion 4, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check; pass --force to print the values anyway",
-    "actualArrival": "2026-12-04T19:38:00+01:00",
-    "delayMinutes": 60,
+    "message": "not claiming: the check used manual actuals it does not carry (query.actuals), so claim cannot rerun it",
+    "actualArrival": null,
+    "delayMinutes": null,
     "certainty": {
       "definite": false,
       "reasons": [
-        "the saved check predates rulesVersion 4, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check"
+        "the check used manual actuals it does not carry (query.actuals), so claim cannot rerun it"
+      ],
+      "nextSteps": [
+        "Pipe a fresh check into claim: `sncb-delay check ... | sncb-delay claim`."
       ]
     }
   }

@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
-  "warning": "forced: the result is not definite: the computed arrival (19:38) assumes IC 4239 ran on time: no actual time for them on 2026-12-04",
+  "warning": "forced: the result is not definite: no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
   "form": {
     "travelDate": "2026-12-04",
     "from": "Puurs",
@@ -15,10 +15,10 @@ exit 0
     ],
     "trainsTaken": [
       "S32 2567",
-      "IC 4239"
+      "IC 4238"
     ],
-    "actualArrival": "19:38",
-    "delayMinutes": 60,
+    "actualArrival": "19:48",
+    "delayMinutes": 70,
     "ticketType": "flex",
     "track": "occasional-long-delay",
     "claimDeadline": "2027-03-04",

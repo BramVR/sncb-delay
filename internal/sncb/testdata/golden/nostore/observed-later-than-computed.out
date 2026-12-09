@@ -11,7 +11,12 @@ exit 0
     "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {},
+      "observedArrival": "02:10"
+    }
   },
   "planned": {
     "basis": "irail",

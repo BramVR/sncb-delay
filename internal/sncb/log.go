@@ -240,8 +240,17 @@ func logCommand(sub, date string, r route, storeFlag *string) string {
 }
 
 // claimLogReason says why claim must not proceed for this trip, or "" when the log allows it: a
-// confirmed trip, or one never scanned (a one-off check is the traveller's own word). entry is the trip's.
-func claimLogReason(l *travelLog, storeFlag *string, date string, r route, entry *logEntry) (string, logStatus, error) {
+// confirmed trip, or one never scanned (a one-off check is the traveller's own word).
+func claimLogReason(store string, storeFlag *string, date string, r route) (string, logStatus, error) {
+	l, err := openLog(store, false)
+	if err != nil || l == nil {
+		return "", "", err
+	}
+	defer l.close()
+	entry, err := l.trip(date, r)
+	if err != nil {
+		return "", "", err
+	}
 	if entry != nil {
 		if entry.Status == logConfirmed {
 			return "", "", nil

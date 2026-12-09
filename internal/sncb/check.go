@@ -33,6 +33,8 @@ type QueryOut struct {
 	PriceEur    *float64 `json:"priceEur,omitempty"`
 	MinTransfer float64  `json:"minTransfer"`
 	Offline     bool     `json:"offline"`
+	// Actuals are the manual actuals (--actuals, --delay, --observed-arrival) as an --actuals file.
+	Actuals *ManualActuals `json:"actuals,omitempty"`
 }
 
 type PlannedOut struct {
@@ -68,13 +70,9 @@ type ActualsStatus struct {
 // rulesVersion says which rules computed a check@1 document. 2: the store reads actual times in the
 // repeated autumn hour as missing. 3: a flex ticket gets the frequent-delays track. 4: the plan starts on
 // the booked first train the traveller names (query.train, named by query.trainSource), without which no
-// result is definite, and claim holds that train against the travel log now (claimRefusal). Documents
-// without it predate 2.
+// result is definite. Documents without it predate 2. claim reruns check on a document's query, so it
+// judges none by its version.
 const rulesVersion = 4
-
-// certaintyRulesVersion is the first rulesVersion whose certainty claim trusts as computed, save the
-// sign below; 3 changed no part of certainty.
-const certaintyRulesVersion = 2
 
 // trainRulesVersion is the first rulesVersion that plans on the booked first train the traveller names.
 const trainRulesVersion = 4
@@ -953,7 +951,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	out := &CheckOutput{
 		Schema:             "sncb-delay/check@1",
 		RulesVersion:       rulesVersion,
-		Query:              QueryOut{q.date, q.from, q.to, q.dep, train.name, train.kind, q.ticket, q.price, q.minTransfer, q.offline},
+		Query:              QueryOut{q.date, q.from, q.to, q.dep, train.name, train.kind, q.ticket, q.price, q.minTransfer, q.offline, q.manual},
 		Planned:            PlannedOut{plan.basis, first.From.Planned, last.To.Planned, planned.Legs},
 		Actuals:            actuals,
 		MissedConnections:  ev.MissedConnections,
@@ -1002,11 +1000,9 @@ type claimable struct {
 	ticket                   string
 	reached                  bool // the occasional-long-delay track was reached
 	claimDeadline            any
-	certainty                any // as read, for the refusal details
 	definite                 bool
 	reasons                  []string
-	trip                     *route // the query as the traveller gave it, for the travel log; nil when the document lacks it
-	train, trainSource       string // query.train and query.trainSource: the train check planned on, and what named it
+	trip                     route // the query as the traveller gave it, for the travel log
 }
 
 type ClaimForm struct {
@@ -1055,5 +1051,5 @@ func (c *CheckOutput) claimable() claimable {
 		}
 	}
 	legs := c.Planned.Legs
-	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons, nil, c.Query.Train, c.Query.TrainSource}
+	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty.Definite, c.Certainty.Reasons, route{c.Query.From, c.Query.To, c.Query.Dep}}
 }

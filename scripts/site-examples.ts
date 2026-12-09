@@ -54,8 +54,9 @@ const RUNS: Run[] = [
   { name: "ingest", argv: ingestArgs(join(ROOT, INGEST_FILE)), cached: true },
   { name: "check1007", argv: ["check", ...trip1007("flex")], cached: true },
   { name: "checkSeason1007", argv: ["check", ...trip1007("season")], cached: true },
-  { name: "claim1007", argv: ["claim", "--format", "text"], stdinFrom: "check1007" },
-  { name: "claimJson1007", argv: ["claim"], stdinFrom: "check1007" },
+  // claim reruns check, so it reads the same store.
+  { name: "claim1007", argv: ["claim", "--format", "text"], cached: true, stdinFrom: "check1007" },
+  { name: "claimJson1007", argv: ["claim"], cached: true, stdinFrom: "check1007" },
   ...SCANNED.map((date) => ({ name: `confirm-${date}`, argv: confirmArgs(date), cached: true })),
   { name: "scan", argv: scanArgs("flex"), cached: true },
   { name: "scanSeason", argv: scanArgs("season"), cached: true },

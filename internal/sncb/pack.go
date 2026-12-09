@@ -1,7 +1,6 @@
 package sncb
 
 import (
-	"bytes"
 	"cmp"
 	"fmt"
 	"slices"
@@ -188,40 +187,24 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 	return cmd + storeOption(storeFlag)
 }
 
-// packForm runs check on a confirmed 60+ trip and puts its JSON through claim's parser and gate. It
-// returns claim's form, or the reasons claim would refuse and what settles them. The check plans on the
-// trip's current named train, as every check does.
-func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
-	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
-	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil}, ctx)
-	if err != nil {
-		ce, ok := asCliError(err, "")
-		if !ok {
-			return nil, nil, "", err
-		}
-		return nil, []string{ce.Message}, rerun + " and follow its advice", nil
-	}
-	var doc bytes.Buffer
-	if err := writeJSON(&doc, out, "  "); err != nil {
-		return nil, nil, "", err
-	}
-	c, err := parseCheck(doc.String())
-	if err != nil {
-		return nil, nil, "", err
-	}
-	why, _, err := claimRefusal(&c, store, ctx.storeFlag)
+// packForm reruns check on a confirmed 60+ trip, as claim does (claimRecheck). It returns claim's form,
+// or the reasons claim would refuse and what settles them.
+func packForm(t packTrip, ticket string, minTransfer float64, ctx *checkContext) (*ClaimForm, []string, string, error) {
+	r, err := claimRecheck(checkQuery{date: t.date, from: t.route.from, to: t.route.to, dep: t.route.dep, ticket: ticket, minTransfer: minTransfer}, ctx)
+	again := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
 	switch {
 	case err != nil:
 		return nil, nil, "", err
-	case len(why) == 0:
-		form := claimForm(c)
-		return &form, nil, "", nil
-	case c.definite:
-		return nil, why, "", nil
-	case len(out.Certainty.NextSteps) > 0:
-		return nil, why, strings.Join(out.Certainty.NextSteps, " "), nil
+	case len(r.why) == 0:
+		return &r.form, nil, "", nil
+	case r.out == nil:
+		return nil, r.why, again + " and follow its advice", nil
+	case r.out.Certainty.Definite:
+		return nil, r.why, "", nil
+	case len(r.steps) > 0:
+		return nil, r.why, strings.Join(r.steps, " "), nil
 	}
-	return nil, why, rerun + " and follow its certainty.nextSteps", nil
+	return nil, r.why, again + " and follow its certainty.nextSteps", nil
 }
 
 func packChecklist(ticket string) []string {
@@ -324,7 +307,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		case !t.reached: // confirmed, its scan not settled
 			skip.Reasons, skip.NextStep = []string{"the scan result is not definite, so the delay may still reach 60 minutes"}, scan
 		default:
-			form, why, next, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
+			form, why, next, err := packForm(t, pack.Ticket, minTransfer, ctx)
 			if err != nil {
 				return nil, err
 			}

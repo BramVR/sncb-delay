@@ -197,7 +197,7 @@ func judge(s step, want, raw, got, early, note, today string) (string, string) {
 	switch {
 	case wantN == gotN:
 		return "PASS", ""
-	case hadHTTP(s) && triedNetwork(want, raw) && (firstLine(gotN) == firstLine(wantN) || firstLine(gotN) == "exit 1" || windowUnresolved(gotN)):
+	case hadHTTP(s) && triedNetwork(want, raw) && (firstLine(gotN) == firstLine(wantN) || firstLine(gotN) == "exit 1" || windowUnresolved(gotN) || claimRefused(gotN)):
 		return "NEEDS-HTTP", "the golden run had a recorded HTTP response; go test covers it"
 	// Only `ingest --yesterday` takes its input date from the clock, so only there may a pinned
 	// clock change the exit code.
@@ -377,6 +377,11 @@ func triedNetwork(want, got string) bool {
 	return strings.Contains(got, proxyRefused) || strings.Contains(got, "iRail timetable unavailable")
 }
 
+// claimRefused: claim reruns check, so without iRail it refuses where the recorded run claimed.
+func claimRefused(got string) bool {
+	return firstLine(got) == "exit 3" && strings.Contains(got, "claim_not_eligible")
+}
+
 // windowUnresolved: a departure window listed without iRail never settles on its one departure, so
 // the binary exits 2 ambiguous_window where the recorded run resolved it.
 func windowUnresolved(got string) bool {
@@ -384,15 +389,15 @@ func windowUnresolved(got string) bool {
 }
 
 // hadHTTP: the golden harness served this step an HTTP response: a served URL other than the
-// operational points the store is seeded with, or, for check and scan, recorded iRail by URL unless
-// "irail": false.
+// operational points the store is seeded with, or, for check, scan and claim (which reruns check),
+// recorded iRail by URL unless "irail": false.
 func hadHTTP(s step) bool {
 	for u, r := range s.Served {
 		if u != pointsURL || r.Status != 200 {
 			return true
 		}
 	}
-	fetchesIrail := len(s.Args) > 0 && (s.Args[0] == "check" || s.Args[0] == "scan")
+	fetchesIrail := len(s.Args) > 0 && (s.Args[0] == "check" || s.Args[0] == "scan" || s.Args[0] == "claim")
 	return fetchesIrail && (s.Irail == nil || *s.Irail)
 }
 
