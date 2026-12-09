@@ -171,7 +171,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
           <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
           <tbody>
             <tr><td><code data-field="check@1">schema</code></td><td><code>"sncb-delay/check@1"</code></td></tr>
-            <tr><td><code data-field="check@1">rulesVersion</code></td><td>Integer, currently 4: the rules that computed the document. <code>claim</code> trusts the <code>certainty</code> of version 4 and later and treats no older document as definite (rerun <code>check</code>); documents without it are also judged by the legacy rules.</td></tr>
+            <tr><td><code data-field="check@1">rulesVersion</code></td><td>Integer, currently 4: the rules that computed the document. <code>claim</code> judges no document by it: it reruns <code>check</code> on the trip at claim time, on the train the travel log or a profile leg names now.</td></tr>
             <tr><td><code data-field="check@1">query</code></td><td>The trip as asked: date, stations, departure, the traveller's booked first train (<code>train</code>, from <code>--train</code>, the travel log or the profile leg, only when named; <code>trainSource</code> says which), ticket, minimum transfer, offline flag.</td></tr>
             <tr><td><code data-field="check@1">planned</code></td><td>The planned itinerary and its legs; <code>basis</code> is <code>irail</code>, <code>irail-timetable</code> or <code>infrabel-planned</code>.</td></tr>
             <tr><td><code data-field="check@1">actuals</code></td><td>Whether actual times are available, their sources, what was tried, and the official evidence per train.</td></tr>
