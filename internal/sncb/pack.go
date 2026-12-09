@@ -138,7 +138,6 @@ type packTrip struct {
 	status                     logStatus
 	scanned, reached, definite bool
 	train                      string // the train log confirm --train named
-	profileTrain               string // the train its scan planned on when a profile leg named it
 }
 
 // packTrips lists the candidates dated since through until, skipped trips left out. legs (nil: every
@@ -164,7 +163,7 @@ func packTrips(l *travelLog, legs map[string]string, since, until string) ([]pac
 		if !inScope(s.key) || s.status == logSkipped || !(s.reached || !definite) {
 			continue
 		}
-		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, s.reached, definite, s.train, s.profileTrain})
+		trips = append(trips, packTrip{s.date, s.route, legs[s.key], s.status, true, s.reached, definite, s.train})
 	}
 	entries, err := l.entries(since, until)
 	if err != nil {
@@ -190,11 +189,11 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 }
 
 // packForm runs check on a confirmed 60+ trip and puts its JSON through claim's parser and gate. It
-// returns claim's form, or the reasons claim would refuse and what settles them. Like the scan, the check
-// plans on the profile leg's train unless the travel log names one.
+// returns claim's form, or the reasons claim would refuse and what settles them. The check plans on the
+// trip's current named train, never the train a saved scan planned on.
 func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
 	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
-	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", t.profileTrain, ticket, nil, minTransfer, false, nil}, ctx)
+	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, "", ticket, nil, minTransfer, false, nil}, ctx)
 	if err != nil {
 		ce, ok := asCliError(err, "")
 		if !ok {

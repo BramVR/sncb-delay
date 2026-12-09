@@ -721,7 +721,7 @@ func readerStores(t *testing.T) map[string]Deps {
 	add("schema 3, catalog refreshed outside sncb-delay", func(d Deps) { build3(d); withCatalog(t, d, refreshedCatalog(t)) })
 	add("schema 3, rows saved before the catalog arrived outside sncb-delay", func(d Deps) {
 		seedRows(t, d, loggedRow(claimDate, claimNL, logConfirmed, earlyAt), loggedRow(claimDate, claimFR, logSkipped, lateAt),
-			scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-11-03", delayMinutes: ptr(61), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}))
+			scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-11-03", delayMinutes: ptr(61), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}))
 		withCatalog(t, d, fixturePoints(t))
 	})
 	return stores
@@ -771,8 +771,8 @@ func TestReadsNeverWrite(t *testing.T) {
 func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 	d := profileDeps(t, nil)
 	seedRows(t, d,
-		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}),
-		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}),
 		scannedRow(berchemNL, lateAt, scanRecord{date: "2026-10-07"}),
 		loggedRow("2026-10-06", berchemNL, logConfirmed, earlyAt),
 		loggedRow("2026-10-07", berchemNL, logConfirmed, earlyAt),
@@ -806,14 +806,14 @@ func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 // can replace a 60), and otherwise the later wins: the rule saveScans applies to one key (#42).
 func TestTwoScansOfOneTripKeepTheMeasuredDelay(t *testing.T) {
 	d := profileDeps(t, nil)
-	measured60 := scanRecord{delayMinutes: ptr(60), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}
+	measured60 := scanRecord{delayMinutes: ptr(60), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}
 	cases := []struct {
 		date        string
 		first, last scanRecord
 		want        any
 	}{
-		{"2026-10-05", measured60, scanRecord{definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}, 60.0},
-		{"2026-10-06", measured60, scanRecord{delayMinutes: ptr(0), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}, 0.0},
+		{"2026-10-05", measured60, scanRecord{definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}, 60.0},
+		{"2026-10-06", measured60, scanRecord{delayMinutes: ptr(0), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}, 0.0},
 		{"2026-10-07", measured60, scanRecord{delayMinutes: ptr(0)}, 60.0},
 		{"2026-10-08", scanRecord{delayMinutes: ptr(25)}, scanRecord{}, nil},
 	}
@@ -1536,7 +1536,7 @@ func TestUnloggedScanBorrowsTheLatestNamesOfItsRoute(t *testing.T) {
 	const early, late, scanned = "2026-09-01", "2026-12-01", "2026-11-03"
 	v3 := func(t *testing.T, d Deps) {
 		seedRows(t, d, loggedRow(early, berchemNL, logConfirmed, earlyAt), loggedRow(late, berchemFR, logConfirmed, lateAt),
-			scannedRow(berchemNL, earlyAt, scanRecord{date: scanned, delayMinutes: ptr(61), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}))
+			scannedRow(berchemNL, earlyAt, scanRecord{date: scanned, delayMinutes: ptr(61), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromFlag}))
 		withCatalog(t, d, fixturePoints(t))
 	}
 	for name, build := range map[string]func(*testing.T, Deps){

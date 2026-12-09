@@ -350,7 +350,7 @@ func checkProfile(f flags, d Deps) (any, error) {
 	}
 	head := Obj{{"schema", "sncb-delay/check-set@1"}, {"profile", p.Name}, {"date", date}}
 	return runLegs(head, "check", p.Legs, func(leg profileLeg) (any, error) {
-		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", leg.Train, p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
+		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
 		if w := windows[leg.ID]; w != nil {
 			return checkWindow(q, *w, ctx)
 		}

@@ -218,8 +218,11 @@ type routeScan struct {
 func scanLog(ctx *checkContext, scans []routeScan, at, since, until string) (loggedTrips, error) {
 	create := slices.ContainsFunc(scans, func(s routeScan) bool { return len(s.attempts.checked)+len(s.attempts.unresolved) > 0 })
 	l, err := ctx.catalog.openLog(create)
-	if err != nil || l == nil {
-		return loggedTrips{ids: ctx.catalog.stations()}, err
+	if err != nil {
+		return loggedTrips{}, err
+	}
+	if l == nil {
+		return noLoggedTrips(ctx.catalog)
 	}
 	defer l.close()
 	for _, s := range scans {

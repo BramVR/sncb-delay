@@ -245,7 +245,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
 		}
-		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Train, q.Ticket, q.Price, q.MinTransfer, false, nil}
+		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.MinTransfer, false, nil}
 		d := scannedDate{date: date}
 		var err error
 		if q.Window != nil {
@@ -305,8 +305,8 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 // trainMoved: the travel log changed between the check reading the trip's train and scan reading the
 // log it labels the day with, so the check measured another train than the trip's now (staleTrain). The
 // row it saves keeps the check's train, so later reads see it as stale too.
-func trainMoved(c *CheckOutput, entry logEntry) string {
-	if stale := staleTrain(&entry, c.Query.Train, c.Query.TrainSource); stale != "" {
+func trainMoved(c *CheckOutput, now namedTrain) string {
+	if stale := staleTrain(now, c.Query.Train, c.Query.TrainSource); stale != "" {
 		return stale + ": the log changed while scan ran"
 	}
 	return ""
@@ -340,7 +340,7 @@ func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *check
 			// Before any candidate is projected, counted or resolved: a check of a train the log no longer
 			// names settles nothing.
 			if c.check != nil {
-				if moved := trainMoved(c.check, entry); moved != "" {
+				if moved := trainMoved(c.check, logged.current(r, d.date)); moved != "" {
 					c.check, c.err = nil, cliError("train_moved", moved, KV{"nextSteps", []string{"rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}})
 				}
 			}

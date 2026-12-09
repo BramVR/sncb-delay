@@ -187,8 +187,9 @@ func TestClaimRefusesEveryCheckBeforeRulesVersion4(t *testing.T) {
 
 // A saved scan is definite only for the train logged now. Scanned with IC 1002 logged it is a definite
 // 52; once the log names no train or another one, it settles nothing until rescanned, so status reminds
-// of the certificate and claim pack lists the trip. A rescan with no train named is not definite and
-// replaces no measured delay, so once IC 1002 is logged again the 52 measured on it settles the trip.
+// of the certificate and claim pack lists the trip. A rescan with no train named is not definite, and it
+// replaces the 52, whose train nothing names any more: logging IC 1002 again settles nothing until the
+// next rescan.
 func TestSavedScanFollowsTheLoggedTrain(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
@@ -228,12 +229,16 @@ func TestSavedScanFollowsTheLoggedTrain(t *testing.T) {
 		t.Errorf("no train logged after the scan: definite %v", definite)
 	}
 	mustRun(t, scan, d, 0)
-	if definite, delay := scanned(); definite || delay != 52.0 {
+	if definite, delay := scanned(); definite || delay != 62.0 {
 		t.Errorf("rescanned with no train: definite %v, delay %v", definite, delay)
 	}
 	confirm("IC 1002")
-	if definite, delay := scanned(); !definite || delay != 52.0 {
+	if definite, delay := scanned(); definite || delay != 62.0 {
 		t.Errorf("rescanned with no train, then IC 1002 logged: definite %v, delay %v", definite, delay)
+	}
+	mustRun(t, scan, d, 0)
+	if definite, delay := scanned(); !definite || delay != 52.0 {
+		t.Errorf("rescanned with IC 1002 logged: definite %v, delay %v", definite, delay)
 	}
 }
 

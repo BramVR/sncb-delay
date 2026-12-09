@@ -5,6 +5,7 @@ package sncb
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -40,5 +41,85 @@ func TestClaimRefusesAPlanNotOnItsNamedTrain(t *testing.T) {
 	}
 	if got := claimOf(t, d, withQuery(t, raw, "train", "IC 1002"), "--force"); got != 0 {
 		t.Errorf("--force: exit %d", got)
+	}
+}
+
+// A profile leg names IC 1001 (due 08:30, 62 late), the trip is checked, scanned and confirmed without
+// a train, then the leg is corrected to IC 1002 (due 08:40, 52 late). The saved check and scan measured
+// a train nothing names now: claim refuses the check, claim pack prints no form, tally counts nothing,
+// deadlines and status show the trip unsettled, and the fresh check says 52. Once the leg names no
+// train, the unknown rescan replaces the 62, and tally still counts nothing.
+func TestProfileCorrectionUnsettlesSavedResults(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	profile := func(train ...string) {
+		mustRun(t, append(onRoute(ttTrip, "profile", "add", "--name", "commute", "--ticket", "season", "--leg", "out"), train...), d, 0)
+	}
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	checked := func() (map[string]any, string) {
+		t.Helper()
+		doc := legEntries(t, mustRun(t, []string{"check", "--profile", "commute", "--date", ttDate}, d, 0))[0]["check"].(map[string]any)
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc, string(raw)
+	}
+	counted := func() int {
+		return len(listOf(t, mustRun(t, append([]string{"tally", "--profile", "commute"}, dates...), d, 0), "qualifying"))
+	}
+	forms := func() int {
+		return len(listOf(t, mustRun(t, append([]string{"claim", "pack", "--profile", "commute"}, dates...), d, 0), "occasional"))
+	}
+	deadlineDefinite := func() any {
+		items := deadlineItemsOf(t, mustRun(t, append([]string{"deadlines"}, dates...), d, 0))
+		if len(items) != 1 {
+			t.Fatalf("deadlines: %v", items)
+		}
+		return items[0]["certaintyDefinite"]
+	}
+	reminded := func() bool {
+		return len(listOf(t, mustRun(t, append([]string{"status"}, dates...), d, 0), "certificateWindow")) > 0
+	}
+
+	profile("--train", "IC 1001")
+	doc, saved := checked()
+	if doc["delayMinutes"] != 62.0 || doc["certainty"].(map[string]any)["definite"] != true {
+		t.Fatalf("check on the leg's IC 1001: %v", doc)
+	}
+	mustRun(t, append([]string{"scan", "--profile", "commute"}, dates...), d, 0)
+	mustRun(t, []string{"log", "confirm", "--date", ttDate, "--profile", "commute", "--leg", "out"}, d, 0)
+	if claimOf(t, d, saved) != 0 || counted() != 1 || forms() != 1 || deadlineDefinite() != true || reminded() {
+		t.Fatalf("on IC 1001: claim, tally, claim pack, deadlines or status disagree")
+	}
+
+	profile("--train", "IC 1002")
+	if doc, _ := checked(); doc["delayMinutes"] != 52.0 {
+		t.Errorf("fresh check on IC 1002: %v", doc["delayMinutes"])
+	}
+	d.ReadInput = func(string) (string, error) { return saved, nil }
+	if code, refused := runCLI(t, []string{"claim"}, d); code != 3 || !strings.Contains(errorMessage(refused), "the profile leg now names IC 1002 for this trip, not IC 1001") {
+		t.Errorf("claim of the IC 1001 check: exit %d %v", code, refused)
+	}
+	if n := counted(); n != 0 {
+		t.Errorf("tally counts the IC 1001 scan: %d", n)
+	}
+	if n := forms(); n != 0 {
+		t.Errorf("claim pack prints %d forms", n)
+	}
+	if got := deadlineDefinite(); got != false {
+		t.Errorf("deadlines certaintyDefinite %v", got)
+	}
+	if !reminded() {
+		t.Error("status hides the certificate reminder")
+	}
+
+	profile()
+	mustRun(t, append([]string{"scan", "--profile", "commute"}, dates...), d, 0)
+	if n := counted(); n != 0 {
+		t.Errorf("leg train removed and rescanned: tally counts %d", n)
+	}
+	if got := sqlRows(t, d, "SELECT COALESCE(train, 'none'), definite FROM scanned"); !reflect.DeepEqual(got, []string{"none 0"}) {
+		t.Errorf("the IC 1001 row after the unknown rescan: %v", got)
 	}
 }

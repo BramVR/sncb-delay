@@ -271,9 +271,6 @@ func checkEach(q checkQuery, w departureWindow, ctx *checkContext, confirmed []s
 	for _, m := range minutes {
 		one := q
 		one.dep = m
-		if m != q.dep {
-			one.legTrain = "" // a profile leg's train is its --dep's, not a later departure's
-		}
 		c, err := checkTrip(one, ctx)
 		var ce *CliError
 		if err != nil {

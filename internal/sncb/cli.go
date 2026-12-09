@@ -338,7 +338,7 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := checkQuery{date, from, to, dep, train, "", common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
 	if window != nil {
 		return checkWindow(q, *window, d.context(f.str("store")))
 	}
@@ -871,17 +871,24 @@ func runClaim(args []string, d Deps) (any, error) {
 }
 
 // claimRefusal lists why claim must not print a form for c, and the travel-log status behind a log
-// reason ("" when the log allows the claim). A train the travel log names now that is not the one c
-// planned on makes c not definite (staleTrain), so c's certainty says so too.
+// reason ("" when the log allows the claim). A trip whose current named train (the travel log's, else
+// its profile legs') is not the one c planned on makes c not definite (staleTrain), so c's certainty
+// says so too.
 func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logStatus, error) {
 	reason, status := "", logStatus("")
-	var entry *logEntry
+	var now namedTrain
 	hasLog := false
 	if c.trip != nil {
-		l, err := openLog(store, false)
+		stations := &catalog{store: store}
+		legs, err := stations.legTrains()
 		if err != nil {
 			return nil, "", err
 		}
+		l, err := stations.openLog(false)
+		if err != nil {
+			return nil, "", err
+		}
+		var entry *logEntry
 		if l != nil {
 			defer l.close()
 			hasLog = true
@@ -892,22 +899,23 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 				return nil, "", err
 			}
 		}
+		ids := logStations(l, stations)
+		now = currentTrain(entry, legs, ids, ids.routeID(*c.trip))
 	}
-	// What the travel log says now about the train c planned on makes c not definite.
+	// What names the trip's train now, against the train c planned on, makes c not definite.
 	notDefinite := func(why, step string) {
 		steps, _ := field(c.certainty, "nextSteps")
 		list, _ := steps.([]any)
 		c.definite, c.reasons = false, append(slices.Clone(c.reasons), why)
 		c.certainty = Obj{{"definite", false}, {"reasons", c.reasons}, {"nextSteps", append(slices.Clone(list), step)}}
 	}
-	switch {
-	case !hasLog && c.trainSource == trainFromLog:
+	switch stale := staleTrain(now, c.train, c.trainSource); {
+	case stale == "":
+	case !hasLog && c.trainSource == trainFromLog && now.name == "":
 		notDefinite(fmt.Sprintf("the check read %s from a travel log, and this store has none, so nothing names it for this trip now; rerun check", c.train),
 			"Rerun check, or claim with the --store whose travel log names the train.")
 	default:
-		if stale := staleTrain(entry, c.train, c.trainSource); stale != "" {
-			notDefinite(stale+"; rerun check", "Rerun check: it plans on the train the travel log names now.")
-		}
+		notDefinite(stale+"; rerun check", "Rerun check: it plans on the train the travel log or the profile leg names now.")
 	}
 	var why []string
 	switch {
@@ -923,27 +931,6 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 		return why, "", nil
 	}
 	return append(why, reason), status, nil
-}
-
-// staleTrain says why a check, or a scan that saved one, no longer measures the trip's train, "" when it
-// still does. It is the train it planned on (query.train, none when not named), named by source
-// (query.trainSource). The trip's travel log entry that confirms another train, or one that no longer
-// names the train the check read from it (source "log"), means it measured a train that is not the
-// traveller's now. A train given with --train or on a profile leg stands while the log names none.
-func staleTrain(entry *logEntry, train, source string) string {
-	logged := ""
-	if entry != nil && entry.Status == logConfirmed {
-		logged = entry.Train
-	}
-	switch {
-	case logged != "" && train == "":
-		return fmt.Sprintf("the travel log now names %s for this trip, and the check named no train", logged)
-	case logged != "" && trainKey(logged) != trainKey(train):
-		return fmt.Sprintf("the travel log now names %s for this trip, not %s, the train the check planned on", logged, train)
-	case logged == "" && train != "" && source == trainFromLog:
-		return fmt.Sprintf("the travel log no longer names %s for this trip, the train the check read from it", train)
-	}
-	return ""
 }
 
 // formLines are a form's key: value lines as claim --format text prints them.
