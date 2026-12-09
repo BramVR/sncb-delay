@@ -166,8 +166,12 @@ func nearestList(journeys []Journey) []nearestOut {
 }
 
 // namedTrain is the first train the traveller was booked on, and what named it: source for a message,
-// kind for query.trainSource. With no name, conflict says why profile legs named none (currentTrain).
-type namedTrain struct{ name, source, kind, conflict string }
+// kind for query.trainSource. With no name, conflict says why what names the trip's train named none;
+// maybe are trains named on trips that may be this one (currentTrain).
+type namedTrain struct {
+	name, source, kind, conflict string
+	maybe                        []maybeTrain
+}
 
 // query.trainSource values.
 const (
@@ -991,9 +995,8 @@ type claimable struct {
 	certainty                any // as read, for the refusal details
 	definite                 bool
 	reasons                  []string
-	trip                     *route     // the query as the traveller gave it, for the travel log; nil when the document lacks it
-	train, trainSource       string     // query.train and query.trainSource: the train check planned on, and what named it
-	pins                     stationIDs // what the document's iRail plan says the trip's stations are (stationPins)
+	trip                     *route // the query as the traveller gave it, for the travel log; nil when the document lacks it
+	train, trainSource       string // query.train and query.trainSource: the train check planned on, and what named it
 }
 
 type ClaimForm struct {
@@ -1042,5 +1045,5 @@ func (c *CheckOutput) claimable() claimable {
 		}
 	}
 	legs := c.Planned.Legs
-	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons, nil, c.Query.Train, c.Query.TrainSource, nil}
+	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons, nil, c.Query.Train, c.Query.TrainSource}
 }

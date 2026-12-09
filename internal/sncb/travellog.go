@@ -24,12 +24,11 @@ import (
 // This is the only file that speaks SQL.
 //
 // Rows are keyed on a route id: each station as the Infrabel point it is pinned to ("PTCAR:139"), else
-// as the iRail station a scan pinned it to ("IRAIL:BE.NMBS.008821121"), else as its name typed and
-// normalized, then the departure. A write pins a station the store's catalog (points.json) names, with
-// every name the catalog gives that point, in the stations table; a scan pins each name it checked a
-// trip under, and each name iRail answered with, to the station iRail's reply named. A point pin never
-// changes, so no later catalog moves a row, and a pinned name finds its trip without a catalog. An iRail
-// pin only ever becomes the point the catalog gives one of its names (refinements).
+// as its name typed and normalized, then the departure. A write pins a station the store's catalog
+// (points.json) names, with every name the catalog gives that point, in the stations table. A pin
+// never changes, so no later catalog moves a row, and a pinned name finds its trip without a catalog.
+// A point is a station's only identity: two names the catalog does not join are two stations to every
+// row, and currentTrain matches what names a train across them by date and minute alone.
 // Reads never write: they read one snapshot and resolve names by the pins, then by the catalog.
 
 const (
@@ -126,10 +125,7 @@ func (r route) key() string {
 	return normalizeStation(r.from) + "\x1f" + normalizeStation(r.to) + "\x1f" + r.dep
 }
 
-const (
-	pointTag = "PTCAR:"
-	irailTag = "IRAIL:"
-)
+const pointTag = "PTCAR:"
 
 // stationIDs maps a station name, normalized, to the point it names ("PTCAR:139").
 type stationIDs map[string]string
@@ -187,52 +183,14 @@ func stationIDsOf(points []Point) stationIDs {
 	return ids
 }
 
-// pinned is the catalog with the log's pins over it: a pinned name keeps its point, and a name pinned
-// to an iRail station reads as the point the catalog gives that station (refinements), as does a row
-// stored under it.
+// pinned is the catalog with the log's pins over it: a pinned name keeps its point.
 func (ids stationIDs) pinned(pins stationIDs) stationIDs {
 	out := maps.Clone(ids)
 	if out == nil {
 		out = stationIDs{}
 	}
-	refined := refinements(ids, pins)
-	for name, pin := range pins {
-		out[name] = cmp.Or(refined[pin], pin)
-	}
-	maps.Copy(out, refined)
+	maps.Copy(out, pins)
 	return out
-}
-
-// refinements maps each iRail station the pins name to a point: the one the catalog gives a name pinned
-// to it (the lowest, should two of its names name two points).
-func refinements(catalog, pins stationIDs) stationIDs {
-	out := stationIDs{}
-	for name, pin := range pins {
-		if p, ok := catalog[name]; ok && strings.HasPrefix(pin, irailTag) && (out[pin] == "" || p < out[pin]) {
-			out[pin] = p
-		}
-	}
-	return out
-}
-
-// learned is ids with what a check's reply says names the trip's stations (stationPins), for a name
-// nothing identifies yet: a reader's own reads, never written.
-func (ids stationIDs) learned(pins stationIDs) stationIDs {
-	out := maps.Clone(ids)
-	if out == nil {
-		out = stationIDs{}
-	}
-	for name, id := range pins {
-		if _, known := out[name]; !known {
-			out[name] = cmp.Or(ids[id], id)
-		}
-	}
-	return out
-}
-
-// identified: a stored station part names a station, not just a spelling of one.
-func identified(part string) bool {
-	return strings.HasPrefix(part, pointTag) || strings.HasPrefix(part, irailTag)
 }
 
 // part is a stored station of a route id as read now: a point stays, a name becomes the point it
@@ -544,9 +502,6 @@ func (l *travelLog) close() {
 // stations is how a reader reads station names: its snapshot's pins over the catalog.
 func (l *travelLog) stations() stationIDs { return l.snap.ids }
 
-// learn has a reader read the stations a check's reply named (stationIDs.learned), for its own reads.
-func (l *travelLog) learn(pins stationIDs) { l.snap.ids = l.snap.ids.learned(pins) }
-
 // logStations is how the travel log c opened reads station names, or the catalog alone with no log.
 func logStations(l *travelLog, c *catalog) stationIDs {
 	if l == nil {
@@ -638,13 +593,6 @@ func (l *travelLog) reconcile(tx *sql.Tx, r route) (string, error) {
 	}
 	ids := l.catalog.stations().pinned(pins)
 	id := ids.routeID(r)
-	for name, pin := range pins {
-		if point := ids[name]; point != pin {
-			if _, err := tx.Exec("UPDATE stations SET point = ? WHERE name = ?", point, name); err != nil {
-				return "", err
-			}
-		}
-	}
 	stored := []string{id}
 	for _, table := range []string{"trips", "scanned"} {
 		routes, err := routesIn(tx, table)
@@ -670,7 +618,7 @@ func (l *travelLog) reconcile(tx *sql.Tx, r route) (string, error) {
 		}
 	}
 	for name, point := range ids {
-		if _, pinned := pins[name]; pinned || !used[point] || strings.HasPrefix(name, irailTag) {
+		if _, pinned := pins[name]; pinned || !used[point] {
 			continue
 		}
 		if _, err := tx.Exec("INSERT INTO stations (name, point) VALUES (?, ?)", name, point); err != nil {
@@ -740,7 +688,6 @@ ON CONFLICT (date, route) DO UPDATE SET from_station = excluded.from_station, to
 type scanAttempts struct {
 	checked    []scanRecord // a check result: replaces the saved one, unless that is a fresh measured delay and this is not
 	unresolved []string     // no check result: saved as not definite so tally sees the trip, never over a fresh result
-	pins       stationIDs   // the stations iRail's replies named for the route (stationPins)
 }
 
 // saveScans records a scan of a route in one transaction. A saved scan that is not fresh (its train is
@@ -755,15 +702,6 @@ func (l *travelLog) saveScans(r route, a scanAttempts, at string) error {
 		dates = append(dates, s.date)
 	}
 	return l.inTx(func(tx *sql.Tx) error {
-		catalog := l.catalog.stations()
-		for name, station := range a.pins {
-			if _, named := catalog[name]; named {
-				continue
-			}
-			if _, err := tx.Exec("INSERT OR IGNORE INTO stations (name, point) VALUES (?, ?)", name, station); err != nil {
-				return err
-			}
-		}
 		id, err := l.reconcile(tx, r)
 		if err != nil {
 			return err
@@ -1037,14 +975,13 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 	if err != nil {
 		return nil, err
 	}
-	logged := best(trips)
+	var entries []logEntry
+	for _, t := range best(trips) {
+		entries = append(entries, t.logEntry)
+	}
 	checks := best(out)
 	for id, s := range checks {
-		var entry *logEntry
-		if t, ok := logged[id]; ok {
-			entry = &t.logEntry
-		}
-		s.fresh, s.measured = s.isFresh(currentTrain(entry, legs, v.ids, id.route)), s.scanRecord.measured()
+		s.fresh, s.measured = s.isFresh(currentTrain(id.date, id.route, entries, legs, v.ids)), s.scanRecord.measured()
 		s.definite = s.fresh && s.measured && s.train != ""
 		checks[id] = s
 	}
@@ -1180,8 +1117,13 @@ func (t loggedTrips) entry(r route, date string) logEntry {
 
 // current is the trip's current named train in this snapshot.
 func (t loggedTrips) current(r route, date string) namedTrain {
-	e := t.entry(r, date)
-	return currentTrain(&e, t.legs, t.ids, t.ids.routeID(r))
+	var entries []logEntry
+	for id, e := range t.entries {
+		if id.date == date {
+			entries = append(entries, e)
+		}
+	}
+	return currentTrain(date, t.ids.routeID(r), entries, t.legs, t.ids)
 }
 
 // scannedTrip is one scanned day with its travel-log status, for deadlines and tally.

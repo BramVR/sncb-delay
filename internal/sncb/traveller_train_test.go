@@ -352,7 +352,9 @@ func TestScanSeesTheLogChangeUnderIt(t *testing.T) {
 // The trip is scanned as Antwerpen-Berchem with IC 1001 logged (62) and as
 // Anvers-Berchem with IC 1002 logged (52), then reconfirmed with IC 1001. Once the catalog makes the
 // two spellings one trip, the scan kept is the later one, IC 1002's: it settles nothing for IC 1001,
-// read or merged on disk, and a rescan settles the trip on IC 1001.
+// read or merged on disk, and a rescan settles the trip on IC 1001. Without the catalog the
+// Antwerpen-Berchem entry may be the Anvers-Berchem trip, so a scan there names no train now; the 52 is
+// the row a build that matched only one spelling saved.
 func TestAliasMergeNeverSettlesAnotherTrainsScan(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-05T09:00:00+01:00"), func(string) []any {
@@ -375,7 +377,7 @@ func TestAliasMergeNeverSettlesAnotherTrainsScan(t *testing.T) {
 	scan(ttTrip)
 	d = depsAt(t, d, "2026-12-06T09:00:00+01:00")
 	confirm(alias, "IC 1002")
-	scan(alias)
+	seedRows(t, d, scannedRow(alias, "2026-12-06T08:00:00.000Z", scanRecord{date: ttDate, delayMinutes: ptr(52), definite: true, train: "IC 1002", rulesVersion: trainRulesVersion, trainSource: trainFromLog}))
 	d = depsAt(t, d, "2026-12-07T09:00:00+01:00")
 	confirm(ttTrip, "IC 1001")
 	withCatalog(t, d, fixturePoints(t))
@@ -460,7 +462,9 @@ func TestWindowCandidateOfAChangedLogIsNotSettled(t *testing.T) {
 // The trip is scanned as Anvers-Berchem with IC 1002 logged (52), then as
 // Antwerpen-Berchem with IC 1001 logged (62). Once the catalog makes them one trip, the traveller
 // confirms IC 1002 again: the merge keeps the later scan, IC 1001's, which settles nothing for IC 1002,
-// and a rescan settles the trip on IC 1002.
+// and a rescan settles the trip on IC 1002. Without the catalog the Anvers-Berchem entry may be the
+// Antwerpen-Berchem trip, so a scan there names no train now; the 62 is the row a build that matched only
+// one spelling saved.
 func TestConfirmDuringAliasMergeNeedsARescan(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-05T09:00:00+01:00"), func(string) []any {
@@ -475,7 +479,7 @@ func TestConfirmDuringAliasMergeNeedsARescan(t *testing.T) {
 	scan(d, alias)
 	d = depsAt(t, d, "2026-12-06T09:00:00+01:00")
 	confirm(d, ttTrip, "IC 1001")
-	scan(d, ttTrip)
+	seedRows(t, d, scannedRow(ttTrip, "2026-12-06T08:00:00.000Z", scanRecord{date: ttDate, delayMinutes: ptr(62), definite: true, reached: true, train: "IC 1001", rulesVersion: trainRulesVersion, trainSource: trainFromLog}))
 	d = depsAt(t, d, "2026-12-07T09:00:00+01:00")
 	withCatalog(t, d, fixturePoints(t))
 	confirm(d, alias, "IC 1002")

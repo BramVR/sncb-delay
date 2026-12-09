@@ -35,19 +35,66 @@ func (c *catalog) legTrains() ([]legTrain, error) {
 	return c.legs, c.profilesErr
 }
 
-// currentTrain is the current named train of the trip with route id id: the train its travel log entry
+// currentTrain is the current named train of trip (date, route id id): the train its travel log entry
 // confirms (log confirm --train for that date), else the one every profile leg on that route and minute
 // that names a train names, else none. Legs that name different trains name none; conflict says so.
-func currentTrain(entry *logEntry, legs []legTrain, ids stationIDs, id string) namedTrain {
-	if entry != nil && entry.Status == logConfirmed && entry.Train != "" {
-		return namedTrain{name: entry.Train, source: logTrainSource, kind: trainFromLog}
-	}
+// entries are the travel log's, one per trip; those of other dates are passed over.
+//
+// A station is known only by its catalog point (stationIDs). Where the trip or another entry or leg at
+// its date and minute has a station no point identifies, nothing says whether that one is this trip, so
+// it may be (maybe). What it names never names this trip's train; it only keeps a result on another
+// train from settling (staleTrain), and a named train it disagrees with names none.
+func currentTrain(date, id string, entries []logEntry, legs []legTrain, ids stationIDs) namedTrain {
+	var now namedTrain
 	var on []legTrain
-	for _, l := range legs {
-		if ids.routeID(l.route) == id {
-			on = append(on, l)
+	var maybe []maybeTrain
+	unsure := func(other string) bool {
+		return other != id && depOf(other) == depOf(id) && !(identified(id) && identified(other))
+	}
+	for _, e := range entries {
+		if e.Date != date || e.Status != logConfirmed || e.Train == "" {
+			continue
+		}
+		switch {
+		case e.route == id:
+			now = namedTrain{name: e.Train, source: logTrainSource, kind: trainFromLog}
+		case unsure(e.route):
+			maybe = append(maybe, maybeTrain{e.Train, fmt.Sprintf("the travel log's %s -> %s at %s", e.From, e.To, e.Dep)})
 		}
 	}
+	for _, l := range legs {
+		switch other := ids.routeID(l.route); {
+		case other == id:
+			on = append(on, l)
+		case unsure(other):
+			maybe = append(maybe, maybeTrain{l.train, fmt.Sprintf("profile %s leg %s (%s -> %s at %s)", l.profile, l.leg, l.route.from, l.route.to, l.route.dep)})
+		}
+	}
+	if now.name == "" {
+		now = legsTrain(on)
+	}
+	now.maybe = maybe
+	for _, m := range maybe {
+		if now.name != "" && trainKey(m.train) != trainKey(now.name) {
+			who := "the travel log"
+			if now.kind == trainFromProfile {
+				who = "the profile leg"
+			}
+			return namedTrain{conflict: fmt.Sprintf("%s names %s for this trip, and %s", who, now.name, m), maybe: append(maybe, maybeTrain{now.name, who})}
+		}
+	}
+	return now
+}
+
+// maybeTrain is a train an entry or leg that may be the trip names (currentTrain), and which one it is.
+type maybeTrain struct{ train, who string }
+
+func (m maybeTrain) String() string {
+	return fmt.Sprintf("%s, which may be this trip (a station of one of them is in no station list, so trains are matched by date and minute alone; run sncb-delay ingest), names %s", m.who, m.train)
+}
+
+// legsTrain is the train every leg names, none when they disagree.
+func legsTrain(on []legTrain) namedTrain {
 	if len(on) == 0 {
 		return namedTrain{}
 	}
@@ -63,6 +110,18 @@ func currentTrain(entry *logEntry, legs []legTrain, ids stationIDs, id string) n
 	return namedTrain{name: on[0].train, source: profileTrainSource, kind: trainFromProfile}
 }
 
+// identified: both stations of a route id are points.
+func identified(id string) bool {
+	parts := strings.Split(id, "\x1f")
+	return len(parts) == 3 && strings.HasPrefix(parts[0], pointTag) && strings.HasPrefix(parts[1], pointTag)
+}
+
+// depOf is a route id's departure.
+func depOf(id string) string {
+	parts := strings.Split(id, "\x1f")
+	return parts[len(parts)-1]
+}
+
 // currentTrain reads the current named train of one trip from the store: its travel log (one snapshot)
 // and its profiles.
 func (c *catalog) currentTrain(date string, r route) (namedTrain, error) {
@@ -76,14 +135,14 @@ func (c *catalog) currentTrain(date string, r route) (namedTrain, error) {
 	}
 	if l == nil {
 		ids := c.stations()
-		return currentTrain(nil, legs, ids, ids.routeID(r)), nil
+		return currentTrain(date, ids.routeID(r), nil, legs, ids), nil
 	}
 	defer l.close()
-	entry, err := l.trip(date, r)
+	entries, err := l.entries(date, date)
 	if err != nil {
 		return namedTrain{}, err
 	}
-	return currentTrain(entry, legs, l.stations(), l.routeID(r)), nil
+	return currentTrain(date, l.routeID(r), entries, legs, l.stations()), nil
 }
 
 // staleTrain says why a saved check, or a scan row that saved one, no longer measures the trip's train,
@@ -92,6 +151,15 @@ func (c *catalog) currentTrain(date string, r route) (namedTrain, error) {
 // and one whose train a log entry or profile leg named stands only while something still names it; a
 // train given with --train stands while nothing names another.
 func staleTrain(now namedTrain, train, source string) string {
+	for _, m := range now.maybe {
+		switch {
+		case train == "" || trainKey(m.train) == trainKey(train):
+		case now.conflict != "":
+			return fmt.Sprintf("%s, so nothing names %s alone, the train the check planned on", now.conflict, train)
+		default:
+			return fmt.Sprintf("%s, not %s, the train the check planned on", m, train)
+		}
+	}
 	who := "the travel log"
 	if now.kind == trainFromProfile {
 		who = "the profile leg"
@@ -111,61 +179,4 @@ func staleTrain(now namedTrain, train, source string) string {
 		return fmt.Sprintf("no profile leg names %s for this trip any more, the train the check read from one", train)
 	}
 	return ""
-}
-
-// stationPins are what an iRail plan says a trip's stations are: the names asked (from, to) and the
-// names iRail answered with, each to the station its reply named (irailTag). A plan from Infrabel's
-// planned times names points the catalog knows already, so it pins nothing.
-func stationPins(basis, from, to string, first, last StationRef) stationIDs {
-	if basis != "irail" && basis != "irail-timetable" {
-		return nil
-	}
-	out := stationIDs{}
-	for _, p := range []struct{ name, id string }{{from, first.ID}, {first.Name, first.ID}, {to, last.ID}, {last.Name, last.ID}} {
-		if name := normalizeStation(p.name); name != "" && p.id != "" {
-			out[name] = irailTag + p.id
-		}
-	}
-	return out
-}
-
-// unreconciled describes each travel log entry and profile leg at the trip's date and minute that
-// may be the trip under another name: none of its stations is known to differ from the trip's, and one
-// is a spelling nothing identifies (no catalog point, no iRail pin), so nothing says whether it is the
-// trip. It returns those that matter for a check of train named by source: every one when the travel
-// log or a profile leg named the train, else those naming another train.
-func unreconciled(entries []logEntry, legs []legTrain, ids stationIDs, r route, train, source string) []string {
-	trip := strings.Split(ids.routeID(r), "\x1f")
-	maybe := func(id string) bool {
-		parts := strings.Split(id, "\x1f")
-		if len(parts) != 3 || parts[2] != trip[2] || id == strings.Join(trip, "\x1f") {
-			return false
-		}
-		unknown := false
-		for i := range 2 {
-			if parts[i] == trip[i] {
-				continue
-			}
-			if identified(parts[i]) && identified(trip[i]) {
-				return false
-			}
-			unknown = true
-		}
-		return unknown
-	}
-	matters := func(named string) bool {
-		return source == trainFromLog || source == trainFromProfile || (named != "" && trainKey(named) != trainKey(train))
-	}
-	var out []string
-	for _, e := range entries {
-		if maybe(e.route) && matters(e.Train) {
-			out = append(out, fmt.Sprintf("the travel log's %s %s -> %s at %s", e.Status, e.From, e.To, e.Dep))
-		}
-	}
-	for _, l := range legs {
-		if maybe(ids.routeID(l.route)) && matters(l.train) {
-			out = append(out, fmt.Sprintf("profile %s leg %s (%s -> %s at %s)", l.profile, l.leg, l.route.from, l.route.to, l.route.dep))
-		}
-	}
-	return out
 }

@@ -152,12 +152,13 @@ func TestWindowCheckHoldsItsCandidateToTheTrainNamedNow(t *testing.T) {
 	}
 }
 
-// A store with no station list (iRail only). IC 1001 is logged and checked as Antwerpen-Berchem (62),
-// then corrected to IC 1002 under the French name, Anvers-Berchem. Nothing identifies Anvers-Berchem
-// yet, so claim cannot tell whether that entry is the trip and refuses the IC 1001 check. A scan as
-// Anvers-Berchem pins both names to the station iRail answered with: the two entries are one trip,
-// IC 1002's, so claim refuses the IC 1001 check as stale and a fresh check plans on IC 1002.
-func TestAStationsOtherNameJoinsByItsIRailStation(t *testing.T) {
+// A store with no station list (iRail only). IC 1001 is logged, checked and scanned as Antwerpen-Berchem
+// (62), then corrected to IC 1002 (52) under the French name, Anvers-Berchem. No point identifies either
+// name, so that entry may be this trip: its train is matched by date and minute alone, and nothing
+// settles on IC 1001. The saved check, a fresh check, scan, tally, deadlines and status all leave the trip
+// open; a scan as Anvers-Berchem changes nothing. Once the station list joins the names, the trip is
+// IC 1002's: a fresh check settles the 52.
+func TestAnotherSpellingAtTheMinuteKeepsTheTripOpen(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00"), func(string) []any {
 		return []any{ttConnection(ic1001), ttConnection(ic1002)}
@@ -171,44 +172,89 @@ func TestAStationsOtherNameJoinsByItsIRailStation(t *testing.T) {
 		code, doc := runCLI(t, []string{"claim"}, d)
 		return code, errorMessage(doc)
 	}
+	dates := []string{"--since", ttDate, "--until", ttDate}
+	open := func(when string) {
+		t.Helper()
+		if _, fresh, _ := ttCheck(t, d, ttTrip); fresh["certainty"].(map[string]any)["definite"] != false || fresh["query"].(map[string]any)["train"] != nil {
+			t.Errorf("%s: fresh check %v %v", when, fresh["query"], fresh["certainty"])
+		}
+		if scan := mustRun(t, onRoute(ttTrip, append([]string{"scan"}, dates...)...), d, 0); len(listOf(t, scan, "claims")) != 0 {
+			t.Errorf("%s: scan claims %v", when, scan["claims"])
+		}
+		if n := len(listOf(t, mustRun(t, append([]string{"tally", "--from", ttTrip.from, "--to", ttTrip.to}, dates...), d, 0), "qualifying")); n != 0 {
+			t.Errorf("%s: tally counts %d", when, n)
+		}
+		for _, item := range deadlineItemsOf(t, mustRun(t, append([]string{"deadlines"}, dates...), d, 0)) {
+			if item["certaintyDefinite"] != false {
+				t.Errorf("%s: deadline %v", when, item)
+			}
+		}
+		if len(listOf(t, mustRun(t, append([]string{"status"}, dates...), d, 0), "certificateWindow")) == 0 {
+			t.Errorf("%s: status hides the certificate reminder", when)
+		}
+	}
 
 	confirm(ttTrip, "IC 1001")
 	_, doc, saved := ttCheck(t, d, ttTrip)
 	if definite, _ := certaintyOfDoc(doc); !definite || doc["delayMinutes"] != 62.0 {
 		t.Fatalf("check on the logged IC 1001: %v", doc)
 	}
+	mustRun(t, onRoute(ttTrip, append([]string{"scan"}, dates...)...), d, 0)
 	if code, message := claim(saved); code != 0 {
 		t.Fatalf("claim before the correction: exit %d %s", code, message)
 	}
 	d = depsAt(t, d, "2026-12-07T09:00:00+01:00")
 	confirm(alias, "IC 1002")
-	if code, message := claim(saved); code != 3 || !strings.Contains(message, "the travel log's confirmed Anvers-Berchem -> Lier at 08:00 may be this trip under another name of a station") {
+	if code, message := claim(saved); code != 3 || !strings.Contains(message, "the travel log's Anvers-Berchem -> Lier at 08:00, which may be this trip") {
 		t.Errorf("claim after the correction under the French name: exit %d %s", code, message)
 	}
+	open("corrected under the French name")
 
-	mustRun(t, onRoute(alias, "scan", "--since", ttDate, "--until", ttDate), d, 0)
-	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || entries[0]["train"] != "IC 1002" {
-		t.Errorf("log show after the scan: %v", entries)
+	mustRun(t, onRoute(alias, append([]string{"scan"}, dates...)...), d, 0)
+	if entries := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0)); len(entries) != 2 {
+		t.Errorf("log show after the scan as Anvers-Berchem: %v", entries)
 	}
-	if code, message := claim(saved); code != 3 || !strings.Contains(message, "the travel log now names IC 1002 for this trip, not IC 1001") {
-		t.Errorf("claim after the scan: exit %d %s", code, message)
+	if code, message := claim(saved); code != 3 {
+		t.Errorf("claim after the scan as Anvers-Berchem: exit %d %s", code, message)
 	}
-	if _, fresh, _ := ttCheck(t, d, ttTrip); fresh["delayMinutes"] != 52.0 || fresh["query"].(map[string]any)["train"] != "IC 1002" {
-		t.Errorf("fresh check as Antwerpen-Berchem: %v %v", fresh["delayMinutes"], fresh["query"])
-	}
+	open("scanned as Anvers-Berchem")
 
-	// The station list arrives: the iRail station becomes its point at the next write, rows and pins
-	// alike, and the trip stays one.
+	// The station list arrives: the next write joins both names under one point, and the later entry,
+	// IC 1002's, is the trip's.
 	withCatalog(t, d, fixturePoints(t))
 	confirm(alias, "IC 1002")
-	if got := sqlRows(t, d, "SELECT DISTINCT route FROM trips UNION SELECT DISTINCT route FROM scanned"); !reflect.DeepEqual(got, []string{"PTCAR:139|PTCAR:732|08:00"}) {
-		t.Errorf("routes after the station list: %v", got)
-	}
-	if got := sqlRows(t, d, "SELECT name FROM stations WHERE point LIKE 'IRAIL:%'"); len(got) != 0 {
-		t.Errorf("iRail pins left: %v", got)
-	}
-	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || entries[0]["train"] != "IC 1002" {
+	if entries := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0)); len(entries) != 1 || entries[0]["train"] != "IC 1002" {
 		t.Errorf("log show with the station list: %v", entries)
+	}
+	if code, message := claim(saved); code != 3 || !strings.Contains(message, "the travel log now names IC 1002 for this trip, not IC 1001") {
+		t.Errorf("claim with the station list: exit %d %s", code, message)
+	}
+	if _, fresh, _ := ttCheck(t, d, ttTrip); fresh["delayMinutes"] != 52.0 || fresh["certainty"].(map[string]any)["definite"] != true {
+		t.Errorf("fresh check with the station list: %v %v", fresh["delayMinutes"], fresh["certainty"])
+	}
+}
+
+// The station list names Antwerpen-Berchem (point 139), but not its iRail station id. IC 1001 is logged
+// and checked under the name; IC 1002 is then logged with the id typed for the station. The id is no
+// point, so that entry may be the trip, and claim refuses the IC 1001 check, before and after a scan
+// under the id.
+func TestAStationIDTheCatalogCannotMapKeepsTheTripOpen(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
+	mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", "IC 1001"), d, 0)
+	_, _, saved := ttCheck(t, d, ttTrip)
+	if code := claimOf(t, d, saved); code != 0 {
+		t.Fatalf("claim of the IC 1001 check: exit %d", code)
+	}
+	d = depsAt(t, d, "2026-12-07T09:00:00+01:00")
+	byID := route{ttStations[ttTrip.from].id, ttTrip.to, ttTrip.dep}
+	mustRun(t, append(onRoute(byID, "log", "confirm", "--date", ttDate), "--train", "IC 1002"), d, 0)
+	if code := claimOf(t, d, saved); code != 3 {
+		t.Errorf("claim after IC 1002 under the id: exit %d", code)
+	}
+	mustRun(t, onRoute(byID, "scan", "--since", ttDate, "--until", ttDate), d, 0)
+	if code := claimOf(t, d, saved); code != 3 {
+		t.Errorf("claim after a scan under the id: exit %d", code)
 	}
 }
 
