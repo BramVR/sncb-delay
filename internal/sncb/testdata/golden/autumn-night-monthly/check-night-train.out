@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-10-25",
     "from": "Puurs",
@@ -70,10 +70,12 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
+      "no booked first train named: the plan starts on S1 1974, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
       "the actual arrival is unknown: no usable actual time for S1 1974 in the Infrabel data for 2026-10-25",
       "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on"
     ],
     "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-10-25 --from Puurs --to Antwerpen-Centraal --dep 00:49 --train FIRSTTRAIN` and rerun.",
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM.",
       "Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
     ]

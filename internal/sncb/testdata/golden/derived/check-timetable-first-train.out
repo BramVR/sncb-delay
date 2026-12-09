@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-12-02",
     "from": "Antwerpen-Berchem",
@@ -86,9 +86,13 @@ exit 0
   "delayMinutes": 40,
   "delaySeconds": 2400,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "no booked first train named: the plan starts on L 9203, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket"
+    ],
+    "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-02 --from Antwerpen-Berchem --to Lier --dep 10:00 --train FIRSTTRAIN` and rerun."
+    ]
   },
   "missedConnections": [],
   "fastestAlternative": {

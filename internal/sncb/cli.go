@@ -59,7 +59,7 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                    (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket ` + strings.Join(ticketTypes, "|") + `] [--price EUR]
-                   [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
+                   [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
   sncb-delay claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
@@ -70,7 +70,8 @@ Usage:
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
-                         --leg ID --from STATION --to STATION --dep HH:MM [--leg ID ...]... [--store DIR]
+                         --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ID ...]...
+                         [--store DIR]
   sncb-delay profile list [--store DIR]
   sncb-delay profile show [--name NAME] [--store DIR]
   sncb-delay profile remove --name NAME [--store DIR]
@@ -279,10 +280,18 @@ func runCheck(args []string, d Deps) (any, error) {
 		{name: "ticket"}, {name: "price"}, {name: "actuals"},
 		{name: "delay", multiple: true}, {name: "observed-arrival"},
 		{name: "min-transfer", def: defaultMinTransfer}, {name: "offline", boolean: true}, {name: "store"},
-		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"},
+		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"}, {name: "train"},
 	})
 	if err != nil {
 		return nil, err
+	}
+	train, err := note(f, "train", maxTrainRunes)
+	if err != nil {
+		return nil, err
+	}
+	// --train names one trip's train; a profile's or a window's trips are many.
+	if train != "" && f.str("profile") != nil {
+		return nil, usageError("check --profile: --train names one trip's train; log it with `sncb-delay log confirm --profile NAME --train TRAIN`, or run check without --profile")
 	}
 	if f.str("profile") != nil {
 		return checkProfile(f, d)
@@ -312,6 +321,9 @@ func runCheck(args []string, d Deps) (any, error) {
 	if window != nil && (f.str("actuals") != nil || len(f.lists["delay"]) > 0 || f.str("observed-arrival") != nil) {
 		return nil, usageError("--actuals, --delay and --observed-arrival describe the train taken; pick its departure with --dep, not a window")
 	}
+	if window != nil && train != "" {
+		return nil, usageError("--train names the train taken; pick its departure with --dep, not a window")
+	}
 	var fromFile *ManualActuals
 	if path := f.str("actuals"); path != nil {
 		text, err := readOrFail(d, *path, "--actuals")
@@ -326,7 +338,7 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := checkQuery{date, from, to, dep, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
 	if window != nil {
 		return checkWindow(q, *window, d.context(f.str("store")))
 	}
@@ -409,7 +421,7 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scan(scanQuery{from, to, dep, window, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
+	return scan(scanQuery{from, to, dep, "", window, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
 }
 
 func scanRange(f flags) (since, until string, err error) {
@@ -437,108 +449,6 @@ func parseWeekdays(list string) ([]string, error) {
 		}
 	}
 	return days, nil
-}
-
-// savedCheck holds what claim needs to judge a saved check's certainty.
-type savedCheck struct {
-	raw          any // the whole document, for a legacy one's trip times
-	rulesVersion *float64
-	basis        *string
-	certainty    any // as saved, nil when the check predates certainty
-	definite     bool
-	reasons      []string
-	departure    string
-	arrival      string
-	actual       *string
-}
-
-var isoInstant = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$`)
-
-// tripInstants are the trip's own times in a legacy document, in epoch ms, read field by field: free
-// text such as a provenance label may hold an ISO string too. A missing or malformed field is skipped.
-func tripInstants(doc any) []int64 {
-	get := func(v any, keys ...string) any { got, _ := field(v, keys...); return got }
-	each := func(v any) []any { l, _ := v.([]any); return l }
-	var times []any
-	legs := func(v any) {
-		for _, leg := range each(v) {
-			times = append(times, get(leg, "from", "planned"), get(leg, "to", "planned"))
-		}
-	}
-	times = append(times, get(doc, "planned", "departure"), get(doc, "planned", "arrival"))
-	legs(get(doc, "planned", "legs"))
-	times = append(times, get(doc, "actualArrival"))
-	for _, m := range each(get(doc, "missedConnections")) {
-		times = append(times, get(m, "plannedDeparture"), get(m, "actualDeparture"), get(m, "arrivedAt"))
-	}
-	for _, key := range []string{"fastestAlternative", "fasterIfOnTime"} {
-		alt := get(doc, key)
-		times = append(times, get(alt, "arrival"))
-		legs(get(alt, "legs"))
-	}
-	for _, e := range each(get(doc, "actuals", "evidence")) {
-		times = append(times, get(e, "boarding", "planned"), get(e, "boarding", "actual"), get(e, "alighting", "planned"), get(e, "alighting", "actual"))
-	}
-	var out []int64
-	for _, t := range times {
-		if s, ok := t.(string); ok && isoInstant.MatchString(s) {
-			if ms, ok := parseInstant(s); ok {
-				out = append(out, ms)
-			}
-		}
-	}
-	return out
-}
-
-// touchesRepeatedHour: whether [fromMs, toMs] touches either instance of the repeated autumn hour.
-// Offsets change on the UTC hour, so testing each UTC hour the window touches is exact.
-func touchesRepeatedHour(fromMs, toMs int64) bool {
-	for hour := floorDiv(fromMs, 3_600_000) * 3_600_000; hour <= toMs; hour += 3_600_000 {
-		if inRepeatedHour(hour / 1000) {
-			return true
-		}
-	}
-	return false
-}
-
-// certaintyOf: a current document (rulesVersion 2+) is judged exactly as check computed it. Without
-// certainty a document is definite only on a timetable itinerary (main's check@1 at 349f23c has no
-// basis and always used iRail). A legacy one through the repeated autumn hour may rest on a train the
-// old store ruled out by misplacing its times, which no field shows: the window spans every time of the
-// trip and starts no later than the departure's day. main (349f23c) read an observed HH:MM as the first
-// instant after --dep, so a fresh check rejects anything over 12 h from the plan.
-func (s savedCheck) certaintyOf() (any, bool, []string) {
-	if s.rulesVersion != nil && *s.rulesVersion >= certaintyRulesVersion {
-		return s.certainty, s.definite, s.reasons
-	}
-	certainty, definite, reasons := s.certainty, s.definite, s.reasons
-	if certainty == nil {
-		definite, reasons = true, []string{}
-		if s.basis != nil && *s.basis != "irail" && *s.basis != "irail-timetable" {
-			definite = false
-			reasons = []string{fmt.Sprintf("the itinerary was derived from Infrabel data (basis %s), not the timetable, and the saved check predates certainty", *s.basis)}
-		}
-		certainty = Obj{{"definite", definite}, {"reasons", reasons}}
-	}
-	added := slices.Clone(reasons)
-	arrival, _ := parseInstant(s.arrival)
-	if s.actual != nil {
-		if actual, _ := parseInstant(*s.actual); abs64(actual-arrival) > maxObservedOffPlanMs {
-			added = append(added, "observed arrival more than 12 h from the plan; rerun check")
-		}
-	}
-	departure, _ := parseInstant(s.departure)
-	start, end := brusselsToEpoch(localDate(departure), "00:00"), int64(math.MinInt64)
-	for _, t := range tripInstants(s.raw) {
-		start, end = min(start, t), max(end, t)
-	}
-	if touchesRepeatedHour(start, end) {
-		added = append(added, "the trip is on the day of the autumn clock change, at or after its repeated hour, and was computed before the clock-change fix; rerun check")
-	}
-	if len(added) == len(reasons) {
-		return certainty, definite, reasons
-	}
-	return Obj{{"definite", false}, {"reasons", added}}, false, added
 }
 
 var esDateTime = regexp.MustCompile(`^(\d{4}|[+-]\d{6})(?:-(\d{2})(?:-(\d{2}))?)?(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?)?$`)
@@ -593,14 +503,18 @@ func isInstantString(s string) bool {
 	return ok
 }
 
-// parseCheck validates exactly the fields claim reads; the document comes from a file or stdin.
-func parseCheck(text string) (claimable, error) {
+// parseCheck validates a check@1 document at the boundary and reads back the trip it checked, which
+// claim reruns check on (claimRecheck); it trusts nothing the document computed. A train in it counts
+// only when --train gave it (query.trainSource "flag"): the travel log and profiles are read again at
+// claim time. Manual actuals rerun only from query.actuals. stale says why a document cannot be rerun:
+// one without the route, or that used manual actuals it does not carry.
+func parseCheck(text string) (q checkQuery, stale string, err error) {
 	raw, err := parseJSON(text)
 	if err != nil {
-		return claimable{}, cliError("invalid_check", "check input is not JSON; pipe the output of `sncb-delay check`")
+		return checkQuery{}, "", cliError("invalid_check", "check input is not JSON; pipe the output of `sncb-delay check`")
 	}
 	if e, _ := field(raw, "error"); truthy(e) {
-		return claimable{}, cliError("invalid_check", "check input is an error result, not a check")
+		return checkQuery{}, "", cliError("invalid_check", "check input is an error result, not a check")
 	}
 	invalid := cliError("invalid_check", `check input is not a valid "sncb-delay/check@1" document`)
 	str := func(v any, keys ...string) (string, bool) {
@@ -610,43 +524,37 @@ func parseCheck(text string) (claimable, error) {
 		s, ok := v.(string)
 		return s, ok
 	}
-	if schema, _ := str(raw, "schema"); schema != "sncb-delay/check@1" {
-		return claimable{}, invalid
+	allStrings := func(v any) bool {
+		list, isList := v.([]any)
+		for _, s := range list {
+			if _, isString := s.(string); !isString {
+				return false
+			}
+		}
+		return isList
 	}
-	c := claimable{trains: []string{}, trainsTaken: []string{}}
+	if schema, _ := str(raw, "schema"); schema != "sncb-delay/check@1" {
+		return checkQuery{}, "", invalid
+	}
 	// basis, certainty and evidence are optional: a check@1 saved before them must still be read.
-	saved := savedCheck{raw: raw, reasons: []string{}}
 	if version, has := field(raw, "rulesVersion"); has {
 		n, isNumber := version.(float64)
 		if _, hasCertainty := field(raw, "certainty"); !isNumber || !isInteger(n) || !hasCertainty {
-			return claimable{}, invalid
+			return checkQuery{}, "", invalid
 		}
-		saved.rulesVersion = &n
 	}
 	if basis, has := field(raw, "planned", "basis"); has {
-		s, isString := basis.(string)
-		if !isString {
-			return claimable{}, invalid
+		if _, isString := basis.(string); !isString {
+			return checkQuery{}, "", invalid
 		}
-		saved.basis = &s
 	}
 	if certainty, has := field(raw, "certainty"); has {
-		definite, isBool := field(certainty, "definite")
+		definite, _ := field(certainty, "definite")
 		reasons, _ := field(certainty, "reasons")
-		list, isList := reasons.([]any)
-		if _, ok := definite.(bool); !ok || !isBool || !isList {
-			return claimable{}, invalid
+		if _, isBool := definite.(bool); !isBool || !allStrings(reasons) {
+			return checkQuery{}, "", invalid
 		}
-		for _, r := range list {
-			s, isString := r.(string)
-			if !isString {
-				return claimable{}, invalid
-			}
-			saved.reasons = append(saved.reasons, s)
-		}
-		saved.certainty, saved.definite = certainty, definite == true
 	}
-	var ok bool
 	planned, _ := field(raw, "planned")
 	compensation, _ := field(raw, "compensation")
 	legs, _ := field(planned, "legs")
@@ -654,97 +562,133 @@ func parseCheck(text string) (claimable, error) {
 	legList, isList := legs.([]any)
 	trackList, isTrackList := tracks.([]any)
 	taken, _ := field(raw, "trainsTaken")
-	takenList, isTakenList := taken.([]any)
 	actual, hasActual := field(raw, "actualArrival")
 	delay, hasDelay := field(raw, "delayMinutes")
-	if c.date, ok = str(raw, "query", "date"); !ok {
-		return claimable{}, invalid
+	date, ok := str(raw, "query", "date")
+	if !ok {
+		return checkQuery{}, "", invalid
 	}
-	// Optional: without the route, claim cannot consult the travel log.
-	from, ok1 := str(raw, "query", "from")
-	to, ok2 := str(raw, "query", "to")
-	dep, ok3 := str(raw, "query", "dep")
-	if ok1 && ok2 && ok3 {
-		c.trip = &route{from, to, dep}
+	for _, key := range []string{"departure", "arrival"} {
+		if s, ok := str(planned, key); !ok || !isInstantString(s) {
+			return checkQuery{}, "", invalid
+		}
 	}
-	if c.departure, ok = str(planned, "departure"); !ok || !isInstantString(c.departure) {
-		return claimable{}, invalid
+	if !isList || len(legList) == 0 {
+		return checkQuery{}, "", invalid
 	}
-	if c.arrival, ok = str(planned, "arrival"); !ok || !isInstantString(c.arrival) || !isList || len(legList) == 0 {
-		return claimable{}, invalid
-	}
-	saved.departure, saved.arrival = c.departure, c.arrival
-	for i, l := range legList {
-		train, ok1 := str(l, "train")
-		from, ok2 := str(l, "from", "station", "name")
-		to, ok3 := str(l, "to", "station", "name")
+	for _, l := range legList {
+		_, ok1 := str(l, "train")
+		_, ok2 := str(l, "from", "station", "name")
+		_, ok3 := str(l, "to", "station", "name")
 		if !ok1 || !ok2 || !ok3 {
-			return claimable{}, invalid
+			return checkQuery{}, "", invalid
 		}
-		c.trains = append(c.trains, train)
-		if i == 0 {
-			c.from = from
-		}
-		c.to = to
 	}
 	if s, isString := actual.(string); hasActual && isString {
-		if _, ok := parseInstant(s); !ok {
-			return claimable{}, invalid
+		if !isInstantString(s) {
+			return checkQuery{}, "", invalid
 		}
-		c.actualArrival = &s
-		saved.actual = &s
 	} else if !hasActual || actual != nil {
-		return claimable{}, invalid
+		return checkQuery{}, "", invalid
 	}
 	_, isNumber := delay.(float64)
 	if _, inf := delay.(nonFinite); inf {
 		isNumber = true
 	}
-	if !hasDelay || (delay != nil && !isNumber) {
-		return claimable{}, invalid
+	if !hasDelay || (delay != nil && !isNumber) || !allStrings(taken) {
+		return checkQuery{}, "", invalid
 	}
-	c.delayMinutes = delay
-	if !isTakenList {
-		return claimable{}, invalid
+	ticket, ok := str(compensation, "ticket")
+	if !ok || !isTrackList || !slices.Contains(ticketTypes, ticket) {
+		return checkQuery{}, "", invalid
 	}
-	for _, t := range takenList {
-		s, isString := t.(string)
-		if !isString {
-			return claimable{}, invalid
-		}
-		c.trainsTaken = append(c.trainsTaken, s)
-	}
-	if c.ticket, ok = str(compensation, "ticket"); !ok || !isTrackList {
-		return claimable{}, invalid
-	}
-	found := false
 	for _, t := range trackList {
-		track, isString := str(t, "track")
+		_, isString := str(t, "track")
 		r, hasReached := field(t, "reached")
 		_, isBool := r.(bool)
 		if !isString || !hasReached || (r != nil && !isBool) {
-			return claimable{}, invalid
-		}
-		if track == trackLongDelay && !found {
-			found = true
-			c.reached = r == true
-			c.claimDeadline, _ = field(t, "claimDeadline")
+			return checkQuery{}, "", invalid
 		}
 	}
-	c.certainty, c.definite, c.reasons = saved.certaintyOf()
-	return c, nil
+	q = checkQuery{date: date, ticket: ticket, minTransfer: 2}
+	// Optional before rulesVersion 4, and when no train was named.
+	train, _ := field(raw, "query", "train")
+	source, _ := field(raw, "query", "trainSource")
+	if source == trainFromFlag {
+		if q.train, ok = train.(string); !ok {
+			return checkQuery{}, "", invalid
+		}
+	}
+	if price, _ := field(raw, "query", "priceEur"); price != nil {
+		n, isNumber := price.(float64)
+		if !isNumber || !validPrice(n) {
+			return checkQuery{}, "", invalid
+		}
+		q.price = &n
+	}
+	if minTransfer, has := field(raw, "query", "minTransfer"); has {
+		if q.minTransfer, ok = minTransfer.(float64); !ok || !isInteger(q.minTransfer) || q.minTransfer < 0 {
+			return checkQuery{}, "", invalid
+		}
+	}
+	// A check run --offline is rerun offline: realtime iRail could plan another train than it measured.
+	if offline, has := field(raw, "query", "offline"); has {
+		if q.offline, ok = offline.(bool); !ok {
+			return checkQuery{}, "", invalid
+		}
+	}
+	var from, to, dep bool
+	q.from, from = str(raw, "query", "from")
+	q.to, to = str(raw, "query", "to")
+	q.dep, dep = str(raw, "query", "dep")
+	if !from || !to || !dep {
+		return q, "the check names no route (query.from, query.to and query.dep), so claim cannot rerun it", nil
+	}
+	if !datePattern.MatchString(date) || !hhmmPattern.MatchString(q.dep) {
+		return checkQuery{}, "", invalid
+	}
+	sources, _ := field(raw, "actuals", "sources")
+	list, _ := sources.([]any)
+	if manual, has := field(raw, "query", "actuals"); has {
+		if q.manual, err = actualsOf(manual); err != nil {
+			return checkQuery{}, "", invalid
+		}
+	} else if slices.ContainsFunc(list, func(s any) bool { kind, _ := str(s, "kind"); return kind == "manual" }) {
+		return q, "the check used manual actuals it does not carry (query.actuals), so claim cannot rerun it", nil
+	}
+	return q, "", nil
 }
 
-// atLeastSixty: check derives reached from delayMinutes, but an edited document can say reached with a
-// delay below 60 or none, and claim must not print a form for it.
-func atLeastSixty(delay any) bool {
-	switch d := delay.(type) {
-	case float64:
-		return d >= 60
-	case nonFinite:
-		return d >= 60
+// recheck is check rerun at claim time, which alone decides what claim and claim pack print: a form
+// (why empty), or why not and the steps that settle it. out is nil when check could not plan the trip;
+// why then holds its error.
+type recheck struct {
+	out    *CheckOutput
+	form   ClaimForm
+	why    []string
+	steps  []string
+	logged logStatus // the travel-log status behind a log reason, "" when the log allows the claim
+}
+
+// claimRecheck reruns check on q against the store, as check would now.
+func claimRecheck(q checkQuery, ctx *checkContext) (recheck, error) {
+	out, err := checkTrip(q, ctx)
+	if err != nil {
+		ce, ok := asCliError(err, "")
+		if !ok {
+			return recheck{}, err
+		}
+		var steps []string
+		for _, kv := range ce.Details {
+			if kv.Key == "nextSteps" {
+				steps, _ = kv.Value.([]string)
+			}
+		}
+		return recheck{why: []string{ce.Message}, steps: steps}, nil
 	}
-	return false
+	c := out.claimable()
+	why, logged, err := claimRefusal(c, ctx.store, ctx.storeFlag)
+	return recheck{out, claimForm(c), why, out.Certainty.NextSteps, logged}, err
 }
 
 func runClaim(args []string, d Deps) (any, error) {
@@ -760,63 +704,76 @@ func runClaim(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := parseCheck(text)
+	q, stale, err := parseCheck(text)
 	if err != nil {
 		return nil, err
+	}
+	ctx := d.context(f.str("store"))
+	// A --train stands only while the travel log and the profiles name no other train for the trip.
+	if q.train != "" && stale == "" {
+		current, err := ctx.currentTrain(q.date, route{q.from, q.to, q.dep})
+		if err != nil {
+			return nil, err
+		}
+		if current.name != "" && trainKey(current.name) != trainKey(q.train) {
+			q.train = ""
+		}
+	}
+	r := recheck{why: []string{stale}, steps: []string{"Pipe a fresh check into claim: `sncb-delay check ... | sncb-delay claim`."}}
+	if stale == "" {
+		if r, err = claimRecheck(q, ctx); err != nil {
+			return nil, err
+		}
 	}
 
-	why, logged, err := claimRefusal(c, d.store(f.str("store")), f.str("store"))
-	if err != nil {
-		return nil, err
-	}
-	if len(why) > 0 && !f.bools["force"] {
-		var actual any
-		if c.actualArrival != nil {
-			actual = *c.actualArrival
+	if len(r.why) > 0 && (!f.bools["force"] || r.out == nil) {
+		var actual, delay any
+		certainty := Certainty{false, r.why, r.steps}
+		message := "not claiming: " + strings.Join(r.why, "; ")
+		if r.out != nil {
+			delay, certainty = r.form.DelayMinutes, r.out.Certainty
+			if r.out.ActualArrival != nil {
+				actual = *r.out.ActualArrival
+			}
+			message += "; pass --force to print the values anyway"
 		}
-		e := cliError("claim_not_eligible", fmt.Sprintf("not claiming: %s; pass --force to print the values anyway", strings.Join(why, "; ")),
-			KV{"actualArrival", actual}, KV{"delayMinutes", c.delayMinutes}, KV{"certainty", c.certainty})
-		if logged != "" {
-			e.Details = append(e.Details, KV{"log", logged})
+		e := cliError("claim_not_eligible", message, KV{"actualArrival", actual}, KV{"delayMinutes", delay}, KV{"certainty", certainty})
+		if r.logged != "" {
+			e.Details = append(e.Details, KV{"log", r.logged})
 		}
 		e.Exit = 3
 		if format == "text" {
 			lines := []string{"error: " + e.Code, "message: " + oneLine(e.Message)}
-			for _, r := range c.reasons {
-				lines = append(lines, "reason: "+oneLine(r))
+			for _, s := range certainty.Reasons {
+				lines = append(lines, "reason: "+oneLine(s))
 			}
-			steps, _ := field(c.certainty, "nextSteps")
-			list, _ := steps.([]any)
-			for _, s := range list {
-				if s, ok := s.(string); ok {
-					lines = append(lines, "nextStep: "+oneLine(s))
-				}
+			for _, s := range certainty.NextSteps {
+				lines = append(lines, "nextStep: "+oneLine(s))
 			}
-			if logged != "" {
-				lines = append(lines, "log: "+string(logged))
+			if r.logged != "" {
+				lines = append(lines, "log: "+string(r.logged))
 			}
 			e.Text = strings.Join(lines, "\n") + "\n"
 		}
 		return nil, e
 	}
 
-	form := claimForm(c)
 	warning := ""
-	if len(why) > 0 {
-		warning = "forced: " + strings.Join(why, "; ")
+	if len(r.why) > 0 {
+		warning = "forced: " + strings.Join(r.why, "; ")
 	}
 	if format == "json" {
 		out := Obj{{"schema", "sncb-delay/claim@1"}, {"submit", submit}}
 		if warning != "" {
 			out = append(out, KV{"warning", warning})
 		}
-		return append(out, KV{"form", form}), nil
+		return append(out, KV{"form", r.form}), nil
 	}
 	lines := []string{"My NMBS compensation form values (this tool never logs in or submits):"}
 	if warning != "" {
 		lines = append(lines, "WARNING: "+warning)
 	}
-	lines = append(lines, formLines(form)...)
+	lines = append(lines, formLines(r.form)...)
 	lines = append(lines, "submit: "+submit)
 	return strings.Join(lines, "\n") + "\n", nil
 }
@@ -828,20 +785,38 @@ func claimRefusal(c claimable, store string, storeFlag *string) ([]string, logSt
 	switch {
 	case c.actualArrival == nil:
 		why = append(why, "actual arrival is unknown")
-	case !c.reached || !atLeastSixty(c.delayMinutes):
+	case !c.reached:
 		why = append(why, fmt.Sprintf("delay of %s min is below 60", jsValueString(c.delayMinutes)))
 	}
 	if !c.definite {
 		why = append(why, "the result is not definite: "+strings.Join(c.reasons, "; "))
 	}
-	if c.trip == nil {
-		return why, "", nil
-	}
-	reason, status, err := claimLogReason(store, storeFlag, c.date, *c.trip)
+	reason, status, err := claimLogReason(store, storeFlag, c.date, c.trip)
 	if err != nil || reason == "" {
 		return why, "", err
 	}
 	return append(why, reason), status, nil
+}
+
+// staleTrain says why a check, or a scan that saved one, no longer measures the trip's train, "" when it
+// still does. It is the train it planned on (query.train, none when not named), named by source
+// (query.trainSource). The trip's travel log entry that confirms another train, or one that no longer
+// names the train the check read from it (source "log"), means it measured a train that is not the
+// traveller's now. A train given with --train or on a profile leg stands while the log names none.
+func staleTrain(entry *logEntry, train, source string) string {
+	logged := ""
+	if entry != nil && entry.Status == logConfirmed {
+		logged = entry.Train
+	}
+	switch {
+	case logged != "" && train == "":
+		return fmt.Sprintf("the travel log now names %s for this trip, and the check named no train", logged)
+	case logged != "" && trainKey(logged) != trainKey(train):
+		return fmt.Sprintf("the travel log now names %s for this trip, not %s, the train the check planned on", logged, train)
+	case logged == "" && train != "" && source == trainFromLog:
+		return fmt.Sprintf("the travel log no longer names %s for this trip, the train the check read from it", train)
+	}
+	return ""
 }
 
 // formLines are a form's key: value lines as claim --format text prints them.

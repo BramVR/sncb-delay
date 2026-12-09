@@ -9,7 +9,7 @@
 - `tally-window`: only confirmed 30+ trips in no pair count. `reached: true` iff 10 of them fall in 6 months; `false` iff all in-range candidates (each once) cannot make 10. `filingWindows[]` has one entry per disjoint bundle of 10+ counted trips (`deadlines`' bundles), `opens` = first + 6 months, `closes` = first + 9 months; not passed first by `closes`, passed last. Fewer than 10 in `bestWindow` gives `needed`.
 - `tally-follow-up`: unlogged 30+ minute scans in `unloggedDelayed`, never counted; confirmed-but-unscanned or not-definite trips in `unknown` with `reason` and `nextStep`; skipped trips never appear.
 - `tally-ticket`: `--profile` with a `season` or `flex` ticket tallies; `single`, `return` or `student-flex` exits 1 `track_not_applicable`; legs on two station pairs exit 1 `usage`.
-- `tally-migrate`: an older travel log is read as it is and upgraded once, one-way, to schema 3 by the first command that writes it; schema-1 rows keep `delaySeconds: null` and a pair built on one has `gapMinutes: null` until rescanned. In a read-only store folder tally still reads; a write there fails with `store_error` naming the one-time upgrade and the writable folder.
+- `tally-migrate`: an older travel log is read as it is and upgraded once, one-way, to schema 4 by the first command that writes it; schema-1 rows keep `delaySeconds: null` and a pair built on one has `gapMinutes: null` until rescanned, and every scan saved before schema 4 reads as not definite (`unknown`, "the scan result is not definite") until rescanned. In a read-only store folder tally still reads; a write there fails with `store_error` naming the one-time upgrade and the writable folder.
 
 ## How to get to it (user POV)
 

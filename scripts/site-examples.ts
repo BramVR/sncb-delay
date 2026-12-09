@@ -37,10 +37,15 @@ export function pick(json: string, keys: string[]): string {
   return `${JSON.stringify(Object.fromEntries(keys.map((k) => [k, doc[k]])), null, 2)}\n`;
 }
 
-const trip1007 = (ticket: string) => ["--date", "2026-10-07", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--ticket", ticket];
+// The first train on the ticket: only a check planned on the named booked first train is definite.
+const TRAIN = "S32 2567";
+const trip1007 = (ticket: string) => ["--date", "2026-10-07", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--train", TRAIN, "--ticket", ticket];
+// Each scanned trip is logged with its first train first, so the scan measures it.
+const confirmArgs = (date: string) => ["log", "confirm", "--date", date, "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--train", TRAIN];
+const SCANNED = ["2026-10-05", "2026-10-06", "2026-10-07"];
 const scanArgs = (ticket: string) => ["scan", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--since", "2026-10-05", "--until", "2026-10-07", "--ticket", ticket];
 
-const ACCEPTANCE = ["--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--ticket", "flex"];
+const ACCEPTANCE = ["--date", "2026-12-04", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--train", TRAIN, "--ticket", "flex"];
 
 // Every CLI run behind the site, in order. cached runs share one store, filled by the first run from the
 // October 2026 Infrabel fixture; stdinFrom pipes an earlier run's stdout into `claim`.
@@ -49,8 +54,10 @@ const RUNS: Run[] = [
   { name: "ingest", argv: ingestArgs(join(ROOT, INGEST_FILE)), cached: true },
   { name: "check1007", argv: ["check", ...trip1007("flex")], cached: true },
   { name: "checkSeason1007", argv: ["check", ...trip1007("season")], cached: true },
-  { name: "claim1007", argv: ["claim", "--format", "text"], stdinFrom: "check1007" },
-  { name: "claimJson1007", argv: ["claim"], stdinFrom: "check1007" },
+  // claim reruns check, so it reads the same store.
+  { name: "claim1007", argv: ["claim", "--format", "text"], cached: true, stdinFrom: "check1007" },
+  { name: "claimJson1007", argv: ["claim"], cached: true, stdinFrom: "check1007" },
+  ...SCANNED.map((date) => ({ name: `confirm-${date}`, argv: confirmArgs(date), cached: true })),
   { name: "scan", argv: scanArgs("flex"), cached: true },
   { name: "scanSeason", argv: scanArgs("season"), cached: true },
   { name: "checkAcceptance", argv: ["check", ...ACCEPTANCE] },
@@ -175,6 +182,7 @@ export const FACTS: Record<string, () => Promise<string>> = {
   "cmd-check-2026-10-07-season": async () => shell(["check", ...trip1007("season")]),
   "cmd-claim-2026-10-07": async () => `${shell(["check", ...trip1007("flex")])} | ${shell(["claim", "--format", "text"])}`,
   "cmd-claim-2026-10-07-json": async () => `${shell(["check", ...trip1007("flex")])} | ${shell(["claim"])}`,
+  "cmd-log-confirm-2026-10-07": async () => shell(confirmArgs("2026-10-07")),
   "cmd-scan-2026-10-05..07": async () => shell(scanArgs("flex")),
   "cmd-scan-2026-10-05..07-season": async () => shell(scanArgs("season")),
   "cmd-check-2026-12-04": async () => shell(["check", ...ACCEPTANCE]),

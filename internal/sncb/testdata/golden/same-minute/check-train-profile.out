@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "check --profile: --train names one trip's train; log it with `sncb-delay log confirm --profile NAME --train TRAIN`, or run check without --profile"
+  }
+}

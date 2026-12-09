@@ -1,12 +1,14 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-12-04",
     "from": "Puurs",
     "to": "Turnhout",
     "dep": "17:06",
+    "train": "S32 2567",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
     "offline": false
@@ -138,6 +140,7 @@ exit 0
   "notes": [
     "Actual arrival delay unknown for: S32 2567.",
     "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
-    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed.",
+    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
   ]
 }

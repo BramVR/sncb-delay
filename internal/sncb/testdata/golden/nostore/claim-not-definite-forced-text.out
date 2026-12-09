@@ -1,15 +1,15 @@
 exit 0
 My NMBS compensation form values (this tool never logs in or submits):
-WARNING: forced: the result is not definite: the computed arrival (19:38) assumes IC 4239 ran on time: no actual time for them on 2026-12-04
+WARNING: forced: the result is not definite: no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket
 travelDate: 2026-12-04
 from: Puurs
 to: Turnhout
 plannedDeparture: 17:06
 plannedArrival: 18:38
 trains: S32 2567 -> IC 4238
-trainsTaken: S32 2567 -> IC 4239
-actualArrival: 19:38
-delayMinutes: 60
+trainsTaken: S32 2567 -> IC 4238
+actualArrival: 19:48
+delayMinutes: 70
 ticketType: flex
 track: occasional-long-delay
 claimDeadline: 2027-03-04

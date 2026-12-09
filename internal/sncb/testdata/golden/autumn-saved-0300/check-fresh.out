@@ -1,12 +1,14 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-10-25",
     "from": "Antwerpen-Berchem",
     "to": "Lier",
     "dep": "03:00",
+    "train": "S1 9501",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
     "offline": false
@@ -143,6 +145,7 @@ exit 0
     }
   ],
   "notes": [
-    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv)."
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+    "Planned on S1 9501, the train --train names: of the connections departing at 03:00, the earliest planned arrival that starts on it."
   ]
 }

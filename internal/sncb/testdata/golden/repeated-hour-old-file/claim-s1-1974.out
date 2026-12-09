@@ -2,13 +2,17 @@ exit 3
 {
   "error": {
     "code": "claim_not_eligible",
-    "message": "not claiming: actual arrival is unknown; pass --force to print the values anyway",
+    "message": "not claiming: actual arrival is unknown; the result is not definite: the actual arrival is unknown: no usable actual time for S1 1974 in the Infrabel data for 2026-10-25; pass --force to print the values anyway",
     "actualArrival": null,
     "delayMinutes": null,
     "certainty": {
-      "definite": true,
-      "reasons": [],
-      "nextSteps": []
+      "definite": false,
+      "reasons": [
+        "the actual arrival is unknown: no usable actual time for S1 1974 in the Infrabel data for 2026-10-25"
+      ],
+      "nextSteps": [
+        "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
+      ]
     }
   }
 }

@@ -31,13 +31,13 @@ Bron: de [officiële compensatiepagina van de NMBS](https://www.belgiantrain.be/
 - Je dient die aanvraag in tussen 6 en 9 maanden na de eerste vertraging.
 - Geen compensatie als zowel je heen- als je terugreis vertraging had en er minder dan 2 uur zat tussen je aankomst op de heenreis en je vertrek op de terugreis. `sncb-delay` controleert dat niet.
 
-`sncb-delay scan` telt de vertragingen van één vertrekuur over een periode. Een late trein in de gegevens bewijst niet dat jij erop zat: bevestig elke datum voor je een aanvraag indient. Meer uitleg op de [Engelstalige pagina over abonnementen](https://bramvr.github.io/sncb-delay/season-ticket/).
+`sncb-delay scan` telt de vertragingen van één vertrekuur over een periode. Een late trein in de gegevens bewijst niet dat jij erop zat: bevestig elke datum voor je een aanvraag indient, met de eerste trein op je vervoerbewijs (`log confirm --train`). Zonder die trein blijft een datum onbekend. Meer uitleg op de [Engelstalige pagina over abonnementen](https://bramvr.github.io/sncb-delay/season-ticket/).
 
 ## Echte uitvoer
 
 Een voorbeeldtraject, Puurs naar Turnhout om 17:06 op 2026-10-07: het traject waarop de testgegevens zijn opgenomen. S32 2567 stopte die dag niet in Puurs. De tool koos het snelste haalbare alternatief, S32 2367 en IC 4239, dat 60 min 24 s te laat in Turnhout aankwam. De tool toont de velden van het formulier in het Engels:
 
-`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text`
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim --format text`
 
 ```
 My NMBS compensation form values (this tool never logs in or submits):

@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-12-04",
     "from": "Puurs",
@@ -9,7 +9,16 @@ exit 0
     "dep": "17:06",
     "ticket": "single",
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {
+        "S322567": {
+          "arrivalDelay": 25
+        }
+      },
+      "observedArrival": "19:30"
+    }
   },
   "planned": {
     "basis": "irail",
@@ -113,10 +122,12 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
+      "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
       "the computed arrival (19:30) assumes IC 4239 ran on time: no actual time for them on 2026-12-04",
       "the observed arrival 19:30 (--delay/--observed-arrival flags) matches no train: the trains taken arrive at 19:38:00 (60 min late), and the observed 52 min is in another delay band"
     ],
     "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --train FIRSTTRAIN` and rerun.",
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for IC 4239.",
       "Check the minute you arrived and rerun, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun check with --delay \"TRAIN=MIN\" for the train you took instead of an observed arrival."
     ]

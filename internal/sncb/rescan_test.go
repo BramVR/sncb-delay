@@ -21,8 +21,8 @@ func TestRescanWithFailedFasterSearchKeepsADefiniteResult(t *testing.T) {
 
 	d := profileDeps(t, nil)
 	d.Fetch = fixtureFetch(t, map[string]Served{timetable: {200, &late}, lookback: {200, &late}, forward: {200, &late}}, false, nil)
+	mustRun(t, append([]string{"log", "confirm", "--date", "2026-12-04", "--train", "S32 2599"}, trip...), d, 0)
 	mustRun(t, scanDay, d, 0)
-	mustRun(t, append([]string{"log", "confirm", "--date", "2026-12-04"}, trip...), d, 0)
 	read := func() []map[string]any {
 		return []map[string]any{
 			mustRun(t, []string{"log", "show"}, d, 0),

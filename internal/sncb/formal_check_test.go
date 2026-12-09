@@ -74,7 +74,7 @@ func checkThenClaim(t *testing.T, stations int, trains []TrainRun, plan []synPla
 		ReadInput: func(string) (string, error) { return "", nil },
 	}
 	var out bytes.Buffer
-	args := []string{"check", "--date", synDate, "--from", fmt.Sprintf("Synthetic %d", first.from), "--to", fmt.Sprintf("Synthetic %d", last.to), "--dep", first.dep, "--min-transfer", "2", "--store", dir}
+	args := []string{"check", "--date", synDate, "--from", fmt.Sprintf("Synthetic %d", first.from), "--to", fmt.Sprintf("Synthetic %d", last.to), "--dep", first.dep, "--train", first.train, "--min-transfer", "2", "--store", dir}
 	if code := Main(args, deps, &out); code != 0 {
 		t.Fatalf("check exit %d\n%s", code, out.String())
 	}
@@ -84,7 +84,7 @@ func checkThenClaim(t *testing.T, stations int, trains []TrainRun, plan []synPla
 	}
 	deps.ReadInput = func(string) (string, error) { return check, nil }
 	out.Reset()
-	claimCode = Main([]string{"claim", "--check", "-"}, deps, &out)
+	claimCode = Main([]string{"claim", "--check", "-", "--store", dir}, deps, &out) // claim reruns check on the same store
 	return doc, check, claimCode, out.String()
 }
 

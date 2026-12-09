@@ -98,6 +98,34 @@ func parseActualsFile(text string) (*ManualActuals, error) {
 	if err != nil {
 		return nil, invalidActuals("actuals: not valid JSON (%s)", err.Error())
 	}
+	return actualsOf(raw)
+}
+
+// MarshalJSON writes m as an --actuals file (actualsOf reads it back), so a check document carries the
+// manual actuals claim reruns it with.
+func (m *ManualActuals) MarshalJSON() ([]byte, error) {
+	trains := Obj{}
+	for _, key := range m.trainOrder {
+		t, v := m.trains[key], Obj{}
+		if t.ArrivalDelay != nil {
+			v = append(v, KV{"arrivalDelay", *t.ArrivalDelay})
+		}
+		if t.DepartureDelay != nil {
+			v = append(v, KV{"departureDelay", *t.DepartureDelay})
+		}
+		trains = append(trains, KV{key, v})
+	}
+	doc := Obj{{"source", m.Label}, {"trains", trains}}
+	if m.canceled.size() > 0 {
+		doc = append(doc, KV{"canceled", m.canceled.values()})
+	}
+	if m.ObservedArrival != "" {
+		doc = append(doc, KV{"observedArrival", m.ObservedArrival})
+	}
+	return doc.MarshalJSON()
+}
+
+func actualsOf(raw any) (*ManualActuals, error) {
 	obj, ok := raw.(*jsObject)
 	if !ok {
 		return nil, invalidActuals("actuals: expected a JSON object")

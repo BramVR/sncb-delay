@@ -109,7 +109,9 @@ func loggedRow(date string, r route, status logStatus, at string) func(*travelLo
 }
 
 func scannedRow(r route, at string, rec scanRecord) func(*travelLog) error {
-	return func(l *travelLog) error { return l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, at) }
+	return func(l *travelLog) error {
+		return l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, at)
+	}
 }
 
 // logSchemaV2 is the travel log as schema 2 wrote it (sncb-delay up to #41): every row keyed on the
@@ -216,7 +218,8 @@ func userVersion(t *testing.T, d Deps) string {
 	return sqlRows(t, d, "PRAGMA user_version")[0]
 }
 
-// claimOn is the golden eligible check with its query moved to r, so claim consults the log for r.
+// claimOn is the golden eligible check with its query moved to r on --train IC 1001, so claim's rerun
+// (on claimIrail) is eligible and claim consults the log for r.
 func claimOn(t *testing.T, r route) string {
 	t.Helper()
 	var doc map[string]any
@@ -224,7 +227,9 @@ func claimOn(t *testing.T, r route) string {
 		t.Fatal(err)
 	}
 	q := doc["query"].(map[string]any)
-	q["from"], q["to"], q["dep"] = r.from, r.to, r.dep
+	q["from"], q["to"], q["dep"], q["train"] = r.from, r.to, r.dep, "IC 1001"
+	delete(q, "actuals")
+	doc["actuals"].(map[string]any)["sources"] = []any{}
 	text, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -232,11 +237,18 @@ func claimOn(t *testing.T, r route) string {
 	return string(text)
 }
 
+// claimIrail answers every iRail request with IC 1001, Berchem 17:06 to Turnhout 17:52, 70 minutes late.
+func claimIrail(d Deps) Deps {
+	return ttIrail(d, func(string) []any {
+		return []any{ttConnectionOn(claimDate, ttLeg("IC 1001", "Antwerpen-Berchem", "Turnhout", "17:06", "17:52", 70*60))}
+	})
+}
+
 func claimExit(t *testing.T, d Deps, r route) int {
 	t.Helper()
 	check := claimOn(t, r)
 	d.ReadInput = func(string) (string, error) { return check, nil }
-	code, _ := runCLI(t, []string{"claim"}, d)
+	code, _ := runCLI(t, []string{"claim"}, claimIrail(d))
 	return code
 }
 
@@ -412,7 +424,7 @@ func TestUpgradeMergesRowsSavedUnderTwoNames(t *testing.T) {
 	}
 
 	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
-	if got := userVersion(t, d); got != "3" {
+	if got := userVersion(t, d); got != fmt.Sprint(logSchemaVersion) {
 		t.Errorf("user_version %s after a write", got)
 	}
 	trips := []string{"2026-10-05 " + berchemID, "2026-10-06 " + berchemID, "2026-10-07 " + berchemID, "2026-10-08 " + berchemID,
@@ -469,7 +481,7 @@ func TestUpgradeIsAllOrNothing(t *testing.T) {
 	}
 	db.Close()
 	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
-	if got := shownTrips(t, d, "--until", "2026-10-08"); userVersion(t, d) != "3" || !reflect.DeepEqual(got, berchemMerged) {
+	if got := shownTrips(t, d, "--until", "2026-10-08"); userVersion(t, d) != fmt.Sprint(logSchemaVersion) || !reflect.DeepEqual(got, berchemMerged) {
 		t.Errorf("the next write: %v", got)
 	}
 }
@@ -481,7 +493,7 @@ func TestIngestPinsRowsSavedBeforeTheCatalog(t *testing.T) {
 	d := profileDeps(t, nil)
 	writeLogV2(t, d.StoreDir, v2Trip(claimDate, claimNL, logConfirmed, earlyAt), v2Trip(claimDate, claimFR, logSkipped, lateAt))
 	mustRun(t, logArgs("confirm", "2026-10-09"), d, 0)
-	if got := userVersion(t, d); got != "3" {
+	if got := userVersion(t, d); got != fmt.Sprint(logSchemaVersion) {
 		t.Fatalf("user_version %s", got)
 	}
 	if got := claimExits(t, d); got != [2]int{0, 3} {
@@ -719,7 +731,7 @@ func readerStores(t *testing.T) map[string]Deps {
 	add("schema 3, catalog refreshed outside sncb-delay", func(d Deps) { build3(d); withCatalog(t, d, refreshedCatalog(t)) })
 	add("schema 3, rows saved before the catalog arrived outside sncb-delay", func(d Deps) {
 		seedRows(t, d, loggedRow(claimDate, claimNL, logConfirmed, earlyAt), loggedRow(claimDate, claimFR, logSkipped, lateAt),
-			scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-11-03", delayMinutes: ptr(61), definite: true, reached: true}))
+			scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-11-03", delayMinutes: ptr(61), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}))
 		withCatalog(t, d, fixturePoints(t))
 	})
 	return stores
@@ -735,6 +747,7 @@ func TestReadsNeverWrite(t *testing.T) {
 			if r.claim != nil {
 				check := claimOn(t, *r.claim)
 				d.ReadInput = func(string) (string, error) { return check, nil }
+				d = claimIrail(d)
 			}
 			if code, out := runAny(r.args, d); code != 0 && code != 3 {
 				t.Errorf("%s: %v: exit %d %s", name, r.args, code, out)
@@ -769,8 +782,8 @@ func TestReadsNeverWrite(t *testing.T) {
 func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 	d := profileDeps(t, nil)
 	seedRows(t, d,
-		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true}),
-		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true}),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-06", delayMinutes: ptr(40), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}),
+		scannedRow(berchemFR, earlyAt, scanRecord{date: "2026-10-07", delayMinutes: ptr(40), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}),
 		scannedRow(berchemNL, lateAt, scanRecord{date: "2026-10-07"}),
 		loggedRow("2026-10-06", berchemNL, logConfirmed, earlyAt),
 		loggedRow("2026-10-07", berchemNL, logConfirmed, earlyAt),
@@ -804,14 +817,14 @@ func TestRowsSavedUnderTwoNamesMergeOnceTheCatalogIsThere(t *testing.T) {
 // can replace a 60), and otherwise the later wins: the rule saveScans applies to one key (#42).
 func TestTwoScansOfOneTripKeepTheMeasuredDelay(t *testing.T) {
 	d := profileDeps(t, nil)
-	measured60 := scanRecord{delayMinutes: ptr(60), definite: true, reached: true}
+	measured60 := scanRecord{delayMinutes: ptr(60), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}
 	cases := []struct {
 		date        string
 		first, last scanRecord
 		want        any
 	}{
-		{"2026-10-05", measured60, scanRecord{definite: true}, 60.0},
-		{"2026-10-06", measured60, scanRecord{delayMinutes: ptr(0), definite: true}, 0.0},
+		{"2026-10-05", measured60, scanRecord{definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}, 60.0},
+		{"2026-10-06", measured60, scanRecord{delayMinutes: ptr(0), definite: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}, 0.0},
 		{"2026-10-07", measured60, scanRecord{delayMinutes: ptr(0)}, 60.0},
 		{"2026-10-08", scanRecord{delayMinutes: ptr(25)}, scanRecord{}, nil},
 	}
@@ -996,7 +1009,7 @@ func TestDatedReadsUseTheDateIndex(t *testing.T) {
 		}
 		for _, bounds := range [][2]string{{"2026-10-06", "2026-10-06"}, {"2026-10-06", ""}, {"", "2026-10-06"}} {
 			trips, tripArgs := tripsQuery(bounds[0], bounds[1])
-			scans, scanArgs := scansQuery(l.snap.version, bounds[0], bounds[1])
+			scans, scanArgs := scansQuery(l.snap.version, l.snap.sourced, bounds[0], bounds[1])
 			for _, q := range []struct {
 				query string
 				args  []any
@@ -1042,7 +1055,7 @@ func TestScanAndClaimTrustTheRouteQueried(t *testing.T) {
 	const date = autumnDate
 	nl, fr := autumnNL, autumnFR
 	d := autumnDeps(t)
-	mustRun(t, onRoute(nl, "log", "confirm", "--date", date), d, 0)
+	mustRun(t, append(onRoute(nl, "log", "confirm", "--date", date), "--train", "S32 2599"), d, 0)
 
 	doc := mustRun(t, onRoute(fr, "scan", "--since", date, "--until", date, "--ticket", "flex"), d, 0)
 	day := daysByDate(t, doc)[date]
@@ -1119,7 +1132,7 @@ func TestScanProfileListsATripOfTwoLegsOnce(t *testing.T) {
 				mustRun(t, onRoute(autumnNL, "log", "confirm", "--date", autumnDate), d, 0)
 				args := []string{"profile", "add", "--name", "p", "--ticket", "flex"}
 				for _, leg := range order {
-					args = onRoute(legs[leg], append(args, "--leg", leg)...)
+					args = append(onRoute(legs[leg], append(args, "--leg", leg)...), "--train", "S32 2599")
 				}
 				mustRun(t, args, d, 0)
 				doc := mustRun(t, []string{"scan", "--profile", "p", "--since", autumnDate, "--until", autumnDate}, d, 0)
@@ -1170,8 +1183,8 @@ func TestScanProfileReadsATripOfTwoLegsFromTheLog(t *testing.T) {
 			if tc.listed {
 				withCatalog(t, d, fixturePoints(t))
 			}
-			args := onRoute(tc.first, "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
-			mustRun(t, onRoute(tc.second, append(args, "--leg", "second")...), d, 0)
+			args := append(onRoute(tc.first, "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first"), "--train", "S32 2599")
+			mustRun(t, append(onRoute(tc.second, append(args, "--leg", "second")...), "--train", "S32 2599"), d, 0)
 			irail, arrived := d.Fetch, tc.listed
 			d.Fetch = func(u string, headers map[string]string) (*Response, error) {
 				if !arrived && strings.Contains(u, toStation(tc.second)) {
@@ -1213,9 +1226,19 @@ func TestScanProfileReadsATripOfTwoLegsFromTheLog(t *testing.T) {
 }
 
 // berchemTrain is an iRail reply with one Antwerpen-Berchem-Turnhout train that leaves at unix second
-// dep and arrives late seconds late. It left a minute late, so the reply carries realtime.
+// dep and arrives late seconds late. It left a minute late, so the reply carries realtime. The train is
+// named by its Brussels departure (S32 1706), the same train every day.
 func berchemTrain(dep, late int64) string {
-	return fmt.Sprintf(`{"connection":[{"departure":{"station":"Antwerpen-Berchem","stationinfo":{"id":"BE.NMBS.008821121"},"time":"%d","delay":"60","canceled":"0","vehicle":"BE.NMBS.S32%d","vehicleinfo":{"shortname":"S32 %d"}},"arrival":{"station":"Turnhout","stationinfo":{"id":"BE.NMBS.008821659"},"time":"%d","delay":"%d","canceled":"0"}}]}`, dep, dep%1000, dep%1000, dep+5400, late)
+	n := strings.ReplaceAll(localTime(dep*1000), ":", "")
+	return fmt.Sprintf(`{"connection":[{"departure":{"station":"Antwerpen-Berchem","stationinfo":{"id":"BE.NMBS.008821121"},"time":"%d","delay":"60","canceled":"0","vehicle":"BE.NMBS.S32%s","vehicleinfo":{"shortname":"S32 %s"}},"arrival":{"station":"Turnhout","stationinfo":{"id":"BE.NMBS.008821659"},"time":"%d","delay":"%d","canceled":"0"}}]}`, dep, n, n, dep+5400, late)
+}
+
+// namedRow is loggedRow confirming the trip with its booked first train named.
+func namedRow(date string, r route, train, at string) func(*travelLog) error {
+	return func(l *travelLog) error {
+		_, err := l.setTrip(date, r, logConfirmed, train, "", at)
+		return err
+	}
 }
 
 const berchemDay = "2026-10-26"
@@ -1238,13 +1261,14 @@ func berchemPages(pages map[string]string, down string) Fetch {
 	}
 }
 
-// With --window the legs of one trip are one list of departures: each keeps its measured delay when
-// iRail failed the other leg, the list is complete when either leg's is, and the window settles from
-// what the log says once every leg is scanned. Whichever leg comes first.
+// With --window the legs of one trip are one list of departures: each keeps its check when iRail failed
+// the other leg, the list is complete when either leg's is, and the window settles from what the log says
+// once every leg is scanned. Whichever leg comes first. The 17:06 is not the legs' --dep, so only the log
+// names its train: unnamed, its check is unknown (no booked first train), never the failed leg's error.
 func TestScanProfileWindowReadsATripOfTwoLegsFromTheLog(t *testing.T) {
 	const date = berchemDay
 	nl, fr := route{"Antwerpen-Berchem", "Turnhout", "17:00"}, route{"Anvers-Berchem", "Turnhout", "17:00"}
-	confirmed := loggedRow(date, route{nl.from, nl.to, "17:06"}, logConfirmed, earlyAt)
+	confirmed := namedRow(date, route{nl.from, nl.to, "17:06"}, "S32 1706", earlyAt)
 	// The 17:06 runs 72 minutes late, the 17:36 on time; each page lists one train.
 	pages := map[string]string{
 		"1700": berchemTrain(plain1706, 72*60), "1707": berchemTrain(plain1736, 0), "1737": berchemTrain(plain1806, 0),
@@ -1262,11 +1286,11 @@ func TestScanProfileWindowReadsATripOfTwoLegsFromTheLog(t *testing.T) {
 		wantClaim  bool
 	}{
 		{name: "iRail fails one leg", window: "20", listed: true, down: "time=",
-			wantStatus: "delayed", wantLog: logUnlogged, wantClaim: true},
+			wantStatus: "unknown", wantLog: logUnlogged},
 		{name: "iRail fails one leg's check of a departure", window: "59", logged: []func(*travelLog) error{confirmed}, listed: true, down: "time=1706&",
 			wantStatus: "delayed", wantLog: logConfirmed, wantClaim: true},
 		{name: "iRail cuts one leg's list short", window: "20", listed: true, down: "time=1707&",
-			wantStatus: "delayed", wantLog: logUnlogged, wantClaim: true},
+			wantStatus: "unknown", wantLog: logUnlogged},
 		{name: "a later skip under the other name", window: "59",
 			logged:     []func(*travelLog) error{confirmed, loggedRow(date, route{fr.from, fr.to, "17:06"}, logSkipped, lateAt)},
 			wantStatus: "needs-choice", wantLog: logUnlogged},
@@ -1295,7 +1319,8 @@ func TestScanProfileWindowReadsATripOfTwoLegsFromTheLog(t *testing.T) {
 					t.Fatalf("want the one trip, scanned, under the first leg (list arrived: %t): %v", arrived, legs)
 				}
 				day := daysByDate(t, legs[0]["scan"].(map[string]any))[date]
-				if day["status"] != tc.wantStatus || day["log"] != string(tc.wantLog) {
+				if day["status"] != tc.wantStatus || day["log"] != string(tc.wantLog) ||
+					(tc.wantStatus == "unknown" && !strings.HasPrefix(fmt.Sprint(day["reason"]), "no booked first train named")) {
 					t.Errorf("want %s, %s: %v", tc.wantStatus, tc.wantLog, day)
 				}
 				var want []string
@@ -1348,7 +1373,7 @@ func TestScanProfileListsTheDelayTheLogKeeps(t *testing.T) {
 	for _, order := range [][2]route{{nl, fr}, {fr, nl}} {
 		d := profileDeps(t, nil)
 		withCatalog(t, d, fixturePoints(t))
-		mustRun(t, onRoute(nl, "log", "confirm", "--date", date), d, 0)
+		mustRun(t, append(onRoute(nl, "log", "confirm", "--date", date), "--train", "S32 1706"), d, 0)
 		args := onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
 		mustRun(t, onRoute(order[1], append(args, "--leg", "second")...), d, 0)
 		d.Fetch = func(u string, headers map[string]string) (*Response, error) {
@@ -1380,8 +1405,8 @@ func TestScanProfileReadsTheLegsOfATripDateByDate(t *testing.T) {
 	for _, order := range [][2]route{{nl, fr}, {fr, nl}} {
 		d := profileDeps(t, nil)
 		withCatalog(t, d, fixturePoints(t))
-		args := onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first")
-		mustRun(t, onRoute(order[1], append(args, "--leg", "second")...), d, 0)
+		args := append(onRoute(order[0], "profile", "add", "--name", "p", "--ticket", "flex", "--leg", "first"), "--train", "S32 1706")
+		mustRun(t, append(onRoute(order[1], append(args, "--leg", "second")...), "--train", "S32 1706"), d, 0)
 		d.Fetch = func(u string, headers map[string]string) (*Response, error) {
 			for name, date := range down {
 				if strings.Contains(u, name) && strings.Contains(u, date) {
@@ -1459,7 +1484,7 @@ func TestIngestNeverDependsOnTheLog(t *testing.T) {
 		},
 		"newer": func(t *testing.T, d Deps) {
 			mustRun(t, onRoute(claimNL, "log", "skip", "--date", claimDate), d, 0)
-			sqlRows(t, d, "PRAGMA user_version = 4")
+			sqlRows(t, d, fmt.Sprintf("PRAGMA user_version = %d", logSchemaVersion+1))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1489,7 +1514,7 @@ func TestFailedIngestLeavesTheLogAlone(t *testing.T) {
 		t.Errorf("%v: schema %s, log %s", doc, userVersion(t, d), after.diff(before))
 	}
 	mustRun(t, []string{"ingest", "--month", "2026-09", "--file", filepath.Join(fixturesDir(t), "infrabel/monthly-202609.csv")}, d, 0)
-	if got := userVersion(t, d); got != "3" {
+	if got := userVersion(t, d); got != fmt.Sprint(logSchemaVersion) {
 		t.Errorf("after an ingest that stored the month: schema %s", got)
 	}
 }
@@ -1522,7 +1547,7 @@ func TestUnloggedScanBorrowsTheLatestNamesOfItsRoute(t *testing.T) {
 	const early, late, scanned = "2026-09-01", "2026-12-01", "2026-11-03"
 	v3 := func(t *testing.T, d Deps) {
 		seedRows(t, d, loggedRow(early, berchemNL, logConfirmed, earlyAt), loggedRow(late, berchemFR, logConfirmed, lateAt),
-			scannedRow(berchemNL, earlyAt, scanRecord{date: scanned, delayMinutes: ptr(61), definite: true, reached: true}))
+			scannedRow(berchemNL, earlyAt, scanRecord{date: scanned, delayMinutes: ptr(61), definite: true, reached: true, train: seedTrain, rulesVersion: rulesVersion, trainSource: trainFromProfile}))
 		withCatalog(t, d, fixturePoints(t))
 	}
 	for name, build := range map[string]func(*testing.T, Deps){

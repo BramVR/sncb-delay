@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-12-04",
     "from": "Puurs",
@@ -10,7 +10,19 @@ exit 0
     "ticket": "season",
     "priceEur": 10,
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "delay certificate",
+      "trains": {
+        "S322567": {
+          "arrivalDelay": 0
+        },
+        "IC4238": {
+          "arrivalDelay": 35,
+          "departureDelay": 0
+        }
+      }
+    }
   },
   "planned": {
     "basis": "irail",
@@ -106,9 +118,11 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
+      "no booked first train named: the plan starts on S32 2567, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
       "the computed arrival (19:13) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04"
     ],
     "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --train FIRSTTRAIN` and rerun.",
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for L 2867, IC 3416."
     ]
   },

@@ -13,6 +13,7 @@ type scanQuery struct {
 	From        string           `json:"from"`
 	To          string           `json:"to"`
 	Dep         string           `json:"dep,omitempty"`
+	Train       string           `json:"train,omitempty"` // a profile leg's booked first train, for its --dep
 	Window      *departureWindow `json:"window,omitempty"`
 	Since       string           `json:"since"`
 	Until       string           `json:"until"`
@@ -244,7 +245,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
 		}
-		cq := checkQuery{date, q.From, q.To, q.Dep, q.Ticket, q.Price, q.MinTransfer, false, nil}
+		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.MinTransfer, false, nil}
 		d := scannedDate{date: date}
 		var err error
 		if q.Window != nil {
@@ -289,16 +290,26 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
 			default:
-				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds})
+				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, c.check.Query.Train, c.check.RulesVersion, c.check.Query.TrainSource})
 			}
 		}
 	}
 	// A late train is not a trip taken: each day says what the traveller logged for it.
-	statuses, err := scanLog(ctx.catalog, routes, utcISO(ctx.now()), q.Since, q.Until)
+	logged, err := scanLog(ctx, routes, utcISO(ctx.now()), q.Since, q.Until)
 	if err != nil {
 		return nil, err
 	}
-	return scanReport(q, dates, func(r route, date string) logStatus { return statusOn(statuses[r.key()], date) }, ctx), nil
+	return scanReport(q, dates, logged, ctx), nil
+}
+
+// trainMoved: the travel log changed between the check reading the trip's train and scan reading the
+// log it labels the day with, so the check measured another train than the trip's now (staleTrain). The
+// row it saves keeps the check's train, so later reads see it as stale too.
+func trainMoved(c *CheckOutput, entry logEntry) string {
+	if stale := staleTrain(&entry, c.Query.Train, c.Query.TrainSource); stale != "" {
+		return stale + ": the log changed while scan ran"
+	}
+	return ""
 }
 
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
@@ -310,9 +321,9 @@ func (q scanQuery) anchor() route {
 	return route{q.From, q.To, q.Dep}
 }
 
-// scanReport is the scan document for what the checks found on each date; logged is the travel-log
-// status of a trip, a route on a date.
-func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) logStatus, ctx *checkContext) *scanOutput {
+// scanReport is the scan document for what the checks found on each date; logged is the travel log as
+// saved with the scan.
+func scanReport(q scanQuery, dates []scannedDate, logged loggedTrips, ctx *checkContext) *scanOutput {
 	anchor := q.anchor()
 	days := []ScanDay{}
 	claims := []scanClaim{}
@@ -322,7 +333,17 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 	for _, d := range dates {
 		var day ScanDay
 		for i := range d.cands {
-			d.cands[i].log = logged(route{q.From, q.To, d.cands[i].dep}, d.date)
+			c := &d.cands[i]
+			r := route{q.From, q.To, c.dep}
+			entry := logged.entry(r, d.date)
+			c.log = entry.Status
+			// Before any candidate is projected, counted or resolved: a check of a train the log no longer
+			// names settles nothing.
+			if c.check != nil {
+				if moved := trainMoved(c.check, entry); moved != "" {
+					c.check, c.err = nil, cliError("train_moved", moved, KV{"nextSteps", []string{"rerun `" + scanCommand(d.date, r, ctx.storeFlag) + "`: its check plans on the train logged now"}})
+				}
+			}
 		}
 		resolved := resolveWindow(d.windowChecks)
 		if q.Window == nil && len(d.cands) == 1 {
@@ -332,7 +353,7 @@ func scanReport(q scanQuery, dates []scannedDate, logged func(route, string) log
 		switch {
 		case d.none != nil:
 			day = errorDay(d.date, d.none, ctx.now())
-			day.Log = logged(anchor, d.date)
+			day.Log = logged.entry(anchor, d.date).Status
 		case resolved == nil:
 			day = needsChoiceDay(q, d.date, d.windowChecks, ctx.storeFlag)
 		case resolved.err != nil:

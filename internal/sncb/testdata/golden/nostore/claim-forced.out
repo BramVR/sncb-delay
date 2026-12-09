@@ -2,7 +2,7 @@ exit 0
 {
   "schema": "sncb-delay/claim@1",
   "submit": "manual: log in to My NMBS and paste these values",
-  "warning": "forced: delay of 15 min is below 60; the result is not definite: the computed arrival (18:53) assumes L 2867, IC 3416 ran on time: no actual time for them on 2026-12-04",
+  "warning": "forced: delay of 50 min is below 60",
   "form": {
     "travelDate": "2026-12-04",
     "from": "Puurs",
@@ -15,11 +15,10 @@ exit 0
     ],
     "trainsTaken": [
       "S32 2567",
-      "L 2867",
-      "IC 3416"
+      "IC 4238"
     ],
-    "actualArrival": "18:53",
-    "delayMinutes": 15,
+    "actualArrival": "19:28",
+    "delayMinutes": 50,
     "ticketType": "flex",
     "track": "occasional-long-delay",
     "claimDeadline": "2027-03-04",

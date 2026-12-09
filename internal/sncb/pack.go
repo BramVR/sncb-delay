@@ -1,7 +1,6 @@
 package sncb
 
 import (
-	"bytes"
 	"cmp"
 	"fmt"
 	"slices"
@@ -188,59 +187,24 @@ func checkCommand(date string, r route, ticket string, minTransfer float64, stor
 	return cmd + storeOption(storeFlag)
 }
 
-// packForm runs check on a confirmed 60+ trip and puts its JSON through claim's parser and gate. It
-// returns claim's form, or the reasons claim would refuse and what settles them.
-func packForm(t packTrip, ticket string, minTransfer float64, store string, ctx *checkContext) (*ClaimForm, []string, string, error) {
-	rerun := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, ctx.storeFlag) + "`"
-	out, err := checkTrip(checkQuery{t.date, t.route.from, t.route.to, t.route.dep, ticket, nil, minTransfer, false, nil}, ctx)
-	if err != nil {
-		ce, ok := asCliError(err, "")
-		if !ok {
-			return nil, nil, "", err
-		}
-		return nil, []string{ce.Message}, rerun + " and follow its advice", nil
-	}
-	var doc bytes.Buffer
-	if err := writeJSON(&doc, out, "  "); err != nil {
-		return nil, nil, "", err
-	}
-	c, err := parseCheck(doc.String())
-	if err != nil {
-		return nil, nil, "", err
-	}
-	why, _, err := claimRefusal(c, store, ctx.storeFlag)
+// packForm reruns check on a confirmed 60+ trip, as claim does (claimRecheck). It returns claim's form,
+// or the reasons claim would refuse and what settles them.
+func packForm(t packTrip, ticket string, minTransfer float64, storeFlag *string, rerun func(date string, r route) (recheck, error)) (*ClaimForm, []string, string, error) {
+	r, err := rerun(t.date, t.route)
+	again := "rerun `" + checkCommand(t.date, t.route, ticket, minTransfer, storeFlag) + "`"
 	switch {
 	case err != nil:
 		return nil, nil, "", err
-	case len(why) == 0:
-		form := claimForm(c)
-		if t.train != "" && !namesTrain(form, t.train) {
-			return nil, []string{fmt.Sprintf("the travel log names train %s, which is neither in the check's planned trains (%s) nor in its trains taken (%s)",
-					t.train, trainList(form.Trains), trainList(form.TrainsTaken))},
-				rerun + " and compare its trains with the one taken; if the log names the wrong train, run `" +
-					logCommand("confirm", t.date, t.route, ctx.storeFlag) + " --train TRAIN` with the train taken, then rerun claim pack", nil
-		}
-		return &form, nil, "", nil
-	case c.definite:
-		return nil, why, "", nil
-	case len(out.Certainty.NextSteps) > 0:
-		return nil, why, strings.Join(out.Certainty.NextSteps, " "), nil
+	case len(r.why) == 0:
+		return &r.form, nil, "", nil
+	case r.out == nil:
+		return nil, r.why, again + " and follow its advice", nil
+	case r.out.Certainty.Definite:
+		return nil, r.why, "", nil
+	case len(r.steps) > 0:
+		return nil, r.why, strings.Join(r.steps, " "), nil
 	}
-	return nil, why, rerun + " and follow its certainty.nextSteps", nil
-}
-
-// namesTrain reports whether the form's planned trains or trains taken hold train, compared without
-// case and with whitespace collapsed.
-func namesTrain(form ClaimForm, train string) bool {
-	norm := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
-	return slices.ContainsFunc(slices.Concat(form.Trains, form.TrainsTaken), func(s string) bool { return norm(s) == norm(train) })
-}
-
-func trainList(trains []string) string {
-	if len(trains) == 0 {
-		return "none"
-	}
-	return strings.Join(trains, " -> ")
+	return nil, r.why, again + " and follow its certainty.nextSteps", nil
 }
 
 func packChecklist(ticket string) []string {
@@ -326,7 +290,17 @@ func runClaimPack(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx := d.context(storeFlag)
+	// Every trip the pack forms or counts is rerun at claim time, once, on its current named train.
+	ctx, rechecks := d.context(storeFlag), map[string]recheck{}
+	rerun := func(date string, r route) (recheck, error) {
+		key := date + "\x1f" + r.key()
+		if got, ok := rechecks[key]; ok {
+			return got, nil
+		}
+		got, err := claimRecheck(checkQuery{date: date, from: r.from, to: r.to, dep: r.dep, ticket: pack.Ticket, minTransfer: minTransfer}, ctx)
+		rechecks[key] = got
+		return got, err
+	}
 	for _, t := range trips {
 		skip := packSkip{Date: t.date, From: t.route.from, To: t.route.to, Dep: t.route.dep, Leg: t.leg, Track: trackLongDelay, Log: t.status}
 		scan := "rerun `" + scanCommand(t.date, t.route, storeFlag) + "` and follow its nextStep"
@@ -343,7 +317,7 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		case !t.reached: // confirmed, its scan not settled
 			skip.Reasons, skip.NextStep = []string{"the scan result is not definite, so the delay may still reach 60 minutes"}, scan
 		default:
-			form, why, next, err := packForm(t, pack.Ticket, minTransfer, store, ctx)
+			form, why, next, err := packForm(t, pack.Ticket, minTransfer, storeFlag, rerun)
 			if err != nil {
 				return nil, err
 			}
@@ -369,10 +343,25 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		} else if err != nil {
 			return nil, err
 		}
-		r, err := computeTally(l, c, legs, since, until, today, storeFlag)
+		trips, err := tallyTrips(l, c, legs, since, until)
 		if err != nil {
 			return nil, err
 		}
+		// Rerun before the 30-minute cut: a trip saved under it may reach it on its current train.
+		for i, t := range trips {
+			if !t.scanned || t.Log != logConfirmed {
+				continue
+			}
+			r, err := rerun(t.Date, t.route())
+			if err != nil {
+				return nil, err
+			}
+			trips[i].Certainty, trips[i].DelayMinutes, trips[i].DelaySeconds, trips[i].actualArrival = definiteOnly{false}, nil, nil, nil
+			if r.out != nil {
+				trips[i].Certainty, trips[i].DelayMinutes, trips[i].DelaySeconds, trips[i].actualArrival = definiteOnly{r.out.Certainty.Definite}, r.out.DelayMinutes, r.out.DelaySeconds, r.out.ActualArrival
+			}
+		}
+		r := computeTally(trips, since, until, today, storeFlag)
 		pack.Frequent = &packFrequent{c.from, c.to, r, "sncb-delay tally --profile " + p.Name + " --since " + since + " --until " + until + storeOption(storeFlag)}
 	}
 	pack.Checklist = packChecklist(pack.Ticket)

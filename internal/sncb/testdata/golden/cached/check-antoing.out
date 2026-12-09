@@ -1,12 +1,14 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-09-04",
     "from": "Antoing",
     "to": "Blaton",
     "dep": "09:33",
+    "train": "L 4881",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
     "offline": false
@@ -173,6 +175,7 @@ exit 0
   ],
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv).",
-    "Official arrival 10:46:14 against planned 09:46:00: 60 min 14 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+    "Official arrival 10:46:14 against planned 09:46:00: 60 min 14 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "Planned on L 4881, the train --train names: of the connections departing at 09:33, the earliest planned arrival that starts on it."
   ]
 }

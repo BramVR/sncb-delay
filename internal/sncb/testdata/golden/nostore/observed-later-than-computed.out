@@ -1,15 +1,22 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-10-25",
     "from": "Puurs",
     "to": "Antwerpen-Berchem",
     "dep": "00:10",
+    "train": "S32 2599",
+    "trainSource": "flag",
     "ticket": "flex",
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {},
+      "observedArrival": "02:10"
+    }
   },
   "planned": {
     "basis": "irail",
@@ -140,6 +147,7 @@ exit 0
     }
   ],
   "notes": [
-    "Observed arrival 02:10:00 (--delay/--observed-arrival flags) is later than the computed arrival 01:30:00, which is used."
+    "Observed arrival 02:10:00 (--delay/--observed-arrival flags) is later than the computed arrival 01:30:00, which is used.",
+    "Planned on S32 2599, the train --train names: of the connections departing at 00:10, the earliest planned arrival that starts on it."
   ]
 }

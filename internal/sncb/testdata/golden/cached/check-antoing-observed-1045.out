@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "query": {
     "date": "2026-09-04",
     "from": "Antoing",
@@ -9,7 +9,12 @@ exit 0
     "dep": "09:33",
     "ticket": "flex",
     "minTransfer": 2,
-    "offline": false
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {},
+      "observedArrival": "10:45"
+    }
   },
   "planned": {
     "basis": "irail-timetable",
@@ -97,9 +102,11 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
+      "no booked first train named: the plan starts on L 4881, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
       "the observed arrival 10:45 (--delay/--observed-arrival flags) matches no train: the trains taken arrive at 11:28:37 (102 min late), and the observed 59 min is in another delay band"
     ],
     "nextSteps": [
+      "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-09-04 --from Antoing --to Blaton --dep 09:33 --train FIRSTTRAIN` and rerun.",
       "Check the minute you arrived and rerun, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun check with --delay \"TRAIN=MIN\" for the train you took instead of an observed arrival."
     ]
   },

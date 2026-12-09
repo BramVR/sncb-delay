@@ -20,7 +20,7 @@ The NL page says "minstens 10 vertragingen van minimum 30 minuten" (at least 10 
 
 With `--ticket season`, `check` reports both tracks. One check can only say whether this trip counts as one qualifying delay. The filing window it prints assumes this trip is the first qualifying delay.
 
-`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket season`
+`sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket season`
 
 Excerpt: the compensation field
 
@@ -75,6 +75,8 @@ Excerpt: the compensation field
 - `bestWindow`: the most qualifying dates inside one 6-month window, and its first date.
 - `reached`: `true`, `false`, or `null` when unknown days could still complete the count.
 - It counts only the scanned departure. Other delayed trips on the same route count too, so scan your other usual departures as well, and run `tally` to count them together.
+
+The scan measures a date only once you name the first train on your ticket: log each trip with `log confirm --train`, or give the profile leg its `--train`. A date with no named first train is `unknown` and never counts. The example logs 5 to 7 October with their first train first.
 
 **A late train in the data is not proof you rode it.** A claim needs that you made that trip with a valid ticket. `scan` lists the dates this train ran late, not the trips you took: confirm each date before claiming. The output repeats this in `caveat`.
 

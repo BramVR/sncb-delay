@@ -133,14 +133,14 @@
         <li>Je dient die aanvraag in tussen <span data-fact="filing-opens-months">6</span> en <span data-fact="filing-closes-months">9</span> maanden na de eerste vertraging.</li>
         <li>Geen compensatie als zowel je heen- als je terugreis vertraging had en er minder dan 2 uur zat tussen je aankomst op de heenreis en je vertrek op de terugreis. <code>sncb-delay</code> controleert dat niet.</li>
       </ul>
-      <p><code>sncb-delay scan</code> telt de vertragingen van één vertrekuur over een periode. Een late trein in de gegevens bewijst niet dat jij erop zat: bevestig elke datum voor je een aanvraag indient. Meer uitleg op de <a href="../season-ticket/" hreflang="en">Engelstalige pagina over abonnementen</a>.</p>
+      <p><code>sncb-delay scan</code> telt de vertragingen van één vertrekuur over een periode. Een late trein in de gegevens bewijst niet dat jij erop zat: bevestig elke datum voor je een aanvraag indient, met de eerste trein op je vervoerbewijs (<code>log confirm --train</code>). Zonder die trein blijft een datum onbekend. Meer uitleg op de <a href="../season-ticket/" hreflang="en">Engelstalige pagina over abonnementen</a>.</p>
     </section>
 
     <section id="voorbeeld" aria-labelledby="voorbeeld-h">
       <h2 id="voorbeeld-h">Echte uitvoer</h2>
       <p>Een voorbeeldtraject, Puurs naar Turnhout om 17:06 op 2026-10-07: het traject waarop de testgegevens zijn opgenomen. S32 2567 stopte die dag niet in Puurs. De tool koos het snelste haalbare alternatief, S32 2367 en IC 4239, dat 60 min 24 s te laat in Turnhout aankwam. De tool toont de velden van het formulier in het Engels:</p>
       <figure class="term">
-        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --ticket flex | sncb-delay claim --format text</code></div>
+        <div class="term-bar"><code data-fact="cmd-claim-2026-10-07">sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim --format text</code></div>
         <pre tabindex="0" aria-label="Uitvoer van sncb-delay claim" data-example="claim-2026-10-07">My NMBS compensation form values (this tool never logs in or submits):
 travelDate: 2026-10-07
 from: Puurs

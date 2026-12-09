@@ -168,10 +168,16 @@ type certificateTrip struct {
 	scanned, definite bool
 	ticket            string // the profile's ticket and price, so a rerun check reports its tracks
 	price             *float64
+	legTrain          string // the profile leg's booked first train, "" for none
 }
 
 func (t *certificateTrip) fromProfile(p profile, leg string) {
 	t.item.Profile, t.item.Leg, t.ticket, t.price = p.Name, leg, p.Ticket, p.Price
+	for _, l := range p.Legs {
+		if l.ID == leg {
+			t.legTrain = l.Train
+		}
+	}
 }
 
 // certificateTrips gathers the trips on dates in [from, to]: each profile leg on the weekdays its
@@ -261,10 +267,9 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 	items := []certificateItem{}
 	for _, t := range trips {
 		day := coverage[t.item.Date]
-		// A definite scan settles the trip only when it is provably the trip's train. A trip with no logged
-		// train is, in check and claim alike, the minute's planned connection (the earliest planned arrival
-		// among trains leaving then), which is what the scan measured. A logged train may be another one
-		// leaving that minute, and a saved scan names no train to compare.
+		// A definite scan planned on a named booked first train (storedScan.settled). One a profile leg named
+		// settles the trip. For a logged train its row keeps no trains taken, so it does not show the
+		// traveller rode that plan rather than an alternative check adopted (#55): it settles nothing.
 		unmatched := t.definite && len(t.item.Trains) > 0
 		// The spring-forward hour never happens, so no train left then and check rejects the time,
 		// whichever source (profile, log confirm, scan) named it.
@@ -296,7 +301,7 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		check := "no check of this trip in the travel log"
 		switch {
 		case unmatched:
-			check = fmt.Sprintf("its definite check in the travel log names no train, so it does not show that it covers %s, the train you logged", train)
+			check = fmt.Sprintf("its definite check in the travel log planned on %s, the train you logged, but the saved row does not show that the trains taken match the planned trains", train)
 		case t.scanned:
 			check = "its check in the travel log is not definite"
 		}
@@ -312,27 +317,32 @@ func certificateItems(trips []*certificateTrip, coverage map[string]coverageDay,
 		if t.price != nil {
 			command += " --price " + numString(*t.price)
 		}
+		// check plans on the logged train; without one it is definite only on the booked first train (#57).
+		named := command
+		if len(it.Trains) == 0 {
+			named += flagArg(" --train", cmp.Or(t.legTrain, "FIRSTTRAIN"))
+		}
 		// The traveller's train, logged or read from the ticket, is settled or measured only by a check
-		// planned on it: with two trains leaving one minute, check plans on the earliest arrival, and when it
-		// adopts an alternative (trainsTaken differ from the plan) nothing says the traveller rode it.
+		// planned on it: check plans on the logged train, and when it adopts an alternative (trainsTaken
+		// differ from the plan) nothing says the traveller rode it.
 		settles := "it is definite with trainsTaken equal to its planned trains (planned.legs[].train), which include " + train
-		rerun := "Then run `" + command + storeArg + "`; if its planned trains include " + train + ", run"
+		rerun := "Then run `" + named + storeArg + "`; if its planned trains include " + train + ", run"
 		otherwise := "; if not, its plan is not your journey, so the certificate is your proof"
 		switch {
 		case unmatched:
-			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` first: if %s, no certificate is needed.", command, storeArg, settles))
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s` first: if %s, no certificate is needed.", named, storeArg, settles))
 		case day.State == dayPresent:
 			scanHint := ""
 			if it.Profile != "" && len(it.Trains) == 0 {
 				scanHint = " (or scan the profile)"
 			}
-			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s`%s first: if %s, no certificate is needed.", command, storeArg, scanHint, settles))
+			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Run `%s%s`%s first: if %s, no certificate is needed.", named, storeArg, scanHint, settles))
 		case len(it.Trains) == 0:
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("Find the train you took on your ticket or in your journey planner. `%s%s` names the planned trains, but only a plan with planned.basis irail-timetable is the timetable's; one derived from Infrabel may name another train.", command, storeArg))
 		}
 		it.NextSteps = append(it.NextSteps,
 			fmt.Sprintf("Get the delay certificate at %s for %s, %s, by about %s.", delayCertificateURL, it.Date, train, it.LastDay),
-			fmt.Sprintf("%s `%s --actuals FILE%s` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values%s.", rerun, command, storeArg, otherwise))
+			fmt.Sprintf("%s `%s --actuals FILE%s` (or --delay \"TRAIN=MIN\" or --observed-arrival HH:MM) with its values%s.", rerun, named, storeArg, otherwise))
 		if ingest != "" {
 			it.NextSteps = append(it.NextSteps, fmt.Sprintf("`%s` also gives official actuals for %s.", ingest, it.Date))
 		}

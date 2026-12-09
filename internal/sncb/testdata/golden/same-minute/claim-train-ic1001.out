@@ -1,0 +1,17 @@
+exit 0
+My NMBS compensation form values (this tool never logs in or submits):
+travelDate: 2026-12-01
+from: Antwerpen-Berchem
+to: Lier
+plannedDeparture: 08:00
+plannedArrival: 08:30
+trains: IC 1001
+trainsTaken: IC 1002
+actualArrival: 09:32
+delayMinutes: 62
+ticketType: single
+track: occasional-long-delay
+claimDeadline: 2027-03-01
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+submit: manual: log in to My NMBS and paste these values

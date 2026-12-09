@@ -24,7 +24,7 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 	defer l.close()
 	var scans []scanRecord
 	for _, date := range dates {
-		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60))}
+		rec := scanRecord{date, ptr(delay), true, delay >= longDelayMinutes, nil, ptr(int64(delay * 60)), seedTrain, rulesVersion, trainFromProfile}
 		if arrival != "" {
 			rec.actualArrival = ptr(toIso(brusselsToEpochSeconds(date, arrival) * 1000))
 		}
@@ -36,6 +36,23 @@ func seedTrips(t *testing.T, d Deps, r route, status logStatus, delay int, arriv
 		}
 	}
 	if err := l.saveScans(r, scanAttempts{checked: scans}, "2026-12-06T08:00:00.000Z"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// seedTrain is the train a seeded scan planned on: a profile leg's, which stands while the travel log
+// names none (staleTrain), so a seeded definite scan settles its trip.
+const seedTrain = "IC1"
+
+// seedScan saves rec as a scan of r saves its check of one date.
+func seedScan(t *testing.T, d Deps, r route, rec scanRecord) {
+	t.Helper()
+	l, err := openLog(d.StoreDir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	if err := l.saveScans(r, scanAttempts{checked: []scanRecord{rec}}, "2026-12-06T08:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -68,18 +85,19 @@ func tally(t *testing.T, d Deps, extra ...string) map[string]any {
 	return mustRun(t, append(append([]string{"tally"}, corridorA...), extra...), d, 0)
 }
 
-// Acceptance 1 and 2 on the recorded October 2026 data: Puurs → Turnhout 17:06 is definite on
-// 2026-10-05 (1 min), 10-06 (59 min, arrival 19:37:48) and 10-07 (60 min, 19:38:24). The return
+// Acceptance 1 and 2 on the recorded October 2026 data: Puurs → Turnhout 17:06, logged with its first
+// train S32 2567, is definite on 2026-10-05 (1 min), 10-06 (59 min, arrival 19:37:48) and 10-07 (60 min,
+// 19:38:24). The return
 // Turnhout → Puurs 19:21 has no recorded iRail answer and no direct train in the Infrabel slice, so
 // every scan date is unknown, saved as not definite. No 30+ minute return delay exists in the fixtures.
 func TestTallyRealCorridorBothDirections(t *testing.T) {
 	d := octoberDeps(t)
-	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
-	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, backTrip...), d, 0)
 	for _, date := range []string{"2026-10-05", "2026-10-06", "2026-10-07"} {
-		mustRun(t, append([]string{"log", "confirm", "--date", date}, fixtureTrip...), d, 0)
+		mustRun(t, append([]string{"log", "confirm", "--date", date, "--train", "S32 2567"}, fixtureTrip...), d, 0)
 		mustRun(t, append([]string{"log", "confirm", "--date", date}, backTrip...), d, 0)
 	}
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, fixtureTrip...), d, 0)
+	mustRun(t, append([]string{"scan", "--since", "2026-10-05", "--until", "2026-10-07"}, backTrip...), d, 0)
 	doc := tally(t, d, "--since", "2026-10-01", "--until", "2026-10-31")
 	// Each outward arrives after its confirmed 19:21 return was due, and follows the previous day's
 	// 19:21, whose arrival is unknown. Those returns were never scanned, so each pair is unsettled and
@@ -432,12 +450,14 @@ func TestTallyProfile(t *testing.T) {
 	}
 }
 
+// A schema-1 row is read, but it predates the train a scan planned on (schema 4): it counts once rescanned.
 func TestTallyReadsSchemaOneLog(t *testing.T) {
 	d := deadlinesDeps(t, "2026-12-07")
 	writeLogV1(t, d.StoreDir)
 	doc := tally(t, d)
-	q := listOf(t, doc, "qualifying")
-	if len(q) != 1 || q[0]["date"] != "2026-10-07" || q[0]["delayMinutes"] != 60.0 || q[0]["delaySeconds"] != nil {
+	u := listOf(t, doc, "unknown")
+	if len(listOf(t, doc, "qualifying")) != 0 || len(u) != 1 || u[0]["date"] != "2026-10-07" || u[0]["delayMinutes"] != 60.0 || u[0]["delaySeconds"] != nil ||
+		u[0]["reason"] != "the scan result is not definite" {
 		t.Fatalf("schema-1 row: %v", doc)
 	}
 	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 {

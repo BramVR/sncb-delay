@@ -1,0 +1,87 @@
+exit 0
+{
+  "schema": "sncb-delay/scan@1",
+  "query": {
+    "from": "Antwerpen-Berchem",
+    "to": "Lier",
+    "dep": "08:00",
+    "since": "2026-12-01",
+    "until": "2026-12-01",
+    "weekdays": [
+      "sun",
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat"
+    ],
+    "ticket": "single",
+    "minTransfer": 2
+  },
+  "caveat": "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming.",
+  "summary": {
+    "dates": 1,
+    "delayed": 1,
+    "delayed60": 0,
+    "ok": 0,
+    "unknown": 0,
+    "noDeparture": 0,
+    "log": {
+      "confirmed": 1,
+      "skipped": 0,
+      "unlogged": 0
+    }
+  },
+  "claims": [],
+  "frequentDelays": {
+    "appliesToTicket": false,
+    "thresholdMinutes": 30,
+    "requiredDelays": 10,
+    "windowMonths": 6,
+    "count": 1,
+    "dates": [
+      "2026-12-01"
+    ],
+    "bestWindow": {
+      "count": 1,
+      "first": "2026-12-01"
+    },
+    "reached": false,
+    "conditions": [
+      "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+      "50% of the journey price per qualifying delay.",
+      "File between 6 and 9 months after the first qualifying delay.",
+      "A single check only tells whether this trip counts as one qualifying delay."
+    ],
+    "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
+    "note": "Counts only this departure; other delayed trips on the same route count too."
+  },
+  "days": [
+    {
+      "date": "2026-12-01",
+      "weekday": "tue",
+      "delayMinutes": 52,
+      "delaySeconds": 3120,
+      "plannedArrival": "08:40",
+      "actualArrival": "09:32",
+      "trainsTaken": [
+        "IC 1002"
+      ],
+      "basis": "irail-timetable",
+      "status": "delayed",
+      "log": "confirmed",
+      "reached60": false
+    }
+  ],
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    {
+      "data": "Infrabel open data (https://opendata.infrabel.be): punctuality history and operational points",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data, attribution appreciated"
+    }
+  ]
+}
