@@ -302,7 +302,6 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 	return scanReport(q, dates, logged, ctx), nil
 }
 
-
 // anchor is the route a day without a departure reads the travel log at: --dep, or the window's
 // start, as scan without a window does.
 func (q scanQuery) anchor() route {
