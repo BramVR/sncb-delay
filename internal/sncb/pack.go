@@ -347,8 +347,9 @@ func runClaimPack(args []string, d Deps) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		// Rerun before the 30-minute cut: a trip saved under it may reach it on its current train.
 		for i, t := range trips {
-			if class, _ := classifyTally(t); !t.scanned || t.Log != logConfirmed || class == notCounted {
+			if !t.scanned || t.Log != logConfirmed {
 				continue
 			}
 			r, err := rerun(t.Date, t.route())

@@ -296,6 +296,35 @@ func TestPackUnsettledPairs(t *testing.T) {
 	}
 }
 
+// The pack reruns every confirmed, scanned trip of the corridor before it counts, not only those saved
+// at 30+. Ten outward delays count, but the 2026-04-10 return was scanned on another train at 25 minutes;
+// its leg now names IC 2001, 45 late and leaving 50 minutes after that outward arrived, so the pair is
+// excluded and nine remain. SYNTHETIC: made-up days and replies; seeded scan rows.
+func TestPackRerunsTripsSavedBelowThreshold(t *testing.T) {
+	out, back := route{ttTrip.from, ttTrip.to, "08:00"}, route{ttTrip.to, ttTrip.from, "09:55"}
+	var dates []string
+	days := map[string][]ttRide{}
+	for day := "2026-04-01"; day <= "2026-04-10"; day = addDays(day, 1) {
+		dates = append(dates, day)
+		days[day] = []ttRide{ttLeg("IC 1001", out.from, out.to, "08:00", "08:30", 35*60)}
+	}
+	days["2026-04-10"] = append(days["2026-04-10"], ttLeg("IC 2001", back.from, back.to, "09:55", "10:25", 45*60))
+	d := synDays(t, ttDeps(t), days)
+	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season",
+		"--leg", "home", "--from", out.from, "--to", out.to, "--dep", out.dep, "--train", "IC 1001",
+		"--leg", "back", "--from", back.from, "--to", back.to, "--dep", back.dep, "--train", "IC 2001"}, d, 0)
+	seedTrips(t, d, out, logConfirmed, 35, "09:05:00", dates...)
+	seedTrips(t, d, back, logConfirmed, 25, "10:20:00", "2026-04-10")
+
+	f := mustRun(t, []string{"claim", "pack", "--profile", "commute"}, d, 0)["frequent"].(map[string]any)
+	if f["reached"] == true || f["count"] != 9.0 || f["filingWindows"] != nil {
+		t.Fatalf("frequent: %v", f)
+	}
+	if text := mustText(t, d, "claim", "pack", "--profile", "commute", "--format", "text"); !strings.Contains(text, "\ncount: 9\n") || strings.Contains(text, "filingWindow:") {
+		t.Errorf("text:\n%s", text)
+	}
+}
+
 // Acceptance 3: an unconfirmed 60+ trip and a confirmed trip whose scan is not definite are only skipped.
 func TestPackSkipsUnconfirmedAndUncertain(t *testing.T) {
 	d := octoberDeps(t)
