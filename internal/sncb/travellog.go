@@ -713,7 +713,7 @@ func (l *travelLog) saveScans(scans []routeScan, at, since, until string) (logge
 			return &logView{tx: tx, version: logSchemaVersion, ids: l.catalog.stations().pinned(pins), sourced: true, legTrains: read}, err
 		}
 		for _, s := range scans {
-			if err := saveScan(tx, l, view, s, at); err != nil {
+			if err := l.saveScan(tx, view, s, at); err != nil {
 				return err
 			}
 		}
@@ -728,8 +728,8 @@ func (l *travelLog) saveScans(scans []routeScan, at, since, until string) (logge
 	return out, err
 }
 
-// saveScan records one route of a scan in the transaction saveScans holds.
-func saveScan(tx *sql.Tx, l *travelLog, view func() (*logView, error), s routeScan, at string) error {
+// saveScan records one route of a scan in the transaction saveScans holds, view reading it.
+func (l *travelLog) saveScan(tx *sql.Tx, view func() (*logView, error), s routeScan, at string) error {
 	a := s.attempts
 	if len(a.checked)+len(a.unresolved) == 0 {
 		return nil

@@ -71,7 +71,6 @@ func currentTrain(date, id string, entries []logEntry, legs []legTrain, ids stat
 	if now.name == "" {
 		now = legsTrain(on)
 	}
-	now.maybe = maybe
 	for _, m := range maybe {
 		if now.name != "" && trainKey(m.train) != trainKey(now.name) {
 			who := "the travel log"
@@ -81,6 +80,7 @@ func currentTrain(date, id string, entries []logEntry, legs []legTrain, ids stat
 			return namedTrain{conflict: fmt.Sprintf("%s names %s for this trip, and %s", who, now.name, m), maybe: append(maybe, maybeTrain{now.name, who})}
 		}
 	}
+	now.maybe = maybe
 	return now
 }
 
