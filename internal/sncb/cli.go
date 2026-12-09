@@ -462,7 +462,8 @@ type savedCheck struct {
 	departure    string
 	arrival      string
 	actual       *string
-	train        string // query.train: the booked first train check planned on, "" for none
+	train        string    // query.train: the booked first train check planned on, "" for none
+	first        [2]string // the plan's first leg: its train and vehicleId ("" when absent)
 }
 
 var isoInstant = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$`)
@@ -517,8 +518,8 @@ func touchesRepeatedHour(fromMs, toMs int64) bool {
 // certaintyOf: a document is judged as check computed it, plus what its rules could not see. Before
 // rulesVersion 4 check planned on the earliest arrival among the trains leaving --dep, and nothing in the
 // document says which train the traveller was booked on. From 4 on only a check planned on a named booked
-// first train (query.train) is definite, so an edited one without it is not. Either way claim --force
-// still overrides.
+// first train (query.train) is definite, so an edited one without it, or whose plan does not start on it
+// (as startsOn compares them), is not. Either way claim --force still overrides.
 func (s savedCheck) certaintyOf() (any, bool, []string) {
 	certainty, definite, reasons := s.legacyCertainty()
 	why := fmt.Sprintf("the saved check predates rulesVersion %d, when check began to plan on the booked first train: the plan may not be the traveller's train; rerun check", trainRulesVersion)
@@ -526,6 +527,8 @@ func (s savedCheck) certaintyOf() (any, bool, []string) {
 	case s.rulesVersion == nil || *s.rulesVersion < trainRulesVersion:
 	case s.train == "" && definite:
 		why = "the saved check names no booked first train (query.train); rerun check with --train FIRSTTRAIN"
+	case definite && !isTrain(s.first[0], s.first[1], s.train):
+		why = fmt.Sprintf("the saved check's plan starts on %s, not on %s, the booked first train it names (query.train); rerun check", s.first[0], s.train)
 	default:
 		return certainty, definite, reasons
 	}
@@ -727,6 +730,8 @@ func parseCheck(text string) (claimable, error) {
 		c.trains = append(c.trains, train)
 		if i == 0 {
 			c.from = from
+			vehicle, _ := str(l, "vehicleId") // optional: a check before vehicleId still reads
+			saved.first = [2]string{train, vehicle}
 		}
 		c.to = to
 	}

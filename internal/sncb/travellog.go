@@ -88,8 +88,9 @@ PRAGMA user_version = 4;`,
 }
 
 // hasTrainSource reports whether the file's scanned table has train_source; only a version 4 file an
-// unreleased build of #57 wrote lacks it. Those builds planned a scan only on a train the travel log
-// named, so a row of theirs reads as named by the log.
+// unreleased build of #57 wrote (with a sightings table) lacks it. Those builds judged a plan by the
+// trains seen leaving its minute, not by a named booked first train alone, so a row of theirs is read
+// as predating version 4: it settles nothing until rescanned.
 func hasTrainSource(q interface {
 	QueryRow(string, ...any) *sql.Row
 }) (bool, error) {
@@ -98,12 +99,14 @@ func hasTrainSource(q interface {
 	return n > 0, err
 }
 
-// repairDevLayout brings such a file to the released version 4: the column, and no sightings table.
+// repairDevLayout brings such a file to the released version 4: the column, no sightings table, and its
+// rows' rules unknown, as it is read before the repair.
 func repairDevLayout(tx *sql.Tx) error {
 	if ok, err := hasTrainSource(tx); err != nil || ok {
 		return err
 	}
 	_, err := tx.Exec(`ALTER TABLE scanned ADD COLUMN train_source TEXT;
+UPDATE scanned SET rules_version = NULL;
 DROP TABLE IF EXISTS sightings;`)
 	return err
 }
@@ -698,7 +701,7 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 		for _, s := range a.checked {
 			_, err := tx.Exec(`INSERT INTO scanned (date, route, `+scanColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET `+scanUpdate+`
-WHERE `+measuredIn("excluded")+` OR NOT `+measuredIn("scanned"),
+WHERE `+measuredIn("excluded")+` OR NOT `+measuredIn("scanned")+` OR COALESCE(scanned.rules_version, 0) < `+strconv.Itoa(trainRulesVersion),
 				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion, nullable(s.trainSource))
 			if err != nil {
 				return err
@@ -821,8 +824,8 @@ func latestDatesQuery(version int) string {
 
 func scansQuery(version int, sourced bool, since, until string) (string, []any) {
 	cols := "actual_arrival, delay_seconds, COALESCE(typed, route), train, rules_version, train_source"
-	if !sourced {
-		cols = "actual_arrival, delay_seconds, COALESCE(typed, route), train, rules_version, NULL"
+	if !sourced { // an unreleased build's version 4: read as repairDevLayout leaves it
+		cols = "actual_arrival, delay_seconds, COALESCE(typed, route), train, NULL, NULL"
 	}
 	const none = ", NULL, NULL, NULL"
 	switch version {
@@ -919,7 +922,7 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &s.scannedAt, &arrival, &seconds, &s.typed, &train, &version, &source); err != nil {
 			return nil, err
 		}
-		s.train, s.rulesVersion, s.trainSource = train.String, int(version.Int64), cmp.Or(source.String, trainFromLog)
+		s.train, s.rulesVersion, s.trainSource = train.String, int(version.Int64), source.String
 		if delay.Valid {
 			s.delayMinutes = ptr(int(delay.Int64))
 		}

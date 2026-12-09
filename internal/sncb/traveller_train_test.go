@@ -572,8 +572,9 @@ func devLayoutV4(t *testing.T, d Deps) {
 }
 
 // A travel log an unreleased build of #57 wrote (schema 4 with sightings, no train_source) reads as it
-// is, its scans named by the log as those builds named them; the first write brings it to schema 4 as
-// released.
+// is, writing nothing, its scans settling nothing: those builds judged a plan by the trains seen leaving
+// its minute. The first write brings it to schema 4 as released, its rows' rules unknown, and a rescan
+// settles the trip on the train logged.
 func TestDevBuildSchema4LogOpens(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
@@ -587,21 +588,21 @@ func TestDevBuildSchema4LogOpens(t *testing.T) {
 		check := entriesOf(t, mustRun(t, append([]string{"log", "show"}, dates...), d, 0))[0]["check"].(map[string]any)
 		return check["certainty"].(map[string]any)["definite"].(bool), check["delayMinutes"]
 	}
-	if definite, delay := row(); !definite || delay != 52.0 {
+	if definite, delay := row(); definite || delay != 52.0 {
 		t.Errorf("read as written: definite %v, delay %v", definite, delay)
 	}
 	if got := sqlRows(t, d, "SELECT name FROM sqlite_master WHERE name = 'sightings'"); len(got) != 1 {
 		t.Fatalf("a read wrote the log: %v", got)
 	}
-	mustRun(t, confirm, d, 0) // the log no longer names IC 1002: the scan it named settles nothing
+	mustRun(t, append(confirm, "--train", "IC 1002"), d, 0)
 	if definite, _ := row(); definite {
-		t.Errorf("IC 1002 no longer logged: definite %v", definite)
+		t.Errorf("repaired, not rescanned: definite %v", definite)
 	}
 	if got := sqlRows(t, d, "SELECT name FROM sqlite_master WHERE name = 'sightings'"); len(got) != 0 || userVersion(t, d) != "4" ||
-		len(sqlRows(t, d, "SELECT 1 FROM pragma_table_info('scanned') WHERE name = 'train_source'")) != 1 {
+		len(sqlRows(t, d, "SELECT 1 FROM pragma_table_info('scanned') WHERE name = 'train_source'")) != 1 ||
+		!reflect.DeepEqual(sqlRows(t, d, "SELECT COALESCE(rules_version, 'NULL') FROM scanned"), []string{"NULL"}) {
 		t.Errorf("after a write: sightings %v, schema %s", got, userVersion(t, d))
 	}
-	mustRun(t, append(confirm, "--train", "IC 1002"), d, 0)
 	mustRun(t, onRoute(ttTrip, "scan", "--since", ttDate, "--until", ttDate), d, 0)
 	if definite, delay := row(); !definite || delay != 52.0 {
 		t.Errorf("rescanned: definite %v, delay %v", definite, delay)

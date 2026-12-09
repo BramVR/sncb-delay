@@ -298,12 +298,16 @@ func departingAt(q checkQuery, journeys []Journey) []Journey {
 // --delay keys (IC 1001 and L 1001 are two trains); an Infrabel run by its number, as the day matches
 // iRail's labels to its runs (S1 1001 is run 1001, which Infrabel labels S 1001).
 func startsOn(j Journey, train string) bool {
-	first := j.Legs[0]
-	if run, ok := strings.CutPrefix(first.VehicleID, "infrabel:"); ok {
+	return isTrain(j.Legs[0].Train, j.Legs[0].VehicleID, train)
+}
+
+// isTrain reports whether the train a leg names (label, vehicleID) is train, as startsOn compares them.
+func isTrain(label, vehicleID, train string) bool {
+	if run, ok := strings.CutPrefix(vehicleID, "infrabel:"); ok {
 		number, ok := trainNumber(train)
 		return ok && number == run
 	}
-	return trainKey(first.Train) == trainKey(train)
+	return trainKey(label) == trainKey(train)
 }
 
 // choosePlan is the earliest planned arrival among journeys, per UTC offset, the first listed on a tie:
