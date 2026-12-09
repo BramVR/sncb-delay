@@ -976,8 +976,9 @@ type claimable struct {
 	certainty                any // as read, for the refusal details
 	definite                 bool
 	reasons                  []string
-	trip                     *route // the query as the traveller gave it, for the travel log; nil when the document lacks it
-	train, trainSource       string // query.train and query.trainSource: the train check planned on, and what named it
+	trip                     *route     // the query as the traveller gave it, for the travel log; nil when the document lacks it
+	train, trainSource       string     // query.train and query.trainSource: the train check planned on, and what named it
+	pins                     stationIDs // what the document's iRail plan says the trip's stations are (stationPins)
 }
 
 type ClaimForm struct {
@@ -1026,5 +1027,5 @@ func (c *CheckOutput) claimable() claimable {
 		}
 	}
 	legs := c.Planned.Legs
-	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons, nil, c.Query.Train, c.Query.TrainSource}
+	return claimable{c.Query.Date, c.Planned.Departure, c.Planned.Arrival, trainsOf(legs), legs[0].From.Station.Name, legs[len(legs)-1].To.Station.Name, c.ActualArrival, delay, c.TrainsTaken, c.Compensation.Ticket, reached, deadline, c.Certainty, c.Certainty.Definite, c.Certainty.Reasons, nil, c.Query.Train, c.Query.TrainSource, nil}
 }

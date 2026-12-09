@@ -1,6 +1,7 @@
 package sncb
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"math"
@@ -720,6 +721,7 @@ func parseCheck(text string) (claimable, error) {
 		return claimable{}, invalid
 	}
 	saved.departure, saved.arrival = c.departure, c.arrival
+	var first, last StationRef
 	for i, l := range legList {
 		train, ok1 := str(l, "train")
 		from, ok2 := str(l, "from", "station", "name")
@@ -732,8 +734,12 @@ func parseCheck(text string) (claimable, error) {
 			c.from = from
 			vehicle, _ := str(l, "vehicleId") // optional: a check before vehicleId still reads
 			saved.first = [2]string{train, vehicle}
+			first.ID, _ = str(l, "from", "station", "id")
+			first.Name = from
 		}
 		c.to = to
+		last.ID, _ = str(l, "to", "station", "id")
+		last.Name = to
 	}
 	if s, isString := actual.(string); hasActual && isString {
 		if _, ok := parseInstant(s); !ok {
@@ -780,6 +786,9 @@ func parseCheck(text string) (claimable, error) {
 		}
 	}
 	saved.train = c.train
+	if c.trip != nil && saved.basis != nil {
+		c.pins = stationPins(*saved.basis, c.trip.from, c.trip.to, first, last)
+	}
 	c.certainty, c.definite, c.reasons = saved.certaintyOf()
 	return c, nil
 }
@@ -877,6 +886,7 @@ func runClaim(args []string, d Deps) (any, error) {
 func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logStatus, error) {
 	reason, status := "", logStatus("")
 	var now namedTrain
+	unmatched := "" // entries and legs that may be the trip under another name (unreconciled)
 	hasLog := false
 	if c.trip != nil {
 		stations := &catalog{store: store}
@@ -889,18 +899,26 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 			return nil, "", err
 		}
 		var entry *logEntry
+		entries := []logEntry{}
 		if l != nil {
 			defer l.close()
 			hasLog = true
+			l.learn(c.pins)
 			if entry, err = l.trip(c.date, *c.trip); err != nil {
 				return nil, "", err
 			}
 			if reason, status, err = claimLogReason(l, storeFlag, c.date, *c.trip, entry); err != nil {
 				return nil, "", err
 			}
+			if entries, err = l.entries(c.date, c.date); err != nil {
+				return nil, "", err
+			}
 		}
-		ids := logStations(l, stations)
+		ids := logStations(l, stations).learned(c.pins)
 		now = currentTrain(entry, legs, ids, ids.routeID(*c.trip))
+		if others := unreconciled(entries, legs, ids, *c.trip, c.train, c.trainSource); len(others) > 0 {
+			unmatched = fmt.Sprintf("%s may be this trip under another name of a station, and nothing identifies that station (no station list, and no scan under that name), so the train it names may not be %s", strings.Join(others, "; "), cmp.Or(c.train, "the one the check planned on"))
+		}
 	}
 	// What names the trip's train now, against the train c planned on, makes c not definite.
 	notDefinite := func(why, step string) {
@@ -910,6 +928,8 @@ func claimRefusal(c *claimable, store string, storeFlag *string) ([]string, logS
 		c.certainty = Obj{{"definite", false}, {"reasons", c.reasons}, {"nextSteps", append(slices.Clone(list), step)}}
 	}
 	switch stale := staleTrain(now, c.train, c.trainSource); {
+	case unmatched != "":
+		notDefinite(unmatched+"; rerun check", fmt.Sprintf("Run sncb-delay ingest for the station list, or scan that trip on %s so the travel log learns its stations, then claim again; or log the trip again under the names this check used.", c.date))
 	case stale == "":
 	case !hasLog && c.trainSource == trainFromLog && now.name == "":
 		notDefinite(fmt.Sprintf("the check read %s from a travel log, and this store has none, so nothing names it for this trip now; rerun check", c.train),

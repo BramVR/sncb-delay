@@ -151,3 +151,63 @@ func TestWindowCheckHoldsItsCandidateToTheTrainNamedNow(t *testing.T) {
 		t.Errorf("leg: %v", leg)
 	}
 }
+
+// A store with no station list (iRail only). IC 1001 is logged and checked as Antwerpen-Berchem (62),
+// then corrected to IC 1002 under the French name, Anvers-Berchem. Nothing identifies Anvers-Berchem
+// yet, so claim cannot tell whether that entry is the trip and refuses the IC 1001 check. A scan as
+// Anvers-Berchem pins both names to the station iRail answered with: the two entries are one trip,
+// IC 1002's, so claim refuses the IC 1001 check as stale and a fresh check plans on IC 1002.
+func TestAStationsOtherNameJoinsByItsIRailStation(t *testing.T) {
+	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
+	d := ttIrail(depsAt(t, profileDeps(t, nil), "2026-12-06T09:00:00+01:00"), func(string) []any {
+		return []any{ttConnection(ic1001), ttConnection(ic1002)}
+	})
+	alias := route{"Anvers-Berchem", ttTrip.to, ttTrip.dep}
+	confirm := func(r route, train string) {
+		mustRun(t, append(onRoute(r, "log", "confirm", "--date", ttDate), "--train", train), d, 0)
+	}
+	claim := func(saved string) (int, string) {
+		d.ReadInput = func(string) (string, error) { return saved, nil }
+		code, doc := runCLI(t, []string{"claim"}, d)
+		return code, errorMessage(doc)
+	}
+
+	confirm(ttTrip, "IC 1001")
+	_, doc, saved := ttCheck(t, d, ttTrip)
+	if definite, _ := certaintyOfDoc(doc); !definite || doc["delayMinutes"] != 62.0 {
+		t.Fatalf("check on the logged IC 1001: %v", doc)
+	}
+	if code, message := claim(saved); code != 0 {
+		t.Fatalf("claim before the correction: exit %d %s", code, message)
+	}
+	d = depsAt(t, d, "2026-12-07T09:00:00+01:00")
+	confirm(alias, "IC 1002")
+	if code, message := claim(saved); code != 3 || !strings.Contains(message, "the travel log's confirmed Anvers-Berchem -> Lier at 08:00 may be this trip under another name of a station") {
+		t.Errorf("claim after the correction under the French name: exit %d %s", code, message)
+	}
+
+	mustRun(t, onRoute(alias, "scan", "--since", ttDate, "--until", ttDate), d, 0)
+	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || entries[0]["train"] != "IC 1002" {
+		t.Errorf("log show after the scan: %v", entries)
+	}
+	if code, message := claim(saved); code != 3 || !strings.Contains(message, "the travel log now names IC 1002 for this trip, not IC 1001") {
+		t.Errorf("claim after the scan: exit %d %s", code, message)
+	}
+	if _, fresh, _ := ttCheck(t, d, ttTrip); fresh["delayMinutes"] != 52.0 || fresh["query"].(map[string]any)["train"] != "IC 1002" {
+		t.Errorf("fresh check as Antwerpen-Berchem: %v %v", fresh["delayMinutes"], fresh["query"])
+	}
+
+	// The station list arrives: the iRail station becomes its point at the next write, rows and pins
+	// alike, and the trip stays one.
+	withCatalog(t, d, fixturePoints(t))
+	confirm(alias, "IC 1002")
+	if got := sqlRows(t, d, "SELECT DISTINCT route FROM trips UNION SELECT DISTINCT route FROM scanned"); !reflect.DeepEqual(got, []string{"PTCAR:139|PTCAR:732|08:00"}) {
+		t.Errorf("routes after the station list: %v", got)
+	}
+	if got := sqlRows(t, d, "SELECT name FROM stations WHERE point LIKE 'IRAIL:%'"); len(got) != 0 {
+		t.Errorf("iRail pins left: %v", got)
+	}
+	if entries := entriesOf(t, mustRun(t, []string{"log", "show"}, d, 0)); len(entries) != 1 || entries[0]["train"] != "IC 1002" {
+		t.Errorf("log show with the station list: %v", entries)
+	}
+}

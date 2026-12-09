@@ -2,6 +2,7 @@ package sncb
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -290,6 +291,11 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
 			default:
+				legs := c.check.Planned.Legs
+				if a.pins == nil {
+					a.pins = stationIDs{}
+				}
+				maps.Copy(a.pins, stationPins(c.check.Planned.Basis, q.From, q.To, legs[0].From.Station, legs[len(legs)-1].To.Station))
 				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, c.check.Query.Train, c.check.RulesVersion, c.check.Query.TrainSource})
 			}
 		}

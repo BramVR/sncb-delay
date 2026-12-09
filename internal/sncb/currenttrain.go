@@ -112,3 +112,60 @@ func staleTrain(now namedTrain, train, source string) string {
 	}
 	return ""
 }
+
+// stationPins are what an iRail plan says a trip's stations are: the names asked (from, to) and the
+// names iRail answered with, each to the station its reply named (irailTag). A plan from Infrabel's
+// planned times names points the catalog knows already, so it pins nothing.
+func stationPins(basis, from, to string, first, last StationRef) stationIDs {
+	if basis != "irail" && basis != "irail-timetable" {
+		return nil
+	}
+	out := stationIDs{}
+	for _, p := range []struct{ name, id string }{{from, first.ID}, {first.Name, first.ID}, {to, last.ID}, {last.Name, last.ID}} {
+		if name := normalizeStation(p.name); name != "" && p.id != "" {
+			out[name] = irailTag + p.id
+		}
+	}
+	return out
+}
+
+// unreconciled describes each travel log entry and profile leg at the trip's date and minute that
+// may be the trip under another name: none of its stations is known to differ from the trip's, and one
+// is a spelling nothing identifies (no catalog point, no iRail pin), so nothing says whether it is the
+// trip. It returns those that matter for a check of train named by source: every one when the travel
+// log or a profile leg named the train, else those naming another train.
+func unreconciled(entries []logEntry, legs []legTrain, ids stationIDs, r route, train, source string) []string {
+	trip := strings.Split(ids.routeID(r), "\x1f")
+	maybe := func(id string) bool {
+		parts := strings.Split(id, "\x1f")
+		if len(parts) != 3 || parts[2] != trip[2] || id == strings.Join(trip, "\x1f") {
+			return false
+		}
+		unknown := false
+		for i := range 2 {
+			if parts[i] == trip[i] {
+				continue
+			}
+			if identified(parts[i]) && identified(trip[i]) {
+				return false
+			}
+			unknown = true
+		}
+		return unknown
+	}
+	matters := func(named string) bool {
+		return source == trainFromLog || source == trainFromProfile || (named != "" && trainKey(named) != trainKey(train))
+	}
+	var out []string
+	for _, e := range entries {
+		if maybe(e.route) && matters(e.Train) {
+			out = append(out, fmt.Sprintf("the travel log's %s %s -> %s at %s", e.Status, e.From, e.To, e.Dep))
+		}
+	}
+	for _, l := range legs {
+		if maybe(ids.routeID(l.route)) && matters(l.train) {
+			out = append(out, fmt.Sprintf("profile %s leg %s (%s -> %s at %s)", l.profile, l.leg, l.route.from, l.route.to, l.route.dep))
+		}
+	}
+	return out
+}
