@@ -236,6 +236,47 @@ exit 0
     "L 2867",
     "IC 3416"
   ],
+  "certificates": [
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-10-15",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-22",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "L 2867",
+      "number": "2867",
+      "date": "2026-10-15",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-22",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 3416",
+      "number": "3416",
+      "date": "2026-10-15",
+      "from": "Lier",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-22",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [
@@ -269,6 +310,7 @@ exit 0
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "S32 2567 arrival at Antwerpen-Berchem: manual 15 min late (17:57:00) replaces the official 17:49:21 (--delay/--observed-arrival flags).",
-    "Manual actuals on a cached date only adjust trains the alternative search already found on official times; a train the official times rule out is never added back."
+    "Manual actuals on a cached date only adjust trains the alternative search already found on official times; a train the official times rule out is never added back.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-15 could be requested until 2026-10-22 and no longer can be."
   ]
 }

@@ -82,6 +82,21 @@ exit 0
   "fastestAlternative": null,
   "fasterIfOnTime": null,
   "trainsTaken": [],
+  "certificates": [
+    {
+      "train": "S1 1974",
+      "number": "1974",
+      "date": "2026-10-25",
+      "from": "Hove",
+      "to": "Antwerpen-Centraal",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-11-01",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [
@@ -115,6 +130,7 @@ exit 0
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "Actual arrival delay unknown for: S1 1974.",
-    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed."
+    "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-25 could be requested until 2026-11-01 and no longer can be."
   ]
 }

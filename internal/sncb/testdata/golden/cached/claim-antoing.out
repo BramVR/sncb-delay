@@ -21,5 +21,20 @@ exit 0
     "claimDeadline": "2026-12-04",
     "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
     "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
-  }
+  },
+  "certificates": [
+    {
+      "train": "L 4882",
+      "number": "4882",
+      "date": "2026-09-04",
+      "from": "Antoing",
+      "to": "Blaton",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-09-11",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ]
 }

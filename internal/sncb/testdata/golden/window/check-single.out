@@ -140,6 +140,34 @@ exit 0
     "S32 2568",
     "IC 4239"
   ],
+  "certificates": [
+    {
+      "train": "S32 2568",
+      "number": "2568",
+      "date": "2026-10-15",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-22",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4239",
+      "number": "4239",
+      "date": "2026-10-15",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-22",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [
@@ -171,6 +199,7 @@ exit 0
     }
   ],
   "notes": [
-    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv)."
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-15 could be requested until 2026-10-22 and no longer can be."
   ]
 }

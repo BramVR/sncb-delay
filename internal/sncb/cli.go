@@ -726,6 +726,10 @@ func runClaim(args []string, d Deps) (any, error) {
 		}
 	}
 
+	// A trip the travel log marks as skipped was not taken: no certificate proves a ride on it.
+	if r.out != nil && r.logged == logSkipped {
+		r.out.Certificates = []Certificate{}
+	}
 	if len(r.why) > 0 && (!f.bools["force"] || r.out == nil) {
 		var actual, delay any
 		certainty := Certainty{false, r.why, r.steps}
@@ -738,6 +742,9 @@ func runClaim(args []string, d Deps) (any, error) {
 			message += "; pass --force to print the values anyway"
 		}
 		e := cliError("claim_not_eligible", message, KV{"actualArrival", actual}, KV{"delayMinutes", delay}, KV{"certainty", certainty})
+		if r.out != nil {
+			e.Details = append(e.Details, KV{"certificates", r.out.Certificates})
+		}
 		if r.logged != "" {
 			e.Details = append(e.Details, KV{"log", r.logged})
 		}
@@ -749,6 +756,9 @@ func runClaim(args []string, d Deps) (any, error) {
 			}
 			for _, s := range certainty.NextSteps {
 				lines = append(lines, "nextStep: "+oneLine(s))
+			}
+			if r.out != nil {
+				lines = append(lines, certificateLines(r.out.Certificates)...)
 			}
 			if r.logged != "" {
 				lines = append(lines, "log: "+string(r.logged))
@@ -767,13 +777,14 @@ func runClaim(args []string, d Deps) (any, error) {
 		if warning != "" {
 			out = append(out, KV{"warning", warning})
 		}
-		return append(out, KV{"form", r.form}), nil
+		return append(out, KV{"form", r.form}, KV{"certificates", r.out.Certificates}), nil
 	}
 	lines := []string{"My NMBS compensation form values (this tool never logs in or submits):"}
 	if warning != "" {
 		lines = append(lines, "WARNING: "+warning)
 	}
 	lines = append(lines, formLines(r.form)...)
+	lines = append(lines, certificateLines(r.out.Certificates)...)
 	lines = append(lines, "submit: "+submit)
 	return strings.Join(lines, "\n") + "\n", nil
 }

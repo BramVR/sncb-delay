@@ -283,6 +283,62 @@ exit 0
     "delaySeconds": 3598,
     "sameBand": false
   },
+  "certificates": [
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-12-04",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual",
+        "timetable"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4318",
+      "number": "4318",
+      "date": "2026-12-04",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual",
+        "timetable"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 3416",
+      "number": "3416",
+      "date": "2026-12-04",
+      "from": "Lier",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4239",
+      "number": "4239",
+      "date": "2026-12-04",
+      "from": "Lier",
+      "to": "Turnhout",
+      "views": [
+        "timetable"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "flex",
     "tracks": [

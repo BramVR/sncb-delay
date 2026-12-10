@@ -100,6 +100,21 @@ exit 0
   "trainsTaken": [
     "IC 2810"
   ],
+  "certificates": [
+    {
+      "train": "IC 2810",
+      "number": "2810",
+      "date": "2026-09-09",
+      "from": "Gent-Sint-Pieters",
+      "to": "Brussel-Noord",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-09-16",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [
@@ -131,6 +146,7 @@ exit 0
     }
   ],
   "notes": [
-    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv)."
+    "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv).",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-09-09 could be requested until 2026-09-16 and no longer can be."
   ]
 }

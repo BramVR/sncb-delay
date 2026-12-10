@@ -93,6 +93,11 @@ var verdicts = []struct {
 	{name: "yesterday advice gone", step: "cached/check-no-day-advice", got: replace("\"Infrabel publishes",
 		"\"Run `sncb-delay ingest --yesterday` to load official Infrabel actuals for yesterday, then rerun. Infrabel publishes"), today: later, want: "CLOCK"},
 
+	{name: "certificate request-by passed since the golden clock", step: "derived/check-derived-other-first-train", got: certificatePassed, today: later, want: "CLOCK"},
+	{name: "certificate request-by passed on the golden date", step: "derived/check-derived-other-first-train", got: certificatePassed, today: golden, want: "DIFF"},
+	{name: "certificate line passed since the golden clock", step: "nostore/claim-text", got: replace(", request by 2026-12-11\n", ", request by 2026-12-11 has passed: the tool looks up delays only 7 days back\n"), today: later, want: "CLOCK"},
+	{name: "certificate moved to another train", step: "derived/check-derived-other-first-train", got: replace(`"number": "9201"`, `"number": "9202"`), today: later, want: "DIFF"},
+
 	{name: "check without recorded iRail", step: "nostore/check-realtime", got: irailError, want: "NEEDS-HTTP"},
 	{name: "claim reruns check without recorded iRail", step: "nostore/claim-eligible", got: func(string) string {
 		return "exit 3\n{\n  \"error\": {\n    \"code\": \"claim_not_eligible\",\n    \"message\": \"not claiming: iRail request failed: " + proxyRefused + "\"\n  }\n}\n"
@@ -217,4 +222,11 @@ func loggedAtAs(value string) func(string) string {
 // irailError is what check prints when the dead proxy refuses its iRail request.
 func irailError(string) string {
 	return "exit 1\n{\n  \"error\": {\n    \"code\": \"irail_error\",\n    \"message\": \"iRail request failed: " + proxyRefused + "\",\n    \"url\": \"https://api.irail.be/v1/connections/\"\n  }\n}\n"
+}
+
+// certificatePassed is the golden check as a run after its certificates' requestBy prints it.
+func certificatePassed(want string) string {
+	last := "the earliest planned arrival that starts on it.\""
+	return strings.ReplaceAll(strings.ReplaceAll(want, `"pastRequestBy": false`, `"pastRequestBy": true`), last+"\n",
+		last+",\n    \"The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-12-02 could be requested until 2026-12-09 and no longer can be.\"\n")
 }

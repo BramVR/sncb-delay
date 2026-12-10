@@ -275,6 +275,34 @@ Excerpt: a few top-level fields of the output
     "S32 2367",
     "IC 4239"
   ],
+  "certificates": [
+    {
+      "train": "S32 2367",
+      "number": "2367",
+      "date": "2026-10-07",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-14",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4239",
+      "number": "4239",
+      "date": "2026-10-07",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-14",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "flex",
     "tracks": [
@@ -327,7 +355,8 @@ Excerpt: a few top-level fields of the output
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
     "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
-    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
+    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-07 could be requested until 2026-10-14 and no longer can be."
   ]
 }
 ```
@@ -352,6 +381,8 @@ track: occasional-long-delay
 claimDeadline: 2027-01-07
 delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
 compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+certificate: 2367 on 2026-10-07, Puurs -> Antwerpen-Berchem (actual), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
+certificate: 4239 on 2026-10-07, Antwerpen-Berchem -> Turnhout (actual), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
 submit: manual: log in to My NMBS and paste these values
 ```
 
@@ -438,7 +469,35 @@ The check for 2026-12-04, run on 2026-12-06 with nothing cached, has no realtime
         "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
         "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
       ]
-    }
+    },
+    "certificates": [
+      {
+        "train": "S32 2567",
+        "number": "2567",
+        "date": "2026-12-04",
+        "from": "Puurs",
+        "to": "Antwerpen-Berchem",
+        "views": [
+          "planned"
+        ],
+        "requestBy": "2026-12-11",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      },
+      {
+        "train": "IC 4238",
+        "number": "4238",
+        "date": "2026-12-04",
+        "from": "Antwerpen-Berchem",
+        "to": "Turnhout",
+        "views": [
+          "planned"
+        ],
+        "requestBy": "2026-12-11",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      }
+    ]
   }
 }
 ```
@@ -694,7 +753,8 @@ Excerpt: the summary and days fields
         "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
         "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
         "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
-        "Planned on S32 2567, the train the travel log (log confirm --train) names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
+        "Planned on S32 2567, the train the travel log (log confirm --train) names: of the connections departing at 17:06, the earliest planned arrival that starts on it.",
+        "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-07 could be requested until 2026-10-14 and no longer can be."
       ]
     }
   ],

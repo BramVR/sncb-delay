@@ -350,9 +350,17 @@ func TestClaimConsultsTheLog(t *testing.T) {
 		!strings.Contains(errorMessage(skipped), "sncb-delay log confirm --date 2026-12-04") {
 		t.Errorf("skipped: %v", skipped)
 	}
+	// A skipped trip was not taken, so neither the refusal nor a forced form lists certificates for it.
+	if certs := skipped["error"].(map[string]any)["certificates"]; !reflect.DeepEqual(certs, []any{}) {
+		t.Errorf("skipped trip lists certificates: %v", certs)
+	}
 	forced := mustRun(t, []string{"claim", "--force"}, d, 0)
-	if w, _ := forced["warning"].(string); !strings.Contains(w, "skipped") || !reflect.DeepEqual(forced["form"], eligible["form"]) {
+	if w, _ := forced["warning"].(string); !strings.Contains(w, "skipped") || !reflect.DeepEqual(forced["form"], eligible["form"]) ||
+		!reflect.DeepEqual(forced["certificates"], []any{}) {
 		t.Errorf("forced: %v", forced)
+	}
+	if certs, _ := eligible["certificates"].([]any); len(certs) == 0 {
+		t.Errorf("one-off claim lists no certificates: %v", eligible["certificates"])
 	}
 
 	mustRun(t, logArgs("confirm", "2026-12-04"), d, 0)

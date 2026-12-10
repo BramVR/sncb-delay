@@ -129,6 +129,21 @@ exit 0
   "trainsTaken": [
     "L 9002"
   ],
+  "certificates": [
+    {
+      "train": "L 9002",
+      "number": "9002",
+      "date": "2026-12-01",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-08",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [

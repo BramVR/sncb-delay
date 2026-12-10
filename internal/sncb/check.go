@@ -98,6 +98,7 @@ type CheckOutput struct {
 	// Timetable is present only when the actual-time route has a feasibleOnlyBecauseLate leg and the
 	// timetable view takes other trains.
 	Timetable    *TimetableView `json:"timetable,omitempty"`
+	Certificates []Certificate  `json:"certificates"`
 	Compensation Compensation   `json:"compensation"`
 	Attribution  []Attribution  `json:"attribution"`
 	Notes        []string       `json:"notes"`
@@ -1064,6 +1065,16 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		tv.SameBand = delayMinutes != nil && tv.DelayMinutes != nil && band(*delayMinutes) == band(*tv.DelayMinutes)
 		out.Timetable = tv
 	}
+	views := []certificateView{{"actual", taken}}
+	if len(taken) == 0 {
+		// No route reaches the destination: the planned trains' certificates give the missing actuals.
+		views = []certificateView{{"planned", planned.Legs}}
+	} else if out.Timetable != nil {
+		views = append(views, certificateView{"timetable", legsTaken(planned, out.Timetable.TrainsTaken, out.Timetable.Alternative)})
+	}
+	var pastNotes []string
+	out.Certificates, pastNotes = certificates(views, localDate(ctx.now()))
+	out.Notes = append(out.Notes, pastNotes...)
 	// An observed arrival later than the computed one decided nothing, whichever instant it names. A tie
 	// counts as deciding: the wall time's other instant could be the earlier one.
 	var deciding *observation

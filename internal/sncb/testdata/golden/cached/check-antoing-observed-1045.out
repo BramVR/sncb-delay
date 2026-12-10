@@ -116,6 +116,21 @@ exit 0
   "trainsTaken": [
     "L 4881"
   ],
+  "certificates": [
+    {
+      "train": "L 4881",
+      "number": "4881",
+      "date": "2026-09-04",
+      "from": "Antoing",
+      "to": "Blaton",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-09-11",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "flex",
     "tracks": [
@@ -168,6 +183,7 @@ exit 0
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv).",
     "Manual actuals on a cached date only adjust trains the alternative search already found on official times; a train the official times rule out is never added back.",
     "Observed arrival 10:45:00 (--delay/--observed-arrival flags) replaces the official 11:28:37 of L 4881 at Blaton.",
-    "Official arrival 10:45:00 against planned 09:46:00: 59 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+    "Official arrival 10:45:00 against planned 09:46:00: 59 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-09-04 could be requested until 2026-09-11 and no longer can be."
   ]
 }

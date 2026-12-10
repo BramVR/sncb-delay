@@ -75,6 +75,7 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
 - When the trip arrives late even without a missed connection, it also searches alternatives from every boarding point (origin and transfers). Only an alternative whose actuals are all known replaces the arrival. A faster option that is on time only per the timetable goes to `fasterIfOnTime` and `notes`; it never lowers the delay on an assumption.
 - `trainsTaken` lists the trains the computed arrival is based on.
 - An alternative's leg whose change is impossible on the timetable and needed its late departure (the previous leg's planned arrival and its actual arrival, each plus `--min-transfer`, are after the leg's planned departure) has `feasibleOnlyBecauseLate: true`: it was caught only because the train left late, which the traveller could not know in advance. A train arriving early onto an on-time one is no such change. The first leg of an alternative is never flagged: it leaves from where the traveller stands. SNCB does not say whether "catchable" means the timetable or actual times, so when the actual-time route has such a leg `check` also takes the fastest alternative with none (on a cached date searched on actual times, changing only where no such leg results; it ignores `--observed-arrival`, which is the actual-time route's). When that takes other trains, `timetable` holds the second view: `alternative`, `trainsTaken`, `actualArrival`, `delayMinutes`, `delaySeconds` (the last three once the journey has finished, as above) and `sameBand` (both delays known and in the same band: under 30, 30-59, 60+). Without `timetable` the two views agree.
+- `certificates` lists the official delay certificates (vertragingsattest) to request, one per train ridden: `train`, `number` (what the certificate tool's train number field takes), `date`, the boarding and alighting stations `from` and `to`, `views` (`actual` for `trainsTaken`, `timetable` for `timetable.trainsTaken`, a train in both lists both; `planned` for the planned trains when no route reaches the destination), `requestBy` and `source` (the certificate tool). The tool looks up delays only up to 7 days back, so `requestBy` is `date` plus 7 days; once today is after it, `pastRequestBy` is `true` and a note says the certificate can no longer be requested. The CLI never opens that page; request each certificate there yourself.
 - iRail delays on stops that have not happened yet are marked `forecast: true` and never count as actuals. A computed arrival that is still in the future keeps `actualArrival` at `null` until the journey has finished.
 - If an actual arrival needed for the planned itinerary is unknown, `actualArrival` is `null`, `actuals.available` is `false`, `certainty` is not definite, and `notes` and `certainty.nextSteps` say how to supply the missing values. Actuals are never guessed.
 - `--price` adds `amount*` fields to the compensation tracks. Without it there is no money in the output.
@@ -196,6 +197,34 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
   "fastestAlternative": null,
   "fasterIfOnTime": null,
   "trainsTaken": [],
+  "certificates": [
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-12-04",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4238",
+      "number": "4238",
+      "date": "2026-12-04",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "flex",
     "tracks": [
@@ -448,6 +477,8 @@ Reads a check result (stdin by default) and prints the values to paste into the 
 
 It refuses with exit 3 when the rerun has no actual arrival, the 60-minute track is not reached, the result is not definite (`certainty.definite: false`, for example no booked first train named; the message lists `certainty.reasons`), the rerun cannot plan the trip (its error, such as `no_matching_train`, becomes the reason), or a scan covered that trip and the travel log does not confirm it (the error adds `log`: `skipped` or `unlogged`); `--force` prints the rerun's values anyway with a `warning` naming every reason, unless the rerun planned nothing. With `--format text` the refusal is plain text too, still exit 3: `error` and `message` lines, then a `reason` and a `nextStep` line for each of `certainty.reasons` and `certainty.nextSteps`, and `log` when the travel log gives one. Other errors print JSON in either format. The document is still validated: one that is not a `check@1` exits 1 with `invalid_check`. One without the route, or one that used manual actuals it does not carry in `query.actuals` (saved by an older version), is refused with the step to pipe a fresh `sncb-delay check ... | sncb-delay claim`.
 
+`claim` adds the rerun's `certificates` (see `check`): next to `form` in JSON, one `certificate:` line each before `submit` in text, and on a refusal whose rerun ran, `error.certificates` or the same lines. Request them and attach them to the claim in My NMBS.
+
 `claim` trusts iRail's reply to match the stations queried, as `scan` does: it reads the log entry of the route its check queried. Not supported: a station list that gives an existing name to another station, after which a claim can read that name as the new station (see [travel log](#travel-log)).
 
 Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --train "S32 2567" --delay "S32 2567=0" --delay "IC 4238=70" --delay "IC 3416=70" --delay "L 2867=0" | sncb-delay claim --format text` (golden `claim-text.out`):
@@ -469,6 +500,8 @@ track: occasional-long-delay
 claimDeadline: 2027-03-04
 delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
 compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+certificate: 2567 on 2026-12-04, Puurs -> Antwerpen-Berchem (actual), request by 2026-12-11
+certificate: 4238 on 2026-12-04, Antwerpen-Berchem -> Turnhout (actual), request by 2026-12-11
 submit: manual: log in to My NMBS and paste these values
 ```
 
@@ -491,7 +524,35 @@ The check above without actuals is refused (golden `claim-unknown-arrival.out`, 
         "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
         "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
       ]
-    }
+    },
+    "certificates": [
+      {
+        "train": "S32 2567",
+        "number": "2567",
+        "date": "2026-12-04",
+        "from": "Puurs",
+        "to": "Antwerpen-Berchem",
+        "views": [
+          "planned"
+        ],
+        "requestBy": "2026-12-11",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      },
+      {
+        "train": "IC 4238",
+        "number": "4238",
+        "date": "2026-12-04",
+        "from": "Antwerpen-Berchem",
+        "to": "Turnhout",
+        "views": [
+          "planned"
+        ],
+        "requestBy": "2026-12-11",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      }
+    ]
   }
 }
 ```

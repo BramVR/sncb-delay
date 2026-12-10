@@ -127,6 +127,7 @@ Every top-level field of each schema. The build checks these lists against the r
 | `fastestAlternative` | The fastest catchable alternative after a missed connection, with `assumedOnTime` trains. |
 | `fasterIfOnTime` | A faster option that is on time only per the timetable; it never lowers the delay. |
 | `trainsTaken` | The trains the computed arrival is based on. |
+| `certificates` | The official delay certificates to request, one per train ridden: `train`, `number`, `date`, `from`, `to`, `views` (`actual`, `timetable` or `planned`), `requestBy` (date + 7 days, as far back as the certificate tool looks), `pastRequestBy` and `source`. The CLI never opens the certificate page. |
 | `compensation` | Ticket type and each track: `reached`, threshold, rate, deadline or filing window, conditions, source. |
 | `attribution` | Data sources and licenses. |
 | `notes` | Human-readable notes, including next steps when data is missing. |
@@ -139,6 +140,7 @@ Every top-level field of each schema. The build checks these lists against the r
 | `submit` | Always manual: the traveller logs in to My NMBS and pastes the values. |
 | `warning` | Only with `--force`: every reason the claim would have been refused. |
 | `form` | The form values: date, stations, planned and actual times, trains, delay, ticket, track, deadline, certificate and info URLs. |
+| `certificates` | The rerun check's `certificates`, to request and attach in My NMBS. |
 
 `sncb-delay check --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06 --train 'S32 2567' --ticket flex | sncb-delay claim`
 
@@ -167,7 +169,35 @@ Every top-level field of each schema. The build checks these lists against the r
     "claimDeadline": "2027-01-07",
     "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
     "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
-  }
+  },
+  "certificates": [
+    {
+      "train": "S32 2367",
+      "number": "2367",
+      "date": "2026-10-07",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-14",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4239",
+      "number": "4239",
+      "date": "2026-10-07",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-14",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ]
 }
 ```
 
@@ -245,7 +275,35 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
         "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
         "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
       ]
-    }
+    },
+    "certificates": [
+      {
+        "train": "S32 2567",
+        "number": "2567",
+        "date": "2026-12-04",
+        "from": "Puurs",
+        "to": "Antwerpen-Berchem",
+        "views": [
+          "planned"
+        ],
+        "requestBy": "2026-12-11",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      },
+      {
+        "train": "IC 4238",
+        "number": "4238",
+        "date": "2026-12-04",
+        "from": "Antwerpen-Berchem",
+        "to": "Turnhout",
+        "views": [
+          "planned"
+        ],
+        "requestBy": "2026-12-11",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      }
+    ]
   }
 }
 ```

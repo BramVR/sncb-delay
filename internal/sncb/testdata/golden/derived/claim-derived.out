@@ -13,6 +13,21 @@ exit 3
       "nextSteps": [
         "Rerun when the iRail timetable has this departure, or get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back)."
       ]
-    }
+    },
+    "certificates": [
+      {
+        "train": "IC 9201",
+        "number": "9201",
+        "date": "2026-12-02",
+        "from": "Antwerpen-Berchem",
+        "to": "Lier",
+        "views": [
+          "actual"
+        ],
+        "requestBy": "2026-12-09",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      }
+    ]
   }
 }

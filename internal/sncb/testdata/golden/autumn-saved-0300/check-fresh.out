@@ -96,6 +96,21 @@ exit 0
   "trainsTaken": [
     "S1 9501"
   ],
+  "certificates": [
+    {
+      "train": "S1 9501",
+      "number": "9501",
+      "date": "2026-10-25",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-11-01",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "flex",
     "tracks": [
@@ -146,6 +161,7 @@ exit 0
   ],
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
-    "Planned on S1 9501, the train --train names: of the connections departing at 03:00, the earliest planned arrival that starts on it."
+    "Planned on S1 9501, the train --train names: of the connections departing at 03:00, the earliest planned arrival that starts on it.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-25 could be requested until 2026-11-01 and no longer can be."
   ]
 }

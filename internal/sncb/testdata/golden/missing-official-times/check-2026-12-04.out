@@ -102,6 +102,21 @@ exit 0
   "trainsTaken": [
     "IC 9001"
   ],
+  "certificates": [
+    {
+      "train": "IC 9001",
+      "number": "9001",
+      "date": "2026-12-04",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [

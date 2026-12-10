@@ -102,6 +102,21 @@ exit 0
   "trainsTaken": [
     "IC 9201"
   ],
+  "certificates": [
+    {
+      "train": "IC 9201",
+      "number": "9201",
+      "date": "2026-12-03",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-10",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [
