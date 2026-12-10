@@ -309,6 +309,12 @@ func runLegs(head Obj, key string, listed []profileLeg, run func(profileLeg) (an
 }
 
 func profileExclusive(f flags, command string, names ...string) error {
+	// A profile has a ticket and a price but nothing that fixes its number of journeys.
+	for _, name := range []string{"season-period", "flex-lines"} {
+		if f.str(name) != nil {
+			return usageError("%s --profile: a profile does not take --%s; run %s without --profile", command, name, command)
+		}
+	}
 	for _, name := range names {
 		if f.str(name) != nil || len(f.lists[name]) > 0 {
 			return usageError("%s --profile: --%s comes from the profile; drop it, or run %s without --profile", command, name, command)
@@ -350,7 +356,7 @@ func checkProfile(f flags, d Deps) (any, error) {
 	}
 	head := Obj{{"schema", "sncb-delay/check-set@1"}, {"profile", p.Name}, {"date", date}}
 	return runLegs(head, "check", p.Legs, func(leg profileLeg) (any, error) {
-		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", p.Ticket, p.Price, minTransfer, f.bools["offline"], nil}
+		q := checkQuery{date, leg.From, leg.To, leg.Dep, "", p.Ticket, p.Price, "", 0, minTransfer, f.bools["offline"], nil}
 		if w := windows[leg.ID]; w != nil {
 			return checkWindow(q, *w, ctx)
 		}
@@ -404,7 +410,7 @@ func scanProfile(f flags, d Deps) (any, error) {
 	// is read from the travel log once all are saved.
 	scans := make([]legScan, len(p.Legs))
 	for i, leg := range p.Legs {
-		q := scanQuery{leg.From, leg.To, leg.Dep, leg.Train, windows[leg.ID], since, until, days, p.Ticket, p.Price, minTransfer}
+		q := scanQuery{leg.From, leg.To, leg.Dep, leg.Train, windows[leg.ID], since, until, days, p.Ticket, p.Price, "", 0, minTransfer}
 		out, err := scan(q, ctx)
 		if _, shown := asCliError(err, ""); err != nil && !shown {
 			return nil, err

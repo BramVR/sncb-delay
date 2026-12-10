@@ -16,7 +16,7 @@
 
 ## How to get to it (user POV)
 
-- `sncb-delay scan --from A --to B (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM) --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--ticket T] [--price EUR]`.
+- `sncb-delay scan --from A --to B (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM) --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays ...] [--ticket T] [--price EUR] [--season-period 1m|3m|12m] [--flex-lines N]`.
 - `sncb-delay scan --profile NAME --since ... --until ... [--weekdays ...] [--window MIN]`.
 
 ## Driving it with sncb.sh

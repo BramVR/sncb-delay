@@ -10,17 +10,19 @@ import (
 var weekdays = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 
 type scanQuery struct {
-	From        string           `json:"from"`
-	To          string           `json:"to"`
-	Dep         string           `json:"dep,omitempty"`
-	Train       string           `json:"train,omitempty"` // a profile leg's booked first train, for its --dep
-	Window      *departureWindow `json:"window,omitempty"`
-	Since       string           `json:"since"`
-	Until       string           `json:"until"`
-	Weekdays    []string         `json:"weekdays"`
-	Ticket      string           `json:"ticket"`
-	Price       *float64         `json:"price,omitempty"`
-	MinTransfer float64          `json:"minTransfer"`
+	From         string           `json:"from"`
+	To           string           `json:"to"`
+	Dep          string           `json:"dep,omitempty"`
+	Train        string           `json:"train,omitempty"` // a profile leg's booked first train, for its --dep
+	Window       *departureWindow `json:"window,omitempty"`
+	Since        string           `json:"since"`
+	Until        string           `json:"until"`
+	Weekdays     []string         `json:"weekdays"`
+	Ticket       string           `json:"ticket"`
+	Price        *float64         `json:"price,omitempty"`
+	SeasonPeriod string           `json:"seasonPeriod,omitempty"`
+	FlexLines    int              `json:"flexLines,omitempty"`
+	MinTransfer  float64          `json:"minTransfer"`
 }
 
 // ScanDay: measured days (delayed, ok) carry the delay fields; unknown and no-departure days a reason.
@@ -245,7 +247,7 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 		if !slices.Contains(q.Weekdays, weekdayOf(date)) {
 			continue
 		}
-		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.MinTransfer, false, nil}
+		cq := checkQuery{date, q.From, q.To, q.Dep, "", q.Ticket, q.Price, q.SeasonPeriod, q.FlexLines, q.MinTransfer, false, nil}
 		d := scannedDate{date: date}
 		var err error
 		if q.Window != nil {

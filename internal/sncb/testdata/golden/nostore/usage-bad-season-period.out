@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "--season-period: expected one of 1m, 3m, 12m"
+  }
+}

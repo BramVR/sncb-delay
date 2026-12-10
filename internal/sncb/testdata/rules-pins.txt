@@ -9,7 +9,10 @@ e863b4cadae4b945 autumn-saved-0302/check-fresh.out
 50436be309ceba91 cached/check-antoing-observed-1045.out
 065596c62c1911c8 cached/check-antoing-observed-1046.out
 6cce55e73ef49142 cached/check-antoing.out
-9ff5eec63a15bcb5 cached/check-cached-60-24.out
+7cada22c219c0062 cached/check-cached-60-24-season-12m.out
+39208d6e65dfa848 cached/check-cached-60-24-season-no-period.out
+3b21442e90fbbb1c cached/check-cached-60-24-single-amount.out
+1c3a896b541e5e04 cached/check-cached-60-24.out
 76173c4c3790f653 cached/check-cached-alternative.out
 10f11b6ab6dddb56 cached/check-cached-canceled-boarding.out
 f2a312e7b5df2fd9 cached/check-cached-computed-beats-observed.out
@@ -22,6 +25,7 @@ f15ea7070b866ec4 cached/check-early-own-train.out
 1b725df52cf6c6a5 cached/check-gent-irail-ic2309-first.out
 1b725df52cf6c6a5 cached/check-gent-irail-ic2810-first.out
 85f4d2622ce73e34 cached/check-no-day-advice.out
+69a8e4f48d25eff8 cached/check-official-2026-10-15-season-no-period.out
 df999044bbe49ed6 cached/check-official-2026-10-15.out
 508412dc1c781f87 cached/check-s1-1974.out
 c42a47ac3143b85c cached/check-station-exact.out
@@ -53,7 +57,7 @@ a1b706e05635c550 nostore/check-observed-only.out
 de5b5cca7ceab408 nostore/check-offline.out
 8ab8714557be4fcd nostore/check-realtime.out
 0af0468eff9a073f nostore/check-season-35.out
-f85b26d37305b08c nostore/check-season-price.out
+26113cdd2b072174 nostore/check-season-price.out
 f97e4af68b463e0e nostore/check-via-lier-15.out
 fa82f988833a0725 nostore/check-yesterday-advice.out
 0de653e2360f5745 nostore/faster-found-then-irail-down.out
@@ -65,10 +69,10 @@ bdab25fb62575510 nostore/observed-nearest-plan.out
 0f71d665f07e647e nostore/observed-past-midnight.out
 5d5112ae97563fff nostore/observed-planned-minute-irail-down.out
 e41996023a16c446 nostore/observed-repeated-hour.out
-bddfab5383e47f95 nostore/price-half-cent.out
-c023d63f5d649a8d nostore/price-huge-hex.out
+850b85069d49c5b0 nostore/price-half-cent.out
+a855f6d94f01143d nostore/price-huge-hex.out
 b05521ee567d5ffd nostore/price-negative-zero.out
-d96d617484918d24 nostore/price-overflow.out
+f3eaad40d7f3e51c nostore/price-overflow.out
 795a73066a49b45d repeated-hour-old-file/check-outside-hour.out
 508412dc1c781f87 repeated-hour-old-file/check-s1-1974.out
 522f5a6e0a1eb72a reroute-missing-departure/check.out

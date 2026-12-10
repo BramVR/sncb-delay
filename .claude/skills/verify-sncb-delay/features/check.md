@@ -20,7 +20,7 @@
 
 ## How to get to it (user POV)
 
-- `sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM [--ticket T] [--price EUR] [...]`.
+- `sncb-delay check --date YYYY-MM-DD --from A --to B --dep HH:MM [--ticket T] [--price EUR] [--season-period 1m|3m|12m] [--flex-lines N] [...]`. `--price` is the ticket as bought; `amountEur` and `amountWorking` follow SNCB's calculator (README "Amounts"), and without the journeys flag a season or flex price gives `amountEur: null` with an `amountNote`.
 - An agent following `skills/sncb-delay/SKILL.md` step "One trip".
 
 ## Driving it with sncb.sh

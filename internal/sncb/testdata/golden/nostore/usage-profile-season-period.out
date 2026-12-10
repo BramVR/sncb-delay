@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "check --profile: a profile does not take --season-period; run check without --profile"
+  }
+}

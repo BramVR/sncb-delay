@@ -16,23 +16,27 @@ type checkQuery struct {
 	date, from, to, dep string
 	train               string // --train: the first train the traveller was booked on
 	ticket              string
-	price               *float64
+	price               *float64 // --price: the price of the ticket as bought
+	seasonPeriod        string   // --season-period, season tickets only
+	flexLines           int      // --flex-lines, flex and student-flex only
 	minTransfer         float64
 	offline             bool
 	manual              *ManualActuals
 }
 
 type QueryOut struct {
-	Date        string   `json:"date"`
-	From        string   `json:"from"`
-	To          string   `json:"to"`
-	Dep         string   `json:"dep"`
-	Train       string   `json:"train,omitempty"`
-	TrainSource string   `json:"trainSource,omitempty"` // what named Train: "flag" (--train), "log" (log confirm --train) or "profile" (a profile leg)
-	Ticket      string   `json:"ticket"`
-	PriceEur    *float64 `json:"priceEur,omitempty"`
-	MinTransfer float64  `json:"minTransfer"`
-	Offline     bool     `json:"offline"`
+	Date         string   `json:"date"`
+	From         string   `json:"from"`
+	To           string   `json:"to"`
+	Dep          string   `json:"dep"`
+	Train        string   `json:"train,omitempty"`
+	TrainSource  string   `json:"trainSource,omitempty"` // what named Train: "flag" (--train), "log" (log confirm --train) or "profile" (a profile leg)
+	Ticket       string   `json:"ticket"`
+	PriceEur     *float64 `json:"priceEur,omitempty"`
+	SeasonPeriod string   `json:"seasonPeriod,omitempty"`
+	FlexLines    int      `json:"flexLines,omitempty"`
+	MinTransfer  float64  `json:"minTransfer"`
+	Offline      bool     `json:"offline"`
 	// Actuals are the manual actuals (--actuals, --delay, --observed-arrival) as an --actuals file.
 	Actuals *ManualActuals `json:"actuals,omitempty"`
 }
@@ -1013,7 +1017,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	}
 	if day != nil && finished && ev.DelaySeconds != nil {
 		var thresholds []int
-		for _, t := range compensation(q.ticket, nil, q.date, nil).Tracks {
+		for _, t := range compensation(q.ticket, nil, q.date, fare{}).Tracks {
 			thresholds = append(thresholds, t.ThresholdMinutes)
 		}
 		if note := nearThreshold(ev.PlannedArrival, *ev.ActualArrival, *ev.DelaySeconds, thresholds); note != "" {
@@ -1039,7 +1043,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	out := &CheckOutput{
 		Schema:             "sncb-delay/check@1",
 		RulesVersion:       rulesVersion,
-		Query:              QueryOut{q.date, q.from, q.to, q.dep, train.name, train.kind, q.ticket, q.price, q.minTransfer, q.offline, q.manual},
+		Query:              QueryOut{q.date, q.from, q.to, q.dep, train.name, train.kind, q.ticket, q.price, q.seasonPeriod, q.flexLines, q.minTransfer, q.offline, q.manual},
 		Planned:            PlannedOut{plan.basis, first.From.Planned, last.To.Planned, planned.Legs},
 		Actuals:            actuals,
 		MissedConnections:  ev.MissedConnections,
@@ -1087,7 +1091,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	}
 	out.Certainty = certaintyOf(measured{q.date, plan.basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure, out.Timetable,
 		first.Train, booked, logCommand("confirm", q.date, route{q.from, q.to, q.dep}, ctx.storeFlag)})
-	out.Compensation = compensation(q.ticket, delayMinutes, q.date, q.price)
+	out.Compensation = compensation(q.ticket, delayMinutes, q.date, fare{q.price, q.seasonPeriod, q.flexLines})
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)
 	}

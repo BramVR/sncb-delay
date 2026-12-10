@@ -77,7 +77,7 @@ func TestDeadlineMatchesCompensationClaimDeadline(t *testing.T) {
 		seedLog(t, d, fixtureRoute, logConfirmed, 60, true, tc.date)
 		doc := mustRun(t, []string{"deadlines"}, d, 0)
 		items := deadlineItemsOf(t, doc)
-		want := compensation("single", ptr(60), tc.date, nil).Tracks[0].ClaimDeadline
+		want := compensation("single", ptr(60), tc.date, fare{}).Tracks[0].ClaimDeadline
 		if len(items) != 1 || want != tc.closes || items[0]["closesOn"] != want {
 			t.Fatalf("%s: want closesOn %s (compensation says %s): %v", tc.date, tc.closes, want, items)
 		}
