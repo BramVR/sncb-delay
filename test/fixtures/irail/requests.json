@@ -25,5 +25,7 @@
   "puurs-turnhout-2026-10-06-1736": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=061026&time=1736&timesel=departure&results=6&format=json&lang=nl",
   "puurs-turnhout-2026-10-07-1736": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=071026&time=1736&timesel=departure&results=6&format=json&lang=nl",
   "puurs-turnhout-2026-10-10-1736": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=101026&time=1736&timesel=departure&results=6&format=json&lang=nl",
-  "puurs-turnhout-2026-10-15-1736": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=151026&time=1736&timesel=departure&results=6&format=json&lang=nl"
+  "puurs-turnhout-2026-10-15-1736": "https://api.irail.be/v1/connections/?from=Puurs&to=Turnhout&date=151026&time=1736&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1735": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1735&timesel=departure&results=6&format=json&lang=nl",
+  "berchem-turnhout-2026-12-04-1805": "https://api.irail.be/v1/connections/?from=BE.NMBS.008821121&to=BE.NMBS.008821907&date=041226&time=1805&timesel=departure&results=6&format=json&lang=nl"
 }

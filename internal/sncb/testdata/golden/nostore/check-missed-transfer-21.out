@@ -16,10 +16,7 @@ exit 0
       "source": "--delay/--observed-arrival flags",
       "trains": {
         "S322567": {
-          "arrivalDelay": 25
-        },
-        "IC4239": {
-          "arrivalDelay": 0
+          "arrivalDelay": 21
         }
       }
     }
@@ -47,7 +44,7 @@ exit 0
             "name": "Antwerpen-Berchem"
           },
           "planned": "2026-12-04T17:42:00+01:00",
-          "delay": 25,
+          "delay": 21,
           "canceled": false
         }
       },
@@ -89,11 +86,11 @@ exit 0
         "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
       },
       {
-        "source": "irail alternatives from BE.NMBS.008821121 at 17:39",
+        "source": "irail alternatives from BE.NMBS.008821121 at 17:35",
         "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
       },
       {
-        "source": "irail alternatives from BE.NMBS.008821121 at 18:09",
+        "source": "irail alternatives from BE.NMBS.008821121 at 18:05",
         "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
       },
       {
@@ -105,16 +102,16 @@ exit 0
         "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
       },
       {
-        "source": "irail alternatives from BE.NMBS.008821121 at 17:39",
+        "source": "irail alternatives from BE.NMBS.008821121 at 17:35",
         "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
       },
       {
-        "source": "irail alternatives from BE.NMBS.008821121 at 18:09",
+        "source": "irail alternatives from BE.NMBS.008821121 at 18:05",
         "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
       },
       {
         "source": "manual",
-        "result": "applied to S32 2567, IC 4239"
+        "result": "applied to S32 2567"
       }
     ],
     "evidence": []
@@ -124,9 +121,13 @@ exit 0
   "delayMinutes": 60,
   "delaySeconds": 3600,
   "certainty": {
-    "definite": true,
-    "reasons": [],
-    "nextSteps": []
+    "definite": false,
+    "reasons": [
+      "the computed arrival (19:38) assumes IC 4239 ran on time: no actual time for them on 2026-12-04"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for IC 4239."
+    ]
   },
   "missedConnections": [
     {
@@ -137,7 +138,7 @@ exit 0
       "train": "IC 4238",
       "plannedDeparture": "2026-12-04T17:52:00+01:00",
       "actualDeparture": null,
-      "arrivedAt": "2026-12-04T18:07:00+01:00",
+      "arrivedAt": "2026-12-04T18:03:00+01:00",
       "reason": "missed"
     }
   ],
@@ -161,13 +162,15 @@ exit 0
             "name": "Turnhout"
           },
           "planned": "2026-12-04T19:38:00+01:00",
-          "delay": 0,
+          "delay": null,
           "canceled": false
         }
       }
     ],
     "arrival": "2026-12-04T19:38:00+01:00",
-    "assumedOnTime": []
+    "assumedOnTime": [
+      "IC 4239"
+    ]
   },
   "fasterIfOnTime": null,
   "trainsTaken": [

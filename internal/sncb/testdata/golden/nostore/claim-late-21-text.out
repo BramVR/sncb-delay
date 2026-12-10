@@ -1,0 +1,19 @@
+exit 0
+My NMBS compensation form values (this tool never logs in or submits):
+travelDate: 2026-12-04
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+planned trains (timetable, not what you rode): S32 2567 -> IC 4238
+trains actually taken: S32 2567 -> IC 4239
+actualArrival: 19:38
+delayMinutes: 60
+ticketType: flex
+track: occasional-long-delay
+claimDeadline: 2027-03-04
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+certificate: 2567 on 2026-12-04, Puurs -> Antwerpen-Berchem (actual), request by 2026-12-11
+certificate: 4239 on 2026-12-04, Antwerpen-Berchem -> Turnhout (actual), request by 2026-12-11
+submit: manual: log in to My NMBS and paste these values

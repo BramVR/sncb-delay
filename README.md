@@ -280,7 +280,7 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
 }
 ```
 
-Add the delays from a delay certificate, `--delay "S32 2567=25" --delay "IC 4239=0"`. The traveller then reaches Antwerpen-Berchem at 18:07 and misses IC 4238 (17:52). L 2867 (18:04) has already left, so the fastest catchable alternative is IC 4239, arriving 19:38. The result is `delayMinutes: 60` with `certainty.definite: true`, and `occasional-long-delay` is reached. With `--delay "S32 2567=25"` alone, IC 4239 is assumed on time (`fastestAlternative.assumedOnTime`), so the check is `definite: false` and `claim` refuses it. Both runs are pinned in `internal/sncb/testdata/golden/nostore/` (`check-late-25-definite.out` and `check-missed-transfer-25.out`).
+Add the delays from the delay certificates, `--delay "S32 2567=21" --delay "IC 4239=0"` (values from the real 4 Dec 2026 delay certificates: S32 2567 +21 at Antwerpen-Berchem, IC 4239 +0 at Turnhout). The traveller then reaches Antwerpen-Berchem at 18:03 and misses IC 4238 (17:52). L 2867 leaves at 18:04, before the 2-minute transfer is done (18:05), and arrives later anyway, so the fastest catchable alternative is IC 4239, arriving 19:38. The result is `delayMinutes: 60` with `certainty.definite: true`, `occasional-long-delay` is reached, and `claim` prints the form with `trains actually taken: S32 2567 -> IC 4239`. With `--delay "S32 2567=21"` alone, IC 4239 is assumed on time (`fastestAlternative.assumedOnTime`), so the check is `definite: false` and `claim` refuses it. The runs are pinned in `internal/sncb/testdata/golden/nostore/` (`check-late-21-definite.out`, `claim-late-21-text.out` and `check-missed-transfer-21.out`).
 
 ## Past trips from Infrabel data
 
@@ -651,9 +651,9 @@ Pass `--actuals FILE` (or `-` for stdin). Every field is optional; unknown keys 
 
 ```json
 {
-  "source": "delay certificate belgiantrain.be 2026-12-04",
+  "source": "delay certificates belgiantrain.be 2026-12-04",
   "trains": {
-    "S32 2567": { "arrivalDelay": 25 },
+    "S32 2567": { "arrivalDelay": 21 },
     "IC 4238": { "departureDelay": 0 },
     "IC 4239": { "departureDelay": 0, "arrivalDelay": 0 }
   },
@@ -661,6 +661,8 @@ Pass `--actuals FILE` (or `-` for stdin). Every field is optional; unknown keys 
   "observedArrival": "19:40"
 }
 ```
+
+S32 2567 +21 and IC 4239 +0 are the values of the real 4 Dec 2026 delay certificates; the IC 4238 delay, the canceled L 2867 and the observed arrival are made up to show every field.
 
 - `arrivalDelay`: minutes late where the traveller gets off that train. `departureDelay`: minutes late where the traveller boards it. Whole minutes from -1440 to 1440.
 - Train keys match the iRail short name, ignoring spaces and case (`IC4238` equals `IC 4238`).

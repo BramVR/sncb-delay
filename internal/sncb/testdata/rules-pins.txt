@@ -50,8 +50,8 @@ a1139054baf1d445 mobilitytwin/check-before-ingest.out
 a424870c79a15767 nostore/autumn-realtime.out
 694b309df60e043d nostore/check-canceled-manual.out
 017f3c288ab8e850 nostore/check-forecast-unknown.out
-ecabbc66f1c3edb9 nostore/check-late-25-definite.out
-82a301f4cc19cb5e nostore/check-missed-transfer-25.out
+5f5bcde82a8255f1 nostore/check-late-21-definite.out
+a5a8179291d70315 nostore/check-missed-transfer-21.out
 a1139054baf1d445 nostore/check-no-realtime.out
 a6bec31e8c435904 nostore/check-not-finished.out
 681cec9488d22ebb nostore/check-observed-min.out

@@ -105,7 +105,7 @@ When the traveller says they missed their usual train, took a later one, or is u
 - After confirming a departure at another minute than a profile leg's `--dep`, run `deadlines` without `--profile`: `--profile` matches each leg's exact `--dep`.
 - `--actuals`, `--delay` and `--observed-arrival` describe the train taken: `check` refuses them with a window (`usage`). Settle the departure first, then add them to `check --dep HH:MM`.
 
-Real example (golden runs in `internal/sncb/testdata/golden/nostore/`): `check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --train "S32 2567" --delay "S32 2567=25" --delay "IC 4239=0"` gives `delayMinutes: 60`, `certainty.definite: true`, and `claim` prints the form values. With only `--delay "S32 2567=25"`, IC 4239 is in `assumedOnTime`, the check is not definite, and `claim` exits 3.
+Real example, values from the real 4 Dec 2026 delay certificates (golden runs in `internal/sncb/testdata/golden/nostore/`): `check --date 2026-12-04 --from Puurs --to Turnhout --dep 17:06 --ticket flex --train "S32 2567" --delay "S32 2567=21" --delay "IC 4239=0"` gives `delayMinutes: 60`, `certainty.definite: true`, `trainsTaken` S32 2567 -> IC 4239 (arrival at Antwerpen-Berchem 18:03, IC 4238 gone at 17:52), and `claim` prints the form values. With only `--delay "S32 2567=21"`, IC 4239 is in `assumedOnTime`, the check is not definite, and `claim` exits 3.
 
 ## Delay certificates
 

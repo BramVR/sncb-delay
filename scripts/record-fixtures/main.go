@@ -23,6 +23,8 @@ var queries = []struct{ name, from, to, date, time string }{
 	{"puurs-turnhout-2026-12-04-1636", puurs, turnhout, "2026-12-04", "16:36"},
 	{"berchem-turnhout-2026-12-04-1714", berchem, turnhout, "2026-12-04", "17:14"},
 	{"berchem-turnhout-2026-12-04-1729", berchem, turnhout, "2026-12-04", "17:29"},
+	{"berchem-turnhout-2026-12-04-1735", berchem, turnhout, "2026-12-04", "17:35"}, // S32 2567 +21, the real certificate (#65)
+	{"berchem-turnhout-2026-12-04-1805", berchem, turnhout, "2026-12-04", "18:05"}, // S32 2567 +21, the real certificate (#65)
 	{"berchem-turnhout-2026-12-04-1739", berchem, turnhout, "2026-12-04", "17:39"},
 	{"berchem-turnhout-2026-12-04-1744", berchem, turnhout, "2026-12-04", "17:44"},
 	{"berchem-turnhout-2026-12-04-1759", berchem, turnhout, "2026-12-04", "17:59"},
