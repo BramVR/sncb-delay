@@ -109,7 +109,7 @@ Real example (golden runs in `internal/sncb/testdata/golden/nostore/`): `check -
 
 ## Delay certificates
 
-`check` and `claim` list `certificates`: one per train the traveller rode, or would ride in a view the result relies on (`views`: `actual`, `timetable`, or `planned` when no route is known). The CLI never opens the certificate page. When the traveller wants the certificates, fetch each entry with a browser:
+`check` and `claim` list `certificates`: one per train the traveller rode, or would ride in a view the result relies on (`views`: `actual`, `timetable`, or `planned` when no route is known). A `planned` entry with a `note` is an onward train from the timetable: if the traveller missed it (often because the first train ran late), ask which onward train they actually took and request that train's certificate instead. The CLI never opens the certificate page. When the traveller wants the certificates, fetch each entry with a browser:
 
 - Skip an entry with `pastRequestBy: true`: the tool looks up delays only 7 days back, so tell the traveller that certificate can no longer be requested. Never present it as obtainable.
 - Use only the official tool, the entry's `source` (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate). Choose "Search by train number", enter `number` as Treinnummer and `date` as Reisdatum in dd/mm/jjjj (2026-12-04 is 04/12/2026).

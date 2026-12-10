@@ -5,4 +5,4 @@ reason: the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04
 nextStep: Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.
 nextStep: Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay "TRAIN=MIN" or --observed-arrival HH:MM.
 certificate: 2567 on 2026-12-04, Puurs -> Antwerpen-Berchem (planned), request by 2026-12-11
-certificate: 4238 on 2026-12-04, Antwerpen-Berchem -> Turnhout (planned), request by 2026-12-11
+certificate: 4238 on 2026-12-04, Antwerpen-Berchem -> Turnhout (planned), request by 2026-12-11; planned onward train: which onward train you rode depends on the trains before it; if you missed this one, request the certificate of the train you actually took instead
