@@ -35,6 +35,12 @@ func writeToken(t *testing.T, mode os.FileMode) string {
 // the recorded day, and returns the exit code, stdout, stderr and the headers MobilityTwin received.
 func mobilityTwinRun(t *testing.T, tokenFile string, status int, fetchErr error) (int, string, string, map[string]string) {
 	t.Helper()
+	return mobilityTwinServe(t, tokenFile, status, readFixture(t, "@mobilitytwin/punctuality-2026-12-04.json"), fetchErr)
+}
+
+// mobilityTwinServe is mobilityTwinRun with body as MobilityTwin's answer.
+func mobilityTwinServe(t *testing.T, tokenFile string, status int, body string, fetchErr error) (int, string, string, map[string]string) {
+	t.Helper()
 	points := fixtureFetch(t, map[string]Served{pointsURL: {200, ptr("@infrabel/points.json")}}, false, nil)
 	var got map[string]string
 	d := testDeps(t, nil)
@@ -46,7 +52,7 @@ func mobilityTwinRun(t *testing.T, tokenFile string, status int, fetchErr error)
 		if fetchErr != nil {
 			return nil, fetchErr
 		}
-		return &Response{status, io.NopCloser(strings.NewReader(readFixture(t, "@mobilitytwin/punctuality-2026-12-04.json")))}, nil
+		return &Response{status, io.NopCloser(strings.NewReader(body))}, nil
 	}
 	// Errors print on stdout; only an internal failure writes to stderr, so watch it too.
 	r, w, err := os.Pipe()
@@ -148,5 +154,38 @@ func TestBearerRequestsUseHTTP1AndRefuseRedirects(t *testing.T) {
 	_, err = httpFetch(srv.URL+"/from", bearer)
 	if err == nil || err.Error() != "refused a redirect from "+srv.URL+"/from" || redirected != nil {
 		t.Fatalf("redirect: err %v, redirected request headers %v", err, redirected)
+	}
+}
+
+// A server that echoes the bearer value into its rows must not carry it into the output: errors quote no
+// arbitrary response value, and the token is redacted from every message and note as a backstop.
+func TestMobilityTwinReflectedTokenStaysOut(t *testing.T) {
+	path := writeToken(t, 0o600)
+	day := readFixture(t, "@mobilitytwin/punctuality-2026-12-04.json")
+	for _, c := range []struct {
+		name, old, new string
+		code           int
+		want           string
+	}{
+		{"datdep", `"datdep":"2026-12-04"`, `"datdep":"` + fakeToken + `"`, 1, "MobilityTwin returned rows for another date, not 2026-12-04"},
+		{"planned date", `"planned_date_dep":"2026-12-04"`, `"planned_date_dep":"` + fakeToken + `"`, 1, `"code": "invalid_data"`},
+		{"station name", `"ptcar_lg_nm_nl":"BINCHE"`, `"ptcar_lg_nm_nl":"` + fakeToken + `"`, 0, "WILLEBROEK, [token]. Try --refresh-points."},
+	} {
+		// mobilityTwinServe fails the test when stdout or stderr holds the token.
+		code, out, _, _ := mobilityTwinServe(t, path, 200, strings.Replace(day, c.old, c.new, 1), nil)
+		if code != c.code || !strings.Contains(out, c.want) {
+			t.Errorf("%s: exit %d\n%s", c.name, code, out)
+		}
+	}
+}
+
+func TestRedactTokenCoversMessageDetailsAndPlainErrors(t *testing.T) {
+	_, err := redactToken(nil, cliError("invalid_data", "rows for "+fakeToken, KV{"url", "https://x/?t=" + fakeToken}), fakeToken)
+	c := err.(*CliError)
+	if c.Message != "rows for [token]" || c.Details[0].Value != "https://x/?t=[token]" {
+		t.Fatalf("got %q %v", c.Message, c.Details)
+	}
+	if _, err := redactToken(nil, errors.New("write "+fakeToken), fakeToken); err.Error() != "write [token]" {
+		t.Fatalf("got %v", err)
 	}
 }

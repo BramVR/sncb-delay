@@ -2,6 +2,7 @@ package sncb
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -108,9 +109,6 @@ func openInput(source ingestSource, url string, deps ingestDeps) (io.ReadCloser,
 		return f, nil
 	}
 	urlDetail := KV{"url", url}
-	if source.date != "" {
-		return openMobilityTwin(source, url, deps)
-	}
 	res, err := deps.fetch(url, map[string]string{"User-Agent": UserAgent, "Accept": "text/csv"})
 	if err != nil {
 		return nil, cliError("download_error", "download failed: "+err.Error(), urlDetail)
@@ -315,34 +313,62 @@ func normalize(trains []TrainRun) []TrainRun {
 	return out
 }
 
-// openMobilityTwin downloads one day with the token as a bearer header, never in the URL. Errors name the
-// URL and the status only: never the token, the headers or the body.
-func openMobilityTwin(source ingestSource, url string, deps ingestDeps) (io.ReadCloser, error) {
+// openMobilityTwin downloads one day with the token as a bearer header, never in the URL, and returns the
+// token so ingest can redact it. Errors name the URL and the status only: never the token, the headers or
+// the body.
+func openMobilityTwin(source ingestSource, url string, deps ingestDeps) (io.ReadCloser, string, error) {
 	token, err := readToken(source.tokenFile)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	urlDetail := KV{"url", url}
 	res, err := deps.fetch(url, map[string]string{"User-Agent": UserAgent, "Accept": "application/json", "Authorization": "Bearer " + token})
 	if err != nil {
-		return nil, cliError("download_error", "MobilityTwin request failed: "+strings.ReplaceAll(err.Error(), token, "[token]"), urlDetail)
+		return nil, token, cliError("download_error", "MobilityTwin request failed: "+strings.ReplaceAll(err.Error(), token, "[token]"), urlDetail)
 	}
 	if res.Status == 200 && res.Body != nil {
-		return res.Body, nil
+		return res.Body, token, nil
 	}
 	if res.Body != nil {
 		res.Body.Close()
 	}
 	switch res.Status {
 	case 401:
-		return nil, cliError("download_error", fmt.Sprintf("MobilityTwin refused the token in %s (HTTP 401): check it, or generate a new one on your account page at https://mobilitytwin.brussels", source.tokenFile), urlDetail)
+		return nil, token, cliError("download_error", fmt.Sprintf("MobilityTwin refused the token in %s (HTTP 401): check it, or generate a new one on your account page at https://mobilitytwin.brussels", source.tokenFile), urlDetail)
 	case 404:
-		return nil, cliError("not_published", fmt.Sprintf("MobilityTwin has no snapshot for %s (HTTP 404)", source.date), urlDetail)
+		return nil, token, cliError("not_published", fmt.Sprintf("MobilityTwin has no snapshot for %s (HTTP 404)", source.date), urlDetail)
 	}
-	return nil, cliError("download_error", fmt.Sprintf("MobilityTwin request failed: HTTP %d", res.Status), urlDetail)
+	return nil, token, cliError("download_error", fmt.Sprintf("MobilityTwin request failed: HTTP %d", res.Status), urlDetail)
 }
 
-func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool) (*ingestOutput, error) {
+// redactToken is a backstop for a server that echoes the bearer value into its rows: the token leaves no
+// error message or detail and no note.
+func redactToken(out *ingestOutput, err error, token string) (*ingestOutput, error) {
+	if token == "" {
+		return out, err
+	}
+	hide := func(s string) string { return strings.ReplaceAll(s, token, "[token]") }
+	if out != nil {
+		for i, n := range out.Notes {
+			out.Notes[i] = hide(n)
+		}
+	}
+	if c, ok := err.(*CliError); ok {
+		c.Message, c.Text = hide(c.Message), hide(c.Text)
+		for i, kv := range c.Details {
+			if v, ok := kv.Value.(string); ok {
+				c.Details[i].Value = hide(v)
+			}
+		}
+	} else if err != nil && strings.Contains(err.Error(), token) {
+		err = errors.New(hide(err.Error()))
+	}
+	return out, err
+}
+
+func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool) (out *ingestOutput, err error) {
+	token := ""
+	defer func() { out, err = redactToken(out, err, token) }()
 	dataset, url, attribution := d1Dataset, d1URL, infrabelAttribution
 	switch {
 	case source.date != "":
@@ -354,7 +380,12 @@ func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool
 	if err != nil {
 		return nil, err
 	}
-	stream, err := openInput(source, url, deps)
+	var stream io.ReadCloser
+	if source.date != "" && source.file == "" {
+		stream, token, err = openMobilityTwin(source, url, deps)
+	} else {
+		stream, err = openInput(source, url, deps)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -460,12 +491,20 @@ func ingest(source ingestSource, dir string, deps ingestDeps, refreshPoints bool
 			break
 		}
 		r, err := parse(fields)
+		// A MobilityTwin row's values are the server's: quote none of them (only a YYYY-MM-DD datdep below).
+		if err != nil && source.date != "" {
+			return nil, cliError("invalid_data", where+": MobilityTwin returned a row with an unexpected date")
+		}
 		if err != nil {
 			return nil, err
 		}
 		// MobilityTwin answers a day it lacks with an earlier file: refuse it before anything is stored.
 		if source.date != "" && r.date != source.date {
-			return nil, cliError("invalid_data", fmt.Sprintf("%s: MobilityTwin returned rows for %s, not %s: it has no snapshot for that day; nothing was stored", where, r.date, source.date))
+			other := "another date"
+			if isoDatePattern.MatchString(r.date) {
+				other = r.date
+			}
+			return nil, cliError("invalid_data", fmt.Sprintf("%s: MobilityTwin returned rows for %s, not %s: it has no snapshot for that day; nothing was stored", where, other, source.date))
 		}
 		if r.unmapped != nil {
 			unmapped.add(*r.unmapped)
