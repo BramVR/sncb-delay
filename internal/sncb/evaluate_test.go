@@ -324,3 +324,63 @@ func TestCertificateMinutes(t *testing.T) {
 		}
 	}
 }
+
+// plannedAt sets a stop's planned time to HH:MM:SS on the test day.
+func plannedAt(s Stop, hhmmss string) Stop {
+	s.Planned = "2026-12-04T" + hhmmss + "+01:00"
+	return s
+}
+
+// The physically earliest arrival sets the route, but its certificate minutes can sit in a higher band
+// than another catchable route's: against an 11:00 plan, a train scheduled 12:00 arriving 11:59:48 counts
+// 60, one scheduled 11:59:30 arriving 11:59:55 counts 59 (#65).
+func TestEvaluateReportsCatchableRouteInLowerCertificateBand(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", delays{canceled: true}))
+	sooner := journey(leg("B 1", "X", "10:10", "Z", "12:00", depArr(0, -12.0/60)))
+	lower := leg("B 2", "X", "10:20", "Z", "11:59", depArr(0, 25.0/60))
+	lower.To = plannedAt(lower.To, "11:59:30")
+	ev := run(t, planned, byStation(map[string][]Journey{"id:X": {sooner, journey(lower)}}, nil))
+	equal(t, trainsOf(ev.FastestAlternative.Legs), []string{"B 1"})
+	equal(t, minutes(ev), 60)
+	equal(t, ev.lowerRoute, &lowerRoute{[]string{"B 2"}, 59})
+
+	// The traveller's own train, 59 min 55 s late, counts 59; a faster train early by seconds counts 60.
+	own := journey(leg("A 1", "X", "10:00", "Z", "11:00", depArr(0, 59+55.0/60)))
+	faster := journey(leg("A 2", "X", "10:30", "Z", "12:00", depArr(0, -12.0/60)))
+	ev = run(t, own, byStation(map[string][]Journey{"id:X": {own, faster}}, nil))
+	equal(t, ev.TrainsTaken, []string{"A 2"})
+	equal(t, minutes(ev), 60)
+	equal(t, ev.lowerRoute, &lowerRoute{[]string{"A 1"}, 59})
+
+	// The same routes a whole minute apart: no lower route to report.
+	later := leg("B 2", "X", "10:20", "Z", "12:00", depArr(0, 25.0/60))
+	ev = run(t, planned, byStation(map[string][]Journey{"id:X": {sooner, journey(later)}}, nil))
+	equal(t, minutes(ev), 60)
+	equal(t, ev.lowerRoute, (*lowerRoute)(nil))
+}
+
+// An observed minute that holds the computed arrival is that train's arrival: its certificate counts, not
+// the observed minute. Plan 11:00:30, reroute scheduled 11:59:30 arriving 12:00:20, observed 12:00 is 59 (#65).
+func TestEvaluateObservedMinuteHoldingComputedArrivalCountsTheTrain(t *testing.T) {
+	planned := journey(leg("A 1", "X", "10:00", "Z", "11:00", delays{canceled: true}))
+	planned.Legs[0].To = plannedAt(planned.Legs[0].To, "11:00:30")
+	reroute := leg("B 1", "X", "10:30", "Z", "11:59", depArr(0, 50.0/60))
+	reroute.To = plannedAt(reroute.To, "11:59:30")
+	find := byStation(map[string][]Journey{"id:X": {journey(reroute)}}, nil)
+	equal(t, minutes(run(t, planned, find)), 59)
+	equal(t, minutes(run(t, planned, find, clock("12:00"))), 59)
+	// An observed minute before the train's arrival minute is an arrival of its own.
+	equal(t, minutes(run(t, planned, find, clock("11:58"))), 58)
+}
+
+// check reports the lower route only when it lands in another delay band (#65).
+func TestCertaintyNamesCatchableRouteInLowerBand(t *testing.T) {
+	m := measured{date: "2026-12-04", basis: "irail-timetable", plannedArrival: clock("11:00"), firstTrain: "A 1", booked: "A 1",
+		actualArrival: ptr("2026-12-04T11:59:48+01:00"), delayMinutes: ptr(60), lowerRoute: &lowerRoute{[]string{"B 2"}, 59}}
+	c := certaintyOf(m)
+	equal(t, c.Definite, false)
+	equal(t, c.Reasons, []string{"B 2, also catchable, counts 59 min by its delay certificate, in a lower delay band than the earliest arrival's 60 min, and SNCB does not say which route counts"})
+	m.lowerRoute = &lowerRoute{[]string{"B 2"}, 61}
+	m.delayMinutes = ptr(62)
+	equal(t, certaintyOf(m).Definite, true)
+}

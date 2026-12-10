@@ -77,7 +77,9 @@ type ActualsStatus struct {
 // result is definite. 5: when the actual-time and timetable views (timetable) land in different delay
 // bands, or a route that caught a train only because it left late has no timetable delay to compare, the
 // result is not definite. 6: delayMinutes counts whole minutes as the delay certificate does
-// (certificateMinutes), so an arrival 59 min 48 s late on a train 12 s early is 60, not 59. Documents
+// (certificateMinutes), so an arrival 59 min 48 s late on a train 12 s early is 60, not 59; an observed minute
+// that holds the computed arrival counts that train's certificate, and a catchable route the certificate
+// counts in a lower delay band than the earliest arrival leaves the result not definite. Documents
 // without it predate 2. claim reruns check on a document's query, so it judges none by its version.
 const rulesVersion = 6
 
@@ -496,6 +498,8 @@ type measured struct {
 	// firstTrain is the plan's first train; booked the booked first train the traveller named when the plan
 	// starts on it, "" otherwise; confirm the log command that names one for the trip.
 	firstTrain, booked, confirm string
+	// lowerRoute: a catchable route whose certificate counts fewer minutes than the earliest arrival's.
+	lowerRoute *lowerRoute
 }
 
 // computed is the arrival of the trains taken by their own times, nil when they have none.
@@ -605,6 +609,11 @@ func certaintyOf(m measured) Certainty {
 	if views != "" {
 		reasons = append(reasons, views)
 		steps.add(fmt.Sprintf("Get the delay certificate (%s, about 7 days back): when the two views differ it is the best proof.", delayCertificateURL))
+	}
+	// Like fasterIfOnTime, a route the certificate counts lower matters only in another delay band.
+	if r := m.lowerRoute; r != nil && m.delayMinutes != nil && band(r.minutes) < band(*m.delayMinutes) {
+		reasons = append(reasons, fmt.Sprintf("%s, also catchable, counts %d min by its delay certificate, in a lower delay band than the earliest arrival's %d min, and SNCB does not say which route counts", strings.Join(r.trains, " + "), r.minutes, *m.delayMinutes))
+		steps.add(fmt.Sprintf("Get the delay certificate (%s, about 7 days back) for the train you took: when two routes land in different delay bands it is the best proof.", delayCertificateURL))
 	}
 	return Certainty{len(reasons) == 0, reasons, steps.values()}
 }
@@ -1097,7 +1106,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		booked = train.name
 	}
 	out.Certainty = certaintyOf(measured{q.date, plan.basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure, out.Timetable,
-		first.Train, booked, logCommand("confirm", q.date, route{q.from, q.to, q.dep}, ctx.storeFlag)})
+		first.Train, booked, logCommand("confirm", q.date, route{q.from, q.to, q.dep}, ctx.storeFlag), ev.lowerRoute})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, fare{q.price, q.seasonPeriod, q.flexLines})
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)

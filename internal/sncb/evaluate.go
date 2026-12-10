@@ -70,7 +70,9 @@ type Evaluation struct {
 	FasterIfOnTime     *Alternative
 	TrainsTaken        []string
 	// computedMinutes: the computed arrival's delay by certificateMinutes, nil without one.
-	computedMinutes   *int
+	computedMinutes *int
+	// lowerRoute: another catchable route whose certificate counts fewer minutes than the arrival's train.
+	lowerRoute        *lowerRoute
 	UnknownActuals    []string
 	NoAlternativeFrom *StationRef
 	// FasterSearchErr: a lookup in the search for a faster alternative failed. The arrival is the best the
@@ -106,6 +108,8 @@ type trip struct {
 	assumedArrivals *orderedSet
 	stranded        *StationRef
 	boardings       []boarding
+	// rivals: the other catchable routes the search found for this trip, theirs included.
+	rivals []*trip
 }
 
 type walk struct {
@@ -165,6 +169,7 @@ func travel(legs []Leg, start int64, atOrigin bool, depth int, w walk) (*trip, e
 				return nil, err
 			}
 			best := earliest(found)
+			t.rivals = rivalsOf(found)
 			if best == nil {
 				t.stranded = ptr(leg.From.Station)
 				return t, nil
@@ -290,6 +295,36 @@ func earliest(trips []*trip) *trip {
 
 func verified(t *trip) bool { return t.assumedArrivals.size() == 0 }
 
+func rivalsOf(trips []*trip) []*trip {
+	out := []*trip{}
+	for _, t := range trips {
+		out = append(append(out, t), t.rivals...)
+	}
+	return out
+}
+
+// lowerRoute is a catchable route with known actuals whose certificate counts fewer minutes than the
+// physically earliest arrival's.
+type lowerRoute struct {
+	trains  []string
+	minutes int
+}
+
+// fewerMinutes finds, among t's verified rivals, the route whose certificate counts the fewest minutes,
+// when that is fewer than minutes: a train early by seconds can arrive first yet count a minute more (#65).
+func fewerMinutes(t *trip, plannedArrival int64, minutes int) *lowerRoute {
+	var out *lowerRoute
+	for _, r := range t.rivals {
+		if r.arrival == nil || len(r.taken) == 0 || !verified(r) {
+			continue
+		}
+		if m := certificateMinutes(plannedArrival, fromIso(r.taken[len(r.taken)-1].To.Planned), *r.arrival); m < minutes && (out == nil || m < out.minutes) {
+			out = &lowerRoute{trainsOf(r.taken), m}
+		}
+	}
+	return out
+}
+
 func trainsOf(legs []Leg) []string {
 	out := make([]string, len(legs))
 	for i, l := range legs {
@@ -309,6 +344,7 @@ func fasterFromBoardings(planned Journey, t *trip, baseline int64, w walk) (*tri
 	best := t
 	bestArrival := baseline
 	var unverified *trip
+	rivals := rivalsOf([]*trip{t})
 	for _, b := range t.boardings {
 		// The traveller's own remaining itinerary is what already happened; anything else is an alternative.
 		own := strings.Join(trainsOf(planned.Legs[b.index:]), "|")
@@ -340,6 +376,7 @@ func fasterFromBoardings(planned Journey, t *trip, baseline int64, w walk) (*tri
 				known = append(known, f)
 			}
 		}
+		rivals = append(rivals, rivalsOf(known)...)
 		if k := earliest(known); k != nil && *k.arrival < bestArrival {
 			taken := append(append([]Leg{}, planned.Legs[:b.index]...), k.taken...)
 			best = &trip{
@@ -360,6 +397,7 @@ func fasterFromBoardings(planned Journey, t *trip, baseline int64, w walk) (*tri
 	if unverified != nil && *unverified.arrival >= bestArrival {
 		unverified = nil
 	}
+	best.rivals = rivals
 	return best, unverified, nil
 }
 
@@ -444,8 +482,11 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		ev.ActualArrival = ptr(toIso(*actual))
 		seconds := int64(jsRound(float64(*actual-plannedArrival) / 1000))
 		ev.DelaySeconds = &seconds
-		if t.arrival != nil && *actual == *t.arrival && ev.computedMinutes != nil {
+		// actual is at most t.arrival: an observed minute that holds it is that train's arrival, so the
+		// train's certificate counts (11:59:30 + 0 min, not an observed 12:00, for an arrival at 12:00:20).
+		if t.arrival != nil && *t.arrival < *actual+minuteMs && ev.computedMinutes != nil {
 			ev.DelayMinutes = ev.computedMinutes
+			ev.lowerRoute = fewerMinutes(t, plannedArrival, *ev.computedMinutes)
 		} else {
 			// An observed HH:MM arrival is a whole minute of its own: no train delay to drop seconds from.
 			ev.DelayMinutes = ptr(certificateMinutes(plannedArrival, *actual, *actual))
