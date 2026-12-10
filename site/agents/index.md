@@ -307,7 +307,8 @@ Errors print `{"error": {"code", "message"}}` on stdout (a `claim --format text`
         ],
         "requestBy": "2026-12-11",
         "pastRequestBy": false,
-        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+        "note": "planned onward train: which onward train you rode depends on the trains before it; if you missed this one, request the certificate of the train you actually took instead"
       }
     ]
   }

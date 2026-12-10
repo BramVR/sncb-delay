@@ -372,8 +372,8 @@ from: Puurs
 to: Turnhout
 plannedDeparture: 17:06
 plannedArrival: 18:38
-trains: S32 2567 -> IC 4238
-trainsTaken: S32 2367 -> IC 4239
+planned trains (timetable, not what you rode): S32 2567 -> IC 4238
+trains actually taken: S32 2367 -> IC 4239
 actualArrival: 19:38
 delayMinutes: 60
 ticketType: flex
@@ -501,7 +501,8 @@ The check for 2026-12-04, run on 2026-12-06 with nothing cached, has no realtime
         ],
         "requestBy": "2026-12-11",
         "pastRequestBy": false,
-        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+        "note": "planned onward train: which onward train you rode depends on the trains before it; if you missed this one, request the certificate of the train you actually took instead"
       }
     ]
   }
