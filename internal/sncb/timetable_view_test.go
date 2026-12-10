@@ -11,7 +11,8 @@ import (
 // Issue #59, Fri 4 Dec 2026 (golden late-departure-reroute): the traveller reaches Antwerpen-Berchem at
 // 18:03:45 and misses IC 4238. On actual times IC 4318 reaches Lier at 18:26:02 and IC 3416, planned to
 // leave at 18:22, left at 18:28:37 and arrives 18:58:18 (20 min late). On the timetable that change is
-// impossible, so the timetable view waits for IC 4239, arriving 19:37:58 (59 min late): boarded at Lier
+// impossible, so the timetable view waits for IC 4239, arriving 19:37:58 (59 min 58 s, 60 min as the
+// certificate counts: scheduled 19:38, 2 s early is +0): boarded at Lier
 // off IC 4318, which leaves Berchem first and ties IC 4239 from Berchem 18:52.
 func TestLateDepartureRerouteViews(t *testing.T) {
 	text, err := os.ReadFile("testdata/golden/late-departure-reroute/check-timetable-vs-actual.out")
@@ -28,7 +29,7 @@ func TestLateDepartureRerouteViews(t *testing.T) {
 		t.Errorf("actual-time view: %v %v %v, legs %+v", out.TrainsTaken, deref(out.ActualArrival), deref(out.DelayMinutes), legs)
 	}
 	tv := out.Timetable
-	if tv == nil || !slices.Equal(tv.TrainsTaken, []string{"S32 2567", "IC 4318", "IC 4239"}) || *tv.ActualArrival != "2026-12-04T19:37:58+01:00" || *tv.DelayMinutes != 59 || tv.SameBand ||
+	if tv == nil || !slices.Equal(tv.TrainsTaken, []string{"S32 2567", "IC 4318", "IC 4239"}) || *tv.ActualArrival != "2026-12-04T19:37:58+01:00" || *tv.DelayMinutes != 60 || tv.SameBand ||
 		len(caughtLate(tv.Alternative)) > 0 {
 		t.Errorf("timetable view: %+v", deref(tv))
 	}

@@ -50,7 +50,7 @@ exit 0
         "to": "Turnhout",
         "dep": "17:06",
         "log": "unlogged",
-        "delayMinutes": 59,
+        "delayMinutes": 60,
         "delaySeconds": 3588,
         "certainty": {
           "definite": true
@@ -77,6 +77,19 @@ exit 0
     ]
   },
   "skipped": [
+    {
+      "date": "2026-10-06",
+      "from": "Puurs",
+      "to": "Turnhout",
+      "dep": "17:06",
+      "leg": "home",
+      "track": "occasional-long-delay",
+      "log": "unlogged",
+      "reasons": [
+        "not confirmed in the travel log"
+      ],
+      "nextStep": "ask the traveller, then run `sncb-delay log confirm --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06` or `sncb-delay log skip --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06`, then rerun claim pack"
+    },
     {
       "date": "2026-10-12",
       "from": "Puurs",

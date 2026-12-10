@@ -76,13 +76,15 @@ type ActualsStatus struct {
 // the booked first train the traveller names (query.train, named by query.trainSource), without which no
 // result is definite. 5: when the actual-time and timetable views (timetable) land in different delay
 // bands, or a route that caught a train only because it left late has no timetable delay to compare, the
-// result is not definite. Documents without it predate 2. claim reruns check on a document's query, so it
-// judges none by its version.
-const rulesVersion = 5
+// result is not definite. 6: delayMinutes counts whole minutes as the delay certificate does
+// (certificateMinutes), so an arrival 59 min 48 s late on a train 12 s early is 60, not 59. Documents
+// without it predate 2. claim reruns check on a document's query, so it judges none by its version.
+const rulesVersion = 6
 
 // settledRulesVersion is the first rulesVersion whose definite results a saved scan may settle on: 4
-// plans on the booked first train the traveller names, 5 weighs the timetable view.
-const settledRulesVersion = 5
+// plans on the booked first train the traveller names, 5 weighs the timetable view, 6 counts delayMinutes
+// as the certificate does (a saved 59 may now be 60, or a 60 on a train scheduled with seconds 59).
+const settledRulesVersion = 6
 
 type CheckOutput struct {
 	Schema             string             `json:"schema"`
@@ -440,11 +442,11 @@ func ingestAdvice(date string, nowMs int64) string {
 }
 
 // Official times have seconds; NMBS may round a delay a few seconds from a threshold differently.
-func nearThreshold(planned, actual string, delaySeconds int64, thresholds []int) string {
+func nearThreshold(planned, actual string, delaySeconds int64, minutes int, thresholds []int) string {
 	for _, t := range thresholds {
 		if abs64(delaySeconds-int64(t)*60) <= nearThresholdS {
 			lateBy := fmt.Sprintf("%d min %d s", int64(math.Floor(float64(delaySeconds)/60)), delaySeconds%60)
-			return fmt.Sprintf("Official arrival %s against planned %s: %s late, within 2 minutes of the %d-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.", actual[11:19], planned[11:19], lateBy, t)
+			return fmt.Sprintf("Official arrival %s against planned %s: %s late, within 2 minutes of the %d-minute threshold. delayMinutes is %d, counted as the delay certificate counts: the arriving train's scheduled minute plus its own delay with the seconds dropped, minus the planned arrival minute; NMBS's own rounding may differ.", actual[11:19], planned[11:19], lateBy, t, minutes)
 		}
 	}
 	return ""
@@ -497,6 +499,8 @@ type measured struct {
 type observation struct {
 	arrival, label string
 	computed       *string
+	// computedMinutes is computed's delay in whole minutes (certificateMinutes).
+	computedMinutes *int
 }
 
 // certaintyOf is the one place that decides whether a result is proof; scan and claim only read it.
@@ -572,8 +576,8 @@ func certaintyOf(m measured) Certainty {
 	// An observed minute that ends before the trains taken arrive matches none of them: a mistyped minute,
 	// or an arrival by other means. Like fasterIfOnTime, it counts only when the two delays differ in band.
 	// In the repeated hour the minute's other instant could match, so the reason above stands alone.
-	if o != nil && !repeated && o.computed != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
-		if late := int(math.Floor(float64(fromIso(*o.computed)-fromIso(m.plannedArrival)) / minuteMs)); band(*m.delayMinutes) != band(late) {
+	if o != nil && !repeated && o.computedMinutes != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
+		if late := *o.computedMinutes; band(*m.delayMinutes) != band(late) {
 			reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) matches no train: the trains taken arrive at %s (%d min late), and the observed %d min is in another delay band", o.arrival[11:16], o.label, (*o.computed)[11:19], late, *m.delayMinutes))
 			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
 		}
@@ -1020,7 +1024,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		for _, t := range compensation(q.ticket, nil, q.date, fare{}).Tracks {
 			thresholds = append(thresholds, t.ThresholdMinutes)
 		}
-		if note := nearThreshold(ev.PlannedArrival, *ev.ActualArrival, *ev.DelaySeconds, thresholds); note != "" {
+		if note := nearThreshold(ev.PlannedArrival, *ev.ActualArrival, *ev.DelaySeconds, *ev.DelayMinutes, thresholds); note != "" {
 			notes = append(notes, note)
 		}
 	}
@@ -1083,7 +1087,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	// counts as deciding: the wall time's other instant could be the earlier one.
 	var deciding *observation
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
-		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
+		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival, ev.computedMinutes}
 	}
 	booked := ""
 	if train.name != "" && startsOn(plan.journey, train.name) {
@@ -1145,6 +1149,11 @@ func claimForm(c claimable) ClaimForm {
 	actual := c.actualArrival
 	if actual != nil && *actual != "" {
 		actual = ptr(hhmm(*actual))
+		// The arrival as the certificate prints it, so the form's arrival minus its planned arrival is its
+		// delayMinutes (19:37:48 on IC 4239's 19:38 is 19:38, 60 min after 18:38, not 19:37).
+		if minutes, ok := c.delayMinutes.(float64); ok {
+			actual = ptr(hhmm(toIso(floorDiv(fromIso(c.arrival), minuteMs)*minuteMs + int64(minutes)*minuteMs)))
+		}
 	}
 	return ClaimForm{c.date, c.from, c.to, hhmm(c.departure), hhmm(c.arrival), c.trains, c.trainsTaken, actual, c.delayMinutes, c.ticket, trackLongDelay, c.claimDeadline, delayCertificateURL, compensationURLNL}
 }

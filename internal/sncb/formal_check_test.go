@@ -177,8 +177,8 @@ func TestFormalTimetableView(t *testing.T) {
 	at := func(hhmmss string) int64 { return brusselsToEpochSeconds(synDate, hhmmss) }
 	plannedArr := at("08:25:00")
 	type itin struct {
-		trains []string
-		arr    int64
+		trains     []string
+		arr, sched int64 // actual and scheduled arrival of the last train
 	}
 	earliest := func(its []itin) itin {
 		best := its[0]
@@ -207,8 +207,8 @@ func TestFormalTimetableView(t *testing.T) {
 				// timetable when the planned times, or IC 201's actual arrival, leave 2 minutes before IC
 				// 301's planned departure.
 				flagged := min(at("08:20:00"), xArr)+120 > yDep
-				viaY := itin{[]string{"IC 201", "IC 301"}, yDep + 1200 + yLate}
-				others := []itin{{[]string{"IC 201", "IC 302"}, at("09:00:00")}, {[]string{"IC 401"}, at("09:20:00")}}
+				viaY := itin{[]string{"IC 201", "IC 301"}, yDep + 1200 + yLate, yDep + 1200}
+				others := []itin{{[]string{"IC 201", "IC 302"}, at("09:00:00"), at("09:00:00")}, {[]string{"IC 401"}, at("09:20:00"), at("09:20:00")}}
 				actualIts, timetableIts := others, others
 				if xArr+120 <= yDep+yLate {
 					actualIts = append([]itin{viaY}, others...)
@@ -217,7 +217,7 @@ func TestFormalTimetableView(t *testing.T) {
 					}
 				}
 				actual, onTimetable := earliest(actualIts), earliest(timetableIts)
-				delay, timetableDelay := floorMinutes(actual.arr-plannedArr), floorMinutes(onTimetable.arr-plannedArr)
+				delay, timetableDelay := certificateMinutesOracle(plannedArr, actual.sched, actual.arr), certificateMinutesOracle(plannedArr, onTimetable.sched, onTimetable.arr)
 				differ := !slices.Equal(actual.trains, onTimetable.trains)
 				fail := func(format string, a ...any) {
 					t.Helper()

@@ -1,7 +1,6 @@
 package sncb
 
 import (
-	"math"
 	"slices"
 	"strings"
 )
@@ -70,8 +69,10 @@ type Evaluation struct {
 	FastestAlternative *Alternative
 	FasterIfOnTime     *Alternative
 	TrainsTaken        []string
-	UnknownActuals     []string
-	NoAlternativeFrom  *StationRef
+	// computedMinutes: the computed arrival's delay by certificateMinutes, nil without one.
+	computedMinutes   *int
+	UnknownActuals    []string
+	NoAlternativeFrom *StationRef
 	// FasterSearchErr: a lookup in the search for a faster alternative failed. The arrival is the best the
 	// search found before that, so a faster one is not ruled out. The caller decides whether it is fatal.
 	FasterSearchErr error
@@ -374,6 +375,19 @@ func combine(computed, observed *int64) (*int64, *string) {
 	return ptr(min(*observed, *computed)), ptr("min(observed, computed)")
 }
 
+// certificateMinutes is a delay in whole minutes the way NMBS's delay certificate (vertragingsattest)
+// prints it: per stop the scheduled time and "+ N min", N the train's own delay with the seconds dropped.
+// Infrabel gives delays in seconds, negative when early (D-1 dataset page,
+// https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/information/); the 4 Dec
+// 2026 certificates printed +21 for S32 2567 at 1305 s and +0 for IC 4239 at -2 s, so the seconds are
+// truncated toward zero, not floored (-2 s would print -1). belgiantrain.be states no rounding rule we
+// could read. So: the scheduled minute of the arriving train, plus its whole-minute delay, minus the
+// planned journey's arrival minute (Infrabel planned times can carry seconds; each is floored to its
+// minute). Whole-minute inputs (iRail, --delay, --actuals) give the plain difference.
+func certificateMinutes(planned, scheduled, actual int64) int {
+	return int(floorDiv(scheduled, minuteMs) + (actual-scheduled)/minuteMs - floorDiv(planned, minuteMs))
+}
+
 // evaluate on actual times (timetable false), or with only alternatives that work on the timetable.
 func evaluate(planned Journey, minTransfer int64, observedArrival *string, find FindAlternatives, timetable bool) (Evaluation, error) {
 	first := planned.Legs[0]
@@ -423,13 +437,19 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		NoAlternativeFrom: t.stranded,
 		FasterSearchErr:   fasterSearchErr,
 	}
+	if t.arrival != nil && len(t.taken) > 0 {
+		ev.computedMinutes = ptr(certificateMinutes(plannedArrival, fromIso(t.taken[len(t.taken)-1].To.Planned), *t.arrival))
+	}
 	if actual != nil {
 		ev.ActualArrival = ptr(toIso(*actual))
 		seconds := int64(jsRound(float64(*actual-plannedArrival) / 1000))
 		ev.DelaySeconds = &seconds
-		// Whole minutes counted down, as Infrabel does (5:59 late is on time) and as "at least 60 minutes"
-		// reads conservatively. Whole-minute inputs (iRail, manual) land exactly on a minute.
-		ev.DelayMinutes = ptr(int(math.Floor(float64(seconds) / 60)))
+		if t.arrival != nil && *actual == *t.arrival && ev.computedMinutes != nil {
+			ev.DelayMinutes = ev.computedMinutes
+		} else {
+			// An observed HH:MM arrival is a whole minute of its own: no train delay to drop seconds from.
+			ev.DelayMinutes = ptr(certificateMinutes(plannedArrival, *actual, *actual))
+		}
 	}
 	if t.alternative != nil {
 		ev.FastestAlternative = &Alternative{t.alternative.legs, toIso(t.alternative.arrival), t.alternative.assumedOnTime}

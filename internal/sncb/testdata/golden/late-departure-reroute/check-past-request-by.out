@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 5,
+  "rulesVersion": 6,
   "query": {
     "date": "2026-12-04",
     "from": "Puurs",
@@ -146,7 +146,7 @@ exit 0
   "certainty": {
     "definite": false,
     "reasons": [
-      "the actual-time view (20 min late) and the timetable view (59 min late, via S32 2567 + IC 4318 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance"
+      "the actual-time view (20 min late) and the timetable view (60 min late, via S32 2567 + IC 4318 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance"
     ],
     "nextSteps": [
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back): when the two views differ it is the best proof."
@@ -279,7 +279,7 @@ exit 0
       "IC 4239"
     ],
     "actualArrival": "2026-12-04T19:37:58+01:00",
-    "delayMinutes": 59,
+    "delayMinutes": 60,
     "delaySeconds": 3598,
     "sameBand": false
   },

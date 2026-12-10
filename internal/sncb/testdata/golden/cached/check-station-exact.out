@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 5,
+  "rulesVersion": 6,
   "query": {
     "date": "2026-10-15",
     "from": "antwerpen-berchem",
@@ -83,13 +83,13 @@ exit 0
   },
   "actualArrival": "2026-10-15T18:16:37+02:00",
   "arrivalBasis": "computed",
-  "delayMinutes": -1,
+  "delayMinutes": 0,
   "delaySeconds": -23,
   "certainty": {
     "definite": false,
     "reasons": [
       "no booked first train named: the plan starts on L 2867, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
-      "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured -1 min against it, not proof)"
+      "iRail timetable unavailable for this departure: the itinerary was derived from Infrabel data, which cannot show a canceled train or tell which train the traveller was planned on (measured 0 min against it, not proof)"
     ],
     "nextSteps": [
       "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-10-15 --from antwerpen-berchem --to LIER --dep 18:04 --train FIRSTTRAIN` and rerun.",

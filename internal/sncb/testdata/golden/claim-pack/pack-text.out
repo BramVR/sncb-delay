@@ -30,10 +30,13 @@ reached: false
 count: 1
 needed: 9
 nextStep: sncb-delay tally --profile commute --since 2026-10-01 --until 2026-10-31
-notCounted: 2026-10-06 Puurs -> Turnhout 17:06: a 59 min delay not in the travel log; nextStep: ask the traveller, then run `sncb-delay log confirm --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06` or `sncb-delay log skip --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06`
+notCounted: 2026-10-06 Puurs -> Turnhout 17:06: a 60 min delay not in the travel log; nextStep: ask the traveller, then run `sncb-delay log confirm --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06` or `sncb-delay log skip --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06`
 notCounted: 2026-10-12 Puurs -> Turnhout 17:06: the scan result is not definite; nextStep: rerun `sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-12 --until 2026-10-12` and follow its nextStep
 
 == skipped
+skipped: 2026-10-06 Puurs -> Turnhout 17:06 (log unlogged, leg home)
+reason: not confirmed in the travel log
+nextStep: ask the traveller, then run `sncb-delay log confirm --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06` or `sncb-delay log skip --date 2026-10-06 --from Puurs --to Turnhout --dep 17:06`, then rerun claim pack
 skipped: 2026-10-12 Puurs -> Turnhout 17:06 (log confirmed, leg home)
 reason: the scan result is not definite, so the delay may still reach 60 minutes
 nextStep: rerun `sncb-delay scan --from Puurs --to Turnhout --dep 17:06 --since 2026-10-12 --until 2026-10-12` and follow its nextStep

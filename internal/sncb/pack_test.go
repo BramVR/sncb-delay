@@ -327,7 +327,8 @@ func TestPackRerunsTripsSavedBelowThreshold(t *testing.T) {
 	}
 }
 
-// Acceptance 3: an unconfirmed 60+ trip and a confirmed trip whose scan is not definite are only skipped.
+// Acceptance 3: unconfirmed 60+ trips and a confirmed trip whose scan is not definite are only skipped.
+// 2026-10-06 is 60 as the certificate counts (IC 4239 19:37:48 on its 19:38, planned 18:38).
 func TestPackSkipsUnconfirmedAndUncertain(t *testing.T) {
 	d := octoberDeps(t)
 	mustRun(t, []string{"profile", "add", "--name", "commute", "--ticket", "season", "--leg", "home", "--from", "Puurs", "--to", "Turnhout", "--dep", "17:06", "--train", "S32 2567"}, d, 0)
@@ -340,10 +341,10 @@ func TestPackSkipsUnconfirmedAndUncertain(t *testing.T) {
 	if len(doc["occasional"].([]any)) != 0 {
 		t.Fatalf("occasional: %v", doc["occasional"])
 	}
-	if got := skippedKeys(t, doc); !reflect.DeepEqual(got, []string{"2026-10-07 Puurs unlogged", "2026-10-12 Puurs confirmed", "2026-10-13 Puurs confirmed"}) {
+	if got := skippedKeys(t, doc); !reflect.DeepEqual(got, []string{"2026-10-06 Puurs unlogged", "2026-10-07 Puurs unlogged", "2026-10-12 Puurs confirmed", "2026-10-13 Puurs confirmed"}) {
 		t.Fatalf("skipped: %v", got)
 	}
-	skipped := listOf(t, doc, "skipped")
+	skipped := listOf(t, doc, "skipped")[1:]
 	if !reflect.DeepEqual(skipped[0]["reasons"], []any{"not confirmed in the travel log"}) ||
 		skipped[0]["nextStep"] != "ask the traveller, then run `sncb-delay log confirm --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06` or `sncb-delay log skip --date 2026-10-07 --from Puurs --to Turnhout --dep 17:06`, then rerun claim pack" ||
 		!reflect.DeepEqual(skipped[1]["reasons"], []any{"the scan result is not definite, so the delay may still reach 60 minutes"}) ||

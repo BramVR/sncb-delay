@@ -1,6 +1,6 @@
 exit 0
 My NMBS compensation form values (this tool never logs in or submits):
-WARNING: forced: delay of 20 min is below 60; the result is not definite: the actual-time view (20 min late) and the timetable view (59 min late, via S32 2567 + IC 4318 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance
+WARNING: forced: delay of 20 min is below 60; the result is not definite: the actual-time view (20 min late) and the timetable view (60 min late, via S32 2567 + IC 4318 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance
 travelDate: 2026-12-04
 from: Puurs
 to: Turnhout

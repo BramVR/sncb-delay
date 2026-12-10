@@ -299,3 +299,28 @@ func TestEvaluateReportsStationWithoutAlternative(t *testing.T) {
 	equal(t, ev.ActualArrival, (*string)(nil))
 	equal(t, ev.NoAlternativeFrom.Name, "Y")
 }
+
+// Delay certificates print each stop's scheduled minute plus the train's own delay with the seconds
+// dropped (4 Dec 2026: S32 2567 1305 s late printed +21, IC 4239 2 s early +0), so delayMinutes is the
+// arriving train's scheduled minute plus that, minus the planned arrival minute (#65).
+func TestCertificateMinutes(t *testing.T) {
+	at := func(hhmmss string) int64 { return brusselsToEpochSeconds("2026-12-04", hhmmss) * 1000 }
+	for _, c := range []struct {
+		name                       string
+		planned, scheduled, actual string
+		want                       int
+	}{
+		{"IC 4239 2 s early on a train scheduled 60 min after the plan", "18:38:00", "19:38:00", "19:37:58", 60},
+		{"59 s late is +0", "18:38:00", "19:38:00", "19:38:59", 60},
+		{"60 s late is +1", "18:38:00", "19:38:00", "19:39:00", 61},
+		{"61 s early is -1", "18:38:00", "19:38:00", "19:36:59", 59},
+		{"S32 2567 at Antwerpen-Berchem, 1305 s late, on its own schedule", "17:42:00", "17:42:00", "18:03:45", 21},
+		{"planned arrival with seconds counts from its minute", "18:38:30", "19:38:00", "19:37:58", 60},
+		{"scheduled arrival with seconds counts from its minute", "18:38:00", "19:37:30", "19:38:20", 59},
+		{"the old floor rule: 59 min 48 s on a train 12 s early", "18:38:00", "19:38:00", "19:37:48", 60},
+	} {
+		if got := certificateMinutes(at(c.planned), at(c.scheduled), at(c.actual)); got != c.want {
+			t.Errorf("%s: planned %s, scheduled %s, actual %s: %d min, want %d", c.name, c.planned, c.scheduled, c.actual, got, c.want)
+		}
+	}
+}

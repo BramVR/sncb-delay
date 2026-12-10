@@ -361,6 +361,23 @@ func bestArr(its []synItin) int64 {
 	return best
 }
 
+// certificateMinutes is certificateMinutesOracle for an arrival at dest on the last of trains (labels):
+// that train's scheduled arrival there, from the network itself.
+func (n synNet) certificateMinutes(planned int64, dest int, trains []string, arrival int64) int64 {
+	last := trains[len(trains)-1]
+	for _, tr := range n {
+		if synLabel(tr) != last {
+			continue
+		}
+		for _, s := range tr.stops {
+			if s.st == dest && s.parr != noTime {
+				return certificateMinutesOracle(planned, s.parr, arrival)
+			}
+		}
+	}
+	panic("no scheduled arrival at the destination for " + last)
+}
+
 func (n synNet) describe() string {
 	var b strings.Builder
 	b.WriteString("synthetic network (times local, actual in brackets, - for missing):\n")
@@ -553,8 +570,8 @@ func checkOwnTrip(t *testing.T, n synNet, own []ownLeg, mt int64) {
 			fail("arrival %s, want %s (trainsTaken %v, want one of %v)", iso(got)[11:19], iso(*want)[11:19], ev.TrainsTaken, keys(accept))
 		}
 		planned := own[len(own)-1].parr
-		if int64(*ev.DelayMinutes) != floorMinutes(*want-planned) {
-			fail("delayMinutes %d, want %d", *ev.DelayMinutes, floorMinutes(*want-planned))
+		if minutes := n.certificateMinutes(planned, dest, ev.TrainsTaken, *want); int64(*ev.DelayMinutes) != minutes {
+			fail("delayMinutes %d, want %d", *ev.DelayMinutes, minutes)
 		}
 		if !accept[strings.Join(ev.TrainsTaken, "|")] {
 			fail("trainsTaken %v, want one of %v", ev.TrainsTaken, keys(accept))
