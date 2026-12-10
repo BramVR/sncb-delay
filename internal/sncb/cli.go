@@ -879,7 +879,10 @@ func formLines(form ClaimForm) []string {
 	var lines []string
 	for _, kv := range []KV{
 		{"travelDate", form.TravelDate}, {"from", form.From}, {"to", form.To}, {"plannedDeparture", form.PlannedDeparture},
-		{"plannedArrival", form.PlannedArrival}, {"trains", form.Trains}, {"trainsTaken", form.TrainsTaken}, {"actualArrival", actual},
+		// The two train lists differ after a missed connection: label them so the planned ones are not
+		// pasted into My NMBS as the trains taken (#65). JSON keeps trains and trainsTaken.
+		{"plannedArrival", form.PlannedArrival}, {"planned trains (timetable, not what you rode)", form.Trains},
+		{"trains actually taken", form.TrainsTaken}, {"actualArrival", actual},
 		{"delayMinutes", form.DelayMinutes}, {"ticketType", form.TicketType}, {"track", form.Track}, {"claimDeadline", form.ClaimDeadline},
 		{"delayCertificateUrl", form.DelayCertificateURL}, {"compensationInfoUrl", form.CompensationInfoURL},
 	} {

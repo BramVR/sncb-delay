@@ -14,8 +14,8 @@ from: Puurs
 to: Turnhout
 plannedDeparture: 17:06
 plannedArrival: 18:38
-trains: S32 2567 -> IC 4238
-trainsTaken: S32 2367 -> IC 4239
+planned trains (timetable, not what you rode): S32 2567 -> IC 4238
+trains actually taken: S32 2367 -> IC 4239
 actualArrival: 19:38
 delayMinutes: 60
 ticketType: season

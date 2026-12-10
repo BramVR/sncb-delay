@@ -478,6 +478,8 @@ Reads a check result (stdin by default) and prints the values to paste into the 
 
 It refuses with exit 3 when the rerun has no actual arrival, the 60-minute track is not reached, the result is not definite (`certainty.definite: false`, for example no booked first train named; the message lists `certainty.reasons`), the rerun cannot plan the trip (its error, such as `no_matching_train`, becomes the reason), or a scan covered that trip and the travel log does not confirm it (the error adds `log`: `skipped` or `unlogged`); `--force` prints the rerun's values anyway with a `warning` naming every reason, unless the rerun planned nothing. With `--format text` the refusal is plain text too, still exit 3: `error` and `message` lines, then a `reason` and a `nextStep` line for each of `certainty.reasons` and `certainty.nextSteps`, and `log` when the travel log gives one. Other errors print JSON in either format. The document is still validated: one that is not a `check@1` exits 1 with `invalid_check`. One without the route, or one that used manual actuals it does not carry in `query.actuals` (saved by an older version), is refused with the step to pipe a fresh `sncb-delay check ... | sncb-delay claim`.
 
+In text the form's `trains` and `trainsTaken` print as `planned trains (timetable, not what you rode)` and `trains actually taken`, so the planned list is not pasted into My NMBS as the trains ridden; the JSON keys stay `trains` and `trainsTaken`.
+
 `claim` adds the rerun's `certificates` (see `check`): next to `form` in JSON, one `certificate:` line each before `submit` in text, and on a refusal whose rerun ran, `error.certificates` or the same lines. Request them and attach them to the claim in My NMBS.
 
 `claim` trusts iRail's reply to match the stations queried, as `scan` does: it reads the log entry of the route its check queried. Not supported: a station list that gives an existing name to another station, after which a claim can read that name as the new station (see [travel log](#travel-log)).
@@ -492,8 +494,8 @@ from: Puurs
 to: Turnhout
 plannedDeparture: 17:06
 plannedArrival: 18:38
-trains: S32 2567 -> IC 4238
-trainsTaken: S32 2567 -> IC 4238
+planned trains (timetable, not what you rode): S32 2567 -> IC 4238
+trains actually taken: S32 2567 -> IC 4238
 actualArrival: 19:48
 delayMinutes: 70
 ticketType: flex
@@ -593,8 +595,8 @@ from: Puurs
 to: Turnhout
 plannedDeparture: 17:06
 plannedArrival: 18:38
-trains: S32 2567 -> IC 4238
-trainsTaken: S32 2367 -> IC 4239
+planned trains (timetable, not what you rode): S32 2567 -> IC 4238
+trains actually taken: S32 2367 -> IC 4239
 actualArrival: 19:38
 delayMinutes: 60
 ticketType: season
