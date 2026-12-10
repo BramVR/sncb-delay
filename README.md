@@ -63,6 +63,7 @@ A `--profile` run exits with the worst leg: 2 if any leg has no matching or an a
 sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                  (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                  [--ticket single|return|flex|student-flex|season] [--price EUR]
+                 [--season-period 1m|3m|12m] [--flex-lines N]
                  [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                  [--min-transfer MIN] [--offline] [--store DIR]
 ```
@@ -78,7 +79,7 @@ sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
 - `certificates` lists the official delay certificates (vertragingsattest) to request, one per train ridden: `train`, `number` (what the certificate tool's train number field takes), `date`, the boarding and alighting stations `from` and `to`, `views` (`actual` for `trainsTaken`, `timetable` for `timetable.trainsTaken`, a train in both lists both; `planned` for the planned trains when no route reaches the destination), `requestBy` and `source` (the certificate tool). The tool looks up delays only up to 7 days back, so `requestBy` is `date` plus 7 days; once today is after it, `pastRequestBy` is `true` and a note says the certificate can no longer be requested. The CLI never opens that page; request each certificate there yourself.
 - iRail delays on stops that have not happened yet are marked `forecast: true` and never count as actuals. A computed arrival that is still in the future keeps `actualArrival` at `null` until the journey has finished.
 - If an actual arrival needed for the planned itinerary is unknown, `actualArrival` is `null`, `actuals.available` is `false`, `certainty` is not definite, and `notes` and `certainty.nextSteps` say how to supply the missing values. Actuals are never guessed.
-- `--price` adds `amount*` fields to the compensation tracks. Without it there is no money in the output.
+- `--price EUR` is the price of the ticket as bought (before #13 it was taken as the price of the journey). It adds `amount*` fields to the compensation tracks; see [Amounts](#amounts). Without it there is no money in the output. `--season-period 1m|3m|12m` (only with `--ticket season`) and `--flex-lines N` (only with `--ticket flex` or `student-flex`: the number of lines on the card) give the ticket's number of journeys; any other combination or value exits 1 with `usage`, and so do both with `--profile`, which has no such setting.
 - `--offline` ignores iRail realtime and uses the timetable only (useful with manual actuals).
 - `rulesVersion` (integer, currently `5`) names the rules that computed the document; the schema stays `check@1`. Version 2: actual times in the repeated autumn hour read as missing (see `ingest`). Version 3: a `flex` ticket gets the `frequent-delays` track. Version 4: the plan starts on the booked first train the traveller names, and without one no result is definite; `query.train` and `query.trainSource` say which train it planned on, and saved scans from before it read as not definite until rescanned (see [travel log](#travel-log)). Version 5: a `timetable` view whose delay is in another band than the actual-time view's, or that has no known delay when the actual-time route has a `feasibleOnlyBecauseLate` leg, leaves the result not definite, and saved scans from before it read as not definite until rescanned. `claim` judges no document by its version: it reruns `check` (see [`claim`](#claim)). Older documents have no `rulesVersion`.
 - `query.actuals` holds the manual actuals (`--actuals`, `--delay`, `--observed-arrival`) in the `--actuals` file format, absent without them, so `claim` can rerun the check with them.
@@ -347,7 +348,7 @@ sncb-delay status [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--
 sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                 --since YYYY-MM-DD --until YYYY-MM-DD
                 [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
-                [--min-transfer MIN] [--store DIR]
+                [--season-period 1m|3m|12m] [--flex-lines N] [--min-transfer MIN] [--store DIR]
 ```
 
 Runs `check` for the same departure on every matching date (at most 366 days) and prints `sncb-delay/scan@1`.
@@ -694,6 +695,37 @@ A delay certificate is not required for a claim. Its times still work as manual 
 Wording notes. The NL page says "minstens 10 vertragingen van minimum 30 minuten" (at least 10 delays of minimum 30 minutes), which this tool follows. The EN page says "once you have accumulated 10 delays within a 6-month period" and "Delays of more than 30 minutes are reimbursed at 50%". For the 60-minute track, NL says "100% van de waarde van je traject" (the value of your journey) and EN says "100% of the price of your travel ticket".
 
 `reached` is `null` when the actual arrival is unknown.
+
+### Amounts
+
+Source: the NMBS compensation calculator, [NL](https://www.belgiantrain.be/nl/support/customer-service/compensation/calculte-your-compensation) and [EN](https://www.belgiantrain.be/en/support/customer-service/compensation/calculte-your-compensation), read in a browser on 2026-12-10, encoded in `internal/sncb/amount.go`. With `--price`, `check` follows the page's three steps, exactly and in whole cents:
+
+1. Journey price = ticket price / number of journeys.
+2. Total = journey price × number of delayed journeys.
+3. Compensation = total × 100% (60 minutes or more) or 50% (frequent delays).
+
+Then "cents are always rounded up to the next ten cents, e.g. €9.35 becomes €9.40", once, on the result.
+
+The page's number of journeys per ticket:
+
+- `single`: 1.
+- `return`: 2. Only the delayed journey is compensated, hence the division.
+- `season`: `--season-period 1m` 40, `3m` 120, `12m` 480.
+- `flex`, `student-flex`: `--flex-lines N`, the number of lines on the card (Student Flex Trips, Half-time season ticket).
+
+What `check` prints:
+
+- `occasional-long-delay`: `amountEur` is 0 when the track is not reached, `null` when that is unknown or the amount cannot be computed, else the rounded amount. `amountWorking` shows the steps: `ticketPriceEur`, `journeys`, `journeysBasis`, `journeyPriceEur` (exact), `delays` (1), `amountEurRaw` (exact), `amountEur` (rounded), `rounding`, `source`, and for `season` and `flex` `notes`.
+- `frequent-delays`: no amount. It covers the whole claim, journey price × number of delays × 50%, rounded up once, so one check cannot give it, and rounding each delay apart gives wrong money (10 × €1.50 = €15.00 where SNCB's example pays €14.60). `amountWorking` gives the journey price and `amountNote` says this.
+- No amount, and an `amountNote` saying why, when the number of journeys needs a flag that is missing (`--season-period` or `--flex-lines`: the tool will not guess a journey count), or when `--price` is not a whole number of cents.
+- `amountWorking.notes` repeats what the page says about the price that the tool cannot check: on a combined season ticket the metro, tram and bus journeys are not compensated; an employer-subsidised season ticket's price includes the employer's contribution, and the traveller receives the compensation.
+
+Two of the page's examples do not match its rules. `check` follows the rules:
+
+- Rounding: the Senior Ticket example (€8.50 return, 2 journeys, a 2-hour delay) ends at €4,25 with no rounding step. The rule, cents always rounded up, gives €4.30, which `check` prints. An owner decision is pending.
+- Journey price: the annual season ticket example prints €1400 / 480 as €2.91, cut to the cent. `check` keeps the exact €2.9166…. Both give €14.60 for that example's 10 delays.
+
+`check --ticket season --season-period 12m --price 1400` on a 60-minute delay prints `amountEur` 3: €1400 / 480 = €2.9166…, rounded up to €3.00.
 
 ## Limitations
 

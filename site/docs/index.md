@@ -401,6 +401,7 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                    (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket single|return|flex|student-flex|season] [--price EUR]
+                   [--season-period 1m|3m|12m] [--flex-lines N]
                    [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
@@ -410,7 +411,7 @@ Usage:
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
-                  [--min-transfer MIN] [--store DIR]
+                  [--season-period 1m|3m|12m] [--flex-lines N] [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
                          --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ID ...]...
                          [--store DIR]
@@ -432,6 +433,10 @@ Usage:
                    [--store DIR]
   sncb-delay status [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--format json|text] [--store DIR]
 
+Amounts: --price is the price of the ticket as bought. The amount divides it by the ticket's journeys:
+single 1, return 2, season by --season-period (1m 40, 3m 120, 12m 480), flex and student-flex by
+--flex-lines (the card's lines). Without what it needs, check gives no amount.
+
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 ```
 
@@ -442,7 +447,7 @@ Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-del
 - `trainsTaken` lists the trains the computed arrival is based on. `actuals.evidence` cites the official record for each, with seconds.
 - If an actual time needed for the itinerary is unknown, `actualArrival` is `null` and `notes` say how to supply it. Actuals are never guessed.
 - Manual actuals: `--delay "TRAIN=MIN"` (arrival delay of that train where you got off, repeatable), `--observed-arrival HH:MM`, or `--actuals FILE` with a JSON file (format in the README).
-- `--price EUR` adds amount fields to the compensation tracks. Without it there is no money in the output.
+- `--price EUR` is the price of the ticket as bought. `check` divides it by the ticket's journeys (single 1, return 2, season by `--season-period 1m|3m|12m`: 40, 120, 480, flex and student-flex by `--flex-lines N`, the card's lines) and rounds the result up to the next ten cents, as SNCB's calculator does, showing each step in `amountWorking`. Without the journeys flag it prints no amount, never a guess. Without `--price` there is no money in the output.
 - `--offline` ignores iRail realtime and uses the timetable only, useful with manual actuals.
 
 ### claim

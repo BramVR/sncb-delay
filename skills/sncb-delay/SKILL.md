@@ -15,13 +15,13 @@ Output: `check`, `claim`, `claim pack`, `ingest`, `scan`, `profile`, `log`, `dea
 
 ```
 check --date YYYY-MM-DD --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
-      [--ticket single|return|flex|student-flex|season] [--price EUR] [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM] [--min-transfer MIN] [--offline] [--store DIR]
+      [--ticket single|return|flex|student-flex|season] [--price EUR] [--season-period 1m|3m|12m] [--flex-lines N] [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM] [--min-transfer MIN] [--offline] [--store DIR]
 claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
 claim pack [--profile NAME | --ticket T] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--min-transfer MIN] [--format json|text] [--store DIR]
 ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
 ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
 scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
-     --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR] [--min-transfer MIN] [--store DIR]
+     --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR] [--season-period 1m|3m|12m] [--flex-lines N] [--min-transfer MIN] [--store DIR]
 profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...] --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ...]... [--store DIR]
 profile list [--store DIR]
 profile show [--name NAME] [--store DIR]
@@ -74,7 +74,7 @@ On first use and on every weekly catch-up, run `status` (`--profile NAME` for on
 
 ## One trip
 
-1. Collect: travel date, from and to stations, planned departure time (HH:MM, Belgian time), the first train on the ticket (e.g. `IC 1002`), ticket type (see above), optional ticket price.
+1. Collect: travel date, from and to stations, planned departure time (HH:MM, Belgian time), the first train on the ticket (e.g. `IC 1002`), ticket type (see above), optional ticket price as bought (for an amount, a season ticket also needs `--season-period`, a Flex or Student Flex card `--flex-lines`; without them `check` prints no amount).
 2. Run `check --date YYYY-MM-DD --from A --to B --dep HH:MM --train TRAIN --ticket T`.
    - Exit 2 `no_matching_departure`: show `error.nearest` and ask which departure was meant.
    - Exit 2 `no_matching_train`: no connection leaving `--dep` starts on the train named (`--train`, logged with `log confirm --train`, or the profile leg's). Show `error.departing` and ask the traveller which first train is on their ticket; follow `error.nextSteps`.
