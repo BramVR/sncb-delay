@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "ingest --date 2026-12-06: MobilityTwin stores that day at 06:00 UTC on 2026-12-07; pass an earlier date, or for yesterday use --yesterday"
+  }
+}

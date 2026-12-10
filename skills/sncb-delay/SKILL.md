@@ -68,8 +68,8 @@ On first use and on every weekly catch-up, run `status` (`--profile NAME` for on
 
 - A finished month: `ingest --month YYYY-MM` (published around the 5th of the next month, e.g. December around 5 January; `not_published` gives the date).
 - Yesterday: `ingest --yesterday` (D-1 covers only yesterday; the monthly file replaces it later).
-- Dates in between have no official data yet: they stay unknown. Use the delay certificate (about 7 days back) or manual flags until the month is published.
-- Source: Infrabel open data, CC0 1.0 (monthly `https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_YYYYMM.csv`, D-1 `https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/`); attribution appreciated.
+- Dates in between (older than yesterday, month not published): `ingest --date YYYY-MM-DD` loads that day from MobilityTwin.Brussels's daily copy of Infrabel's D-1 data (provisional, like D-1). It needs the traveller's free MobilityTwin token in `~/.config/mobilitytwin/token` (mode 600) or `--token-file PATH`; if it is missing, `ingest` says how to get one: tell the traveller, never ask them to paste the token into the chat, and never print, log or copy it. `invalid_data` "no snapshot for that day" means MobilityTwin lacks the day: nothing was stored. Otherwise use the delay certificate (about 7 days back) or manual flags until the month is published.
+- Source: Infrabel open data, CC0 1.0 (monthly `https://fr.ftp.opendatasoft.com/infrabel/PunctualityHistory/Data_raw_punctuality_YYYYMM.csv`, D-1 `https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/`); attribution appreciated. MobilityTwin.Brussels (`ingest --date`) asks to be cited: Gaspard Merten and Mahmoud Sakr, "Brussels Mobility Twin (Data and Resources Paper)", ACM SIGSPATIAL '23, doi:10.1145/3589132.3625634; the output's `attribution` carries it.
 - A check on a past date that is not cached says which of these to run in `notes`. `check` and `scan` never download by themselves.
 
 ## One trip

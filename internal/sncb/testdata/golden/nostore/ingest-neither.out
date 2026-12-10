@@ -2,6 +2,6 @@ exit 1
 {
   "error": {
     "code": "usage",
-    "message": "ingest: pass exactly one of --month YYYY-MM or --yesterday"
+    "message": "ingest: pass exactly one of --month YYYY-MM, --yesterday or --date YYYY-MM-DD"
   }
 }

@@ -190,7 +190,7 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
       "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date"
     ],
     "nextSteps": [
-      "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+      "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date. Until then, `sncb-delay ingest --date 2026-12-04` loads it from MobilityTwin.Brussels's daily copy of Infrabel's D-1 data (needs a free MobilityTwin token; see the README), then rerun.",
       "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
     ]
   },
@@ -273,7 +273,7 @@ Real output of `sncb-delay check --date 2026-12-04 --from Puurs --to Turnhout --
   ],
   "notes": [
     "Actual arrival delay unknown for: S32 2567.",
-    "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+    "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date. Until then, `sncb-delay ingest --date 2026-12-04` loads it from MobilityTwin.Brussels's daily copy of Infrabel's D-1 data (needs a free MobilityTwin token; see the README), then rerun.",
     "Next steps: get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM. Actuals are never guessed.",
     "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
   ]
@@ -291,11 +291,15 @@ iRail realtime vanishes after about 2 days. Infrabel publishes the official actu
 ```sh
 sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
 sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
+sncb-delay ingest --date YYYY-MM-DD [--token-file PATH | --file PATH] [--store DIR] [--refresh-points]
 ```
 
 - `--month` downloads Infrabel's monthly punctuality file (about 340 MB, published around the 5th of the next month) and keeps only the rows where a train stopped. It streams: memory stays bounded to one service date. `--file` reads a local copy instead.
 - An unpublished month exits 1 with `not_published`, the expected publication date and next steps.
 - `--yesterday` loads Infrabel's D-1 dataset (yesterday only). The monthly file replaces it once published; a D-1 ingest never overwrites monthly data.
+- `--date YYYY-MM-DD` loads one past day from [MobilityTwin.Brussels](https://mobilitytwin.brussels), a research project of the CoDE lab, ULB, which keeps a daily copy of Infrabel's D-1 data: the way to official actuals for a day older than yesterday whose month Infrabel has not published yet. One request per run (`GET https://api.mobilitytwin.brussels/infrabel/punctuality?timestamp=D+1T12:00:00Z`, about 40 MB of JSON, decoded as it streams). It is stored like D-1 data (`dataset` `mobilitytwin-infrabel-punctuality`, provisional: the monthly file replaces it, and it never overwrites monthly data) and read the same way (stops inferred, see [Data sources](#data-sources)). MobilityTwin stores day D at 06:00 UTC on D+1, so a later date is refused. A day it lacks (an outage) comes back as an earlier day or an empty list: every row's date must be D, or `ingest` stops with `invalid_data` and stores nothing. HTTP 401 means the token was refused, 404 (`not_published`) that there is no snapshot; errors name the URL and the status only. `--file PATH` reads a saved response instead and needs no token.
+- Token: MobilityTwin needs a free account. Register at https://mobilitytwin.brussels/auth/register/, generate a token on your account page, and save it alone in `~/.config/mobilitytwin/token` with mode 600 (`chmod 600 ~/.config/mobilitytwin/token`), or pass `--token-file PATH`. `ingest` refuses a missing or empty file, and one that group or other users can read (on macOS and Linux), naming the path and never the content. The token goes in an `Authorization: Bearer` header, never in the URL, output, logs or errors.
+- MobilityTwin asks users of the platform or its data to cite Gaspard Merten and Mahmoud Sakr, "Brussels Mobility Twin (Data and Resources Paper)", ACM SIGSPATIAL '23, doi:10.1145/3589132.3625634; `attribution` in the `ingest` and `check` output does. Its homepage says accounts are free and research use has no usage limits; it has no terms page. Data: Infrabel open data, CC0.
 - The first ingest also fetches Infrabel's operational points (station names to PTCAR codes) into the store; `--refresh-points` refetches them.
 - Rerunning an ingest converges: the same input gives the same day files (only `ingestedAt` changes). Every write is a temp file plus rename.
 - Output `sncb-delay/ingest@1`: dataset, URL, store, per-day train and stop counts, attribution.
@@ -312,7 +316,7 @@ Default: `~/Library/Application Support/sncb-delay` on macOS, `%LOCALAPPDATA%\sn
 
 - Monthly files appear around the 5th of the next month: December 2026 around 5 January 2027. Before that, `ingest --month` exits with `not_published` and the expected date.
 - The D-1 dataset covers yesterday only. `ingest --yesterday` loads it; the monthly file replaces it later.
-- A date in between (older than yesterday, month not published yet) has no official data: `check` reports the arrival as unknown and `scan` marks the date `unknown`. Until the month is published, use the [delay certificate](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) (about 7 days back) or manual flags (`--delay`, `--observed-arrival`, `--actuals`).
+- A date in between (older than yesterday, month not published yet) has no official data in the store: `check` reports the arrival as unknown and `scan` marks the date `unknown`, and their next steps name `ingest --date` (MobilityTwin's copy of the D-1 data, with a token). Until the month is published, use that, the [delay certificate](https://www.belgiantrain.be/nl/support/customer-service/delay-certificate) (about 7 days back) or manual flags (`--delay`, `--observed-arrival`, `--actuals`).
 - [`status`](#status) shows which dates of the claim window are in the store, and which recent trips need the certificate now.
 
 ### Status
@@ -456,6 +460,7 @@ All Infrabel data is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 - D-1 punctuality (yesterday): the [`ruwe-gegevens-van-stiptheid-d-1`](https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/) dataset, downloaded from `https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/ruwe-gegevens-van-stiptheid-d-1/exports/csv?delimiter=%2C`. It has no operation codes, so stops are inferred: a middle row is a pass-through if its planned arrival equals its planned departure and its real arrival equals its real departure. On September 2026 monthly data that rule agrees with the codes on 99.7% of rows (2807 stops look like pass-throughs and 651 pass-throughs look like stops, of 1.87 million).
 - Autumn clock change: Infrabel writes local wall times, so 02:00-02:59 on the last Sunday of October happens twice. Ingest places each train's planned times in route order: a time in that hour stays in the first instance unless the train's order needs the second, and among orders that never go back the shortest one wins (a train that starts after the clocks went back runs in the second hour). A train planned only inside that hour, with nothing before or after it, is read as the first instance. Actual times in that hour cannot be placed reliably (on 2026-10-25 route order puts S1 1974 at Antwerpen-Centraal 67:26 late, its `DELAY_ARR` says 7:26), so they read as missing, in either instance: that night, 20 stored stops on S1 1974 and S1 1996. The rule applies when a day file is read, so a store ingested by an older sncb-delay reads the same without a re-ingest. A check through them has no arrival or delay for that train, and an alternative through them is not definite.
 - Operational points (station name to PTCAR): the `operationele-punten-van-het-netwerk` dataset on opendata.infrabel.be.
+- Past days of D-1 punctuality: [MobilityTwin.Brussels](https://mobilitytwin.brussels) (`ingest --date`), a JSON array of the D-1 rows with the same lowercase columns, nulls for empty fields; read like the D-1 CSV. Cite Gaspard Merten and Mahmoud Sakr, "Brussels Mobility Twin (Data and Resources Paper)", ACM SIGSPATIAL '23, [doi:10.1145/3589132.3625634](https://doi.org/10.1145/3589132.3625634); data: Infrabel open data, CC0.
 
 ### Ticket validity
 
@@ -525,7 +530,7 @@ The check above without actuals is refused (golden `claim-unknown-arrival.out`, 
         "the actual arrival is unknown: no actual time for S32 2567 on 2026-12-04, and no official actuals are stored for that date"
       ],
       "nextSteps": [
-        "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date.",
+        "Infrabel publishes 2026-12 around 2027-01-05; then `sncb-delay ingest --month 2026-12` covers this date. Until then, `sncb-delay ingest --date 2026-12-04` loads it from MobilityTwin.Brussels's daily copy of Infrabel's D-1 data (needs a free MobilityTwin token; see the README), then rerun.",
         "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and rerun with --actuals FILE, --delay \"TRAIN=MIN\" or --observed-arrival HH:MM."
       ]
     },
@@ -750,9 +755,11 @@ Two of the page's examples do not match its rules. `check` follows the rules:
 
 ## Data sources and licenses
 
-`sncb-delay` reads two sources and needs no API key for either. Every request sends the `User-Agent` `sncb-delay/VERSION (+https://github.com/BramVR/sncb-delay)`, with `VERSION` from `internal/sncb/irail.go`.
+`sncb-delay` reads two sources, plus a third on request: iRail and Infrabel need no API key; MobilityTwin.Brussels (`ingest --date` only) needs a free token. Every request sends the `User-Agent` `sncb-delay/VERSION (+https://github.com/BramVR/sncb-delay)`, with `VERSION` from `internal/sncb/irail.go`.
 
 - Train data: the [iRail API](https://api.irail.be), built on NMBS/SNCB open data, attributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [iRail docs](https://docs.irail.be) did not show license text when checked on 2026-12-06. The CC BY 4.0 attribution follows the maintainer's instruction. The iRail docs ask clients to stay under 3 requests per second and to send a `User-Agent`. `sncb-delay` spaces its iRail requests at least 350 ms apart within one process and retries once, after 1 second, on HTTP 429, a 5xx response or a body that is not JSON. Separate processes do not share that spacing, so do not run many checks in parallel.
 - Past-trip data: [Infrabel open data](https://opendata.infrabel.be) (punctuality history, D-1 punctuality, operational points), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Infrabel appreciates attribution ("data: Infrabel open data"). Only `ingest` downloads it: one punctuality file per run (none with `--file`), plus the operational points on the first ingest or with `--refresh-points`. See [Data sources](#data-sources) under past trips for the file URLs and how rows are read.
+
+- Past days of Infrabel's D-1 data: [MobilityTwin.Brussels](https://mobilitytwin.brussels), a research project of the CoDE lab, ULB, read only by `ingest --date`: one request per run, with the token from `~/.config/mobilitytwin/token` (or `--token-file`) in an `Authorization: Bearer` header. It asks to be cited: Gaspard Merten and Mahmoud Sakr, "Brussels Mobility Twin (Data and Resources Paper)", ACM SIGSPATIAL '23, [doi:10.1145/3589132.3625634](https://doi.org/10.1145/3589132.3625634). Its homepage says accounts are free and research use has no usage limits; no terms page was found (checked 2026-12-10). The data is Infrabel open data, CC0 1.0 ("data: Infrabel open data").
 
 `sncb-delay` uses no other source. It does not read the NMBS GTFS or GTFS-RT feeds, and it does not use train-archive.

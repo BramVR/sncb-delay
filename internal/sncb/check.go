@@ -435,6 +435,9 @@ func ingestAdvice(date string, nowMs int64) string {
 	}
 	if today < expected {
 		advice = append(advice, fmt.Sprintf("Infrabel publishes %s around %s; then `sncb-delay ingest --month %s` covers this date.", month, expected, month))
+		if date != addDays(today, -1) {
+			advice = append(advice, fmt.Sprintf("Until then, `sncb-delay ingest --date %s` loads it from MobilityTwin.Brussels's daily copy of Infrabel's D-1 data (needs a free MobilityTwin token; see the README), then rerun.", date))
+		}
 	} else {
 		advice = append(advice, fmt.Sprintf("Run `sncb-delay ingest --month %s` to load official Infrabel actuals for this date, then rerun.", month))
 	}
@@ -1100,7 +1103,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		out.Attribution = append(out.Attribution, irailAttribution)
 	}
 	if day != nil {
-		out.Attribution = append(out.Attribution, infrabelAttribution)
+		out.Attribution = append(out.Attribution, attributionOf(day.data.Dataset))
 	}
 	return out, nil
 }

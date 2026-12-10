@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -67,6 +68,7 @@ Usage:
                         [--min-transfer MIN] [--format json|text] [--store DIR]
   sncb-delay ingest --month YYYY-MM [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
+  sncb-delay ingest --date YYYY-MM-DD [--token-file PATH | --file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
                   [--season-period 1m|3m|12m] [--flex-lines N] [--min-transfer MIN] [--store DIR]
@@ -400,12 +402,18 @@ func depFlags(f flags) (string, *departureWindow, error) {
 }
 
 func runIngest(args []string, d Deps) (any, error) {
-	f, err := parseFlags(args, []option{{name: "month"}, {name: "yesterday", boolean: true}, {name: "file"}, {name: "store"}, {name: "refresh-points", boolean: true}})
+	f, err := parseFlags(args, []option{{name: "month"}, {name: "yesterday", boolean: true}, {name: "date"}, {name: "token-file"}, {name: "file"}, {name: "store"}, {name: "refresh-points", boolean: true}})
 	if err != nil {
 		return nil, err
 	}
-	if (f.str("month") == nil) == !f.bools["yesterday"] {
-		return nil, usageError("ingest: pass exactly one of --month YYYY-MM or --yesterday")
+	sources := 0
+	for _, given := range []bool{f.str("month") != nil, f.bools["yesterday"], f.str("date") != nil} {
+		if given {
+			sources++
+		}
+	}
+	if sources != 1 {
+		return nil, usageError("ingest: pass exactly one of --month YYYY-MM, --yesterday or --date YYYY-MM-DD")
 	}
 	source := ingestSource{yesterday: f.bools["yesterday"]}
 	if f.str("file") != nil {
@@ -413,7 +421,25 @@ func runIngest(args []string, d Deps) (any, error) {
 			return nil, err
 		}
 	}
-	if !source.yesterday {
+	switch {
+	case f.str("date") != nil:
+		if source.date, err = required(f.str("date"), "--date", datePattern); err != nil {
+			return nil, err
+		}
+		if err := mobilityTwinHasDay(source.date, d.Now()); err != nil {
+			return nil, err
+		}
+		if f.str("token-file") != nil {
+			if source.tokenFile, err = required(f.str("token-file"), "--token-file", nil); err != nil {
+				return nil, err
+			}
+		} else {
+			home, _ := os.UserHomeDir()
+			source.tokenFile = filepath.Join(home, ".config", "mobilitytwin", "token")
+		}
+	case f.str("token-file") != nil:
+		return nil, usageError("ingest: --token-file goes with --date (MobilityTwin)")
+	case !source.yesterday:
 		if source.month, err = required(f.str("month"), "--month", monthPattern); err != nil {
 			return nil, err
 		}

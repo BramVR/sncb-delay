@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_data",
+    "message": "$TMP/error.json: not a MobilityTwin punctuality response (expected a JSON array of rows, at byte 1)"
+  }
+}

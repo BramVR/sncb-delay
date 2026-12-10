@@ -1,0 +1,10 @@
+exit 3
+error: claim_not_eligible
+message: not claiming: delay of 20 min is below 60; the result is not definite: the actual-time view (20 min late) and the timetable view (60 min late, via S32 2567 + IC 4217 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance; pass --force to print the values anyway
+reason: the actual-time view (20 min late) and the timetable view (60 min late, via S32 2567 + IC 4217 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance
+nextStep: Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back): when the two views differ it is the best proof.
+certificate: 2567 on 2026-12-04, Puurs -> Antwerpen-Berchem (actual, timetable), request by 2026-12-11
+certificate: 4318 on 2026-12-04, Antwerpen-Berchem -> Lier (actual), request by 2026-12-11
+certificate: 3416 on 2026-12-04, Lier -> Turnhout (actual), request by 2026-12-11
+certificate: 4217 on 2026-12-04, Antwerpen-Berchem -> Antwerpen-Centraal (timetable), request by 2026-12-11
+certificate: 4239 on 2026-12-04, Antwerpen-Centraal -> Turnhout (timetable), request by 2026-12-11
