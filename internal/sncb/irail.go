@@ -1,6 +1,7 @@
 package sncb
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,21 @@ type Response struct {
 // Fetch performs a GET. Tests replace it with recorded fixtures; nothing in a test touches the network.
 type Fetch func(url string, headers map[string]string) (*Response, error)
 
+// bearerClient sends requests that carry a token (MobilityTwin's Authorization header). HTTP/1.1 only:
+// GODEBUG=http2debug logs HTTP/2 request headers, token included. No redirects: the header goes to the
+// URL asked for and nowhere else, and the error names that URL only.
+var bearerClient = &http.Client{
+	Transport: func() *http.Transport {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.ForceAttemptHTTP2 = false
+		t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+		return t
+	}(),
+	CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		return fmt.Errorf("refused a redirect from %s", via[0].URL)
+	},
+}
+
 func httpFetch(rawURL string, headers map[string]string) (*Response, error) {
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -35,7 +51,11 @@ func httpFetch(rawURL string, headers map[string]string) (*Response, error) {
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	res, err := http.DefaultClient.Do(req)
+	client := http.DefaultClient
+	if _, ok := headers["Authorization"]; ok {
+		client = bearerClient
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {

@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "invalid_data",
+    "message": "$TMP/earlier.json: MobilityTwin returned rows for 2026-12-03, not 2026-12-04: it has no snapshot for that day; nothing was stored"
+  }
+}

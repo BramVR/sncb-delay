@@ -161,7 +161,7 @@ Excerpt: planned, missedConnections, fastestAlternative, fasterIfOnTime and note
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
-    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes is 60, counted as the delay certificate counts: the arriving train's scheduled minute plus its own delay with the seconds dropped, minus the planned arrival minute; NMBS's own rounding may differ.",
     "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it.",
     "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-07 could be requested until 2026-10-14 and no longer can be."
   ]

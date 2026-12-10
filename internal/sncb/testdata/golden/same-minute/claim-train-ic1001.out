@@ -5,8 +5,8 @@ from: Antwerpen-Berchem
 to: Lier
 plannedDeparture: 08:00
 plannedArrival: 08:30
-trains: IC 1001
-trainsTaken: IC 1002
+planned trains (timetable, not what you rode): IC 1001
+trains actually taken: IC 1002
 actualArrival: 09:32
 delayMinutes: 62
 ticketType: single

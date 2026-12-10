@@ -1,7 +1,6 @@
 package sncb
 
 import (
-	"math"
 	"slices"
 	"strings"
 )
@@ -70,8 +69,12 @@ type Evaluation struct {
 	FastestAlternative *Alternative
 	FasterIfOnTime     *Alternative
 	TrainsTaken        []string
-	UnknownActuals     []string
-	NoAlternativeFrom  *StationRef
+	// computedMinutes: the computed arrival's delay by certificateMinutes, nil without one.
+	computedMinutes *int
+	// lowerRoute: another catchable route whose certificate counts fewer minutes than the arrival's train.
+	lowerRoute        *lowerRoute
+	UnknownActuals    []string
+	NoAlternativeFrom *StationRef
 	// FasterSearchErr: a lookup in the search for a faster alternative failed. The arrival is the best the
 	// search found before that, so a faster one is not ruled out. The caller decides whether it is fatal.
 	FasterSearchErr error
@@ -105,6 +108,8 @@ type trip struct {
 	assumedArrivals *orderedSet
 	stranded        *StationRef
 	boardings       []boarding
+	// rivals: the other catchable routes the search found for this trip, theirs included.
+	rivals []*trip
 }
 
 type walk struct {
@@ -164,6 +169,7 @@ func travel(legs []Leg, start int64, atOrigin bool, depth int, w walk) (*trip, e
 				return nil, err
 			}
 			best := earliest(found)
+			t.rivals = rivalsOf(found)
 			if best == nil {
 				t.stranded = ptr(leg.From.Station)
 				return t, nil
@@ -289,6 +295,36 @@ func earliest(trips []*trip) *trip {
 
 func verified(t *trip) bool { return t.assumedArrivals.size() == 0 }
 
+func rivalsOf(trips []*trip) []*trip {
+	out := []*trip{}
+	for _, t := range trips {
+		out = append(append(out, t), t.rivals...)
+	}
+	return out
+}
+
+// lowerRoute is a catchable route with known actuals whose certificate counts fewer minutes than the
+// physically earliest arrival's.
+type lowerRoute struct {
+	trains  []string
+	minutes int
+}
+
+// fewerMinutes finds, among t's verified rivals, the route whose certificate counts the fewest minutes,
+// when that is fewer than minutes: a train early by seconds can arrive first yet count a minute more (#65).
+func fewerMinutes(t *trip, plannedArrival int64, minutes int) *lowerRoute {
+	var out *lowerRoute
+	for _, r := range t.rivals {
+		if r.arrival == nil || len(r.taken) == 0 || !verified(r) {
+			continue
+		}
+		if m := certificateMinutes(plannedArrival, fromIso(r.taken[len(r.taken)-1].To.Planned), *r.arrival); m < minutes && (out == nil || m < out.minutes) {
+			out = &lowerRoute{trainsOf(r.taken), m}
+		}
+	}
+	return out
+}
+
 func trainsOf(legs []Leg) []string {
 	out := make([]string, len(legs))
 	for i, l := range legs {
@@ -308,6 +344,7 @@ func fasterFromBoardings(planned Journey, t *trip, baseline int64, w walk) (*tri
 	best := t
 	bestArrival := baseline
 	var unverified *trip
+	rivals := rivalsOf([]*trip{t})
 	for _, b := range t.boardings {
 		// The traveller's own remaining itinerary is what already happened; anything else is an alternative.
 		own := strings.Join(trainsOf(planned.Legs[b.index:]), "|")
@@ -339,6 +376,7 @@ func fasterFromBoardings(planned Journey, t *trip, baseline int64, w walk) (*tri
 				known = append(known, f)
 			}
 		}
+		rivals = append(rivals, rivalsOf(known)...)
 		if k := earliest(known); k != nil && *k.arrival < bestArrival {
 			taken := append(append([]Leg{}, planned.Legs[:b.index]...), k.taken...)
 			best = &trip{
@@ -359,6 +397,7 @@ func fasterFromBoardings(planned Journey, t *trip, baseline int64, w walk) (*tri
 	if unverified != nil && *unverified.arrival >= bestArrival {
 		unverified = nil
 	}
+	best.rivals = rivals
 	return best, unverified, nil
 }
 
@@ -372,6 +411,19 @@ func combine(computed, observed *int64) (*int64, *string) {
 		return observed, ptr("observed")
 	}
 	return ptr(min(*observed, *computed)), ptr("min(observed, computed)")
+}
+
+// certificateMinutes is a delay in whole minutes the way NMBS's delay certificate (vertragingsattest)
+// prints it: per stop the scheduled time and "+ N min", N the train's own delay with the seconds dropped.
+// Infrabel gives delays in seconds, negative when early (D-1 dataset page,
+// https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/information/); the 4 Dec
+// 2026 certificates printed +21 for S32 2567 at 1305 s and +0 for IC 4239 at -2 s, so the seconds are
+// truncated toward zero, not floored (-2 s would print -1). belgiantrain.be states no rounding rule we
+// could read. So: the scheduled minute of the arriving train, plus its whole-minute delay, minus the
+// planned journey's arrival minute (Infrabel planned times can carry seconds; each is floored to its
+// minute). Whole-minute inputs (iRail, --delay, --actuals) give the plain difference.
+func certificateMinutes(planned, scheduled, actual int64) int {
+	return int(floorDiv(scheduled, minuteMs) + (actual-scheduled)/minuteMs - floorDiv(planned, minuteMs))
 }
 
 // evaluate on actual times (timetable false), or with only alternatives that work on the timetable.
@@ -423,13 +475,22 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 		NoAlternativeFrom: t.stranded,
 		FasterSearchErr:   fasterSearchErr,
 	}
+	if t.arrival != nil && len(t.taken) > 0 {
+		ev.computedMinutes = ptr(certificateMinutes(plannedArrival, fromIso(t.taken[len(t.taken)-1].To.Planned), *t.arrival))
+	}
 	if actual != nil {
 		ev.ActualArrival = ptr(toIso(*actual))
 		seconds := int64(jsRound(float64(*actual-plannedArrival) / 1000))
 		ev.DelaySeconds = &seconds
-		// Whole minutes counted down, as Infrabel does (5:59 late is on time) and as "at least 60 minutes"
-		// reads conservatively. Whole-minute inputs (iRail, manual) land exactly on a minute.
-		ev.DelayMinutes = ptr(int(math.Floor(float64(seconds) / 60)))
+		// actual is at most t.arrival: an observed minute that holds it is that train's arrival, so the
+		// train's certificate counts (11:59:30 + 0 min, not an observed 12:00, for an arrival at 12:00:20).
+		if t.arrival != nil && *t.arrival < *actual+minuteMs && ev.computedMinutes != nil {
+			ev.DelayMinutes = ev.computedMinutes
+			ev.lowerRoute = fewerMinutes(t, plannedArrival, *ev.computedMinutes)
+		} else {
+			// An observed HH:MM arrival is a whole minute of its own: no train delay to drop seconds from.
+			ev.DelayMinutes = ptr(certificateMinutes(plannedArrival, *actual, *actual))
+		}
 	}
 	if t.alternative != nil {
 		ev.FastestAlternative = &Alternative{t.alternative.legs, toIso(t.alternative.arrival), t.alternative.assumedOnTime}

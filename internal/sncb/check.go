@@ -76,13 +76,17 @@ type ActualsStatus struct {
 // the booked first train the traveller names (query.train, named by query.trainSource), without which no
 // result is definite. 5: when the actual-time and timetable views (timetable) land in different delay
 // bands, or a route that caught a train only because it left late has no timetable delay to compare, the
-// result is not definite. Documents without it predate 2. claim reruns check on a document's query, so it
-// judges none by its version.
-const rulesVersion = 5
+// result is not definite. 6: delayMinutes counts whole minutes as the delay certificate does
+// (certificateMinutes), so an arrival 59 min 48 s late on a train 12 s early is 60, not 59; an observed minute
+// that holds the computed arrival counts that train's certificate, and a catchable route the certificate
+// counts in a lower delay band than the earliest arrival leaves the result not definite. Documents
+// without it predate 2. claim reruns check on a document's query, so it judges none by its version.
+const rulesVersion = 6
 
 // settledRulesVersion is the first rulesVersion whose definite results a saved scan may settle on: 4
-// plans on the booked first train the traveller names, 5 weighs the timetable view.
-const settledRulesVersion = 5
+// plans on the booked first train the traveller names, 5 weighs the timetable view, 6 counts delayMinutes
+// as the certificate does (a saved 59 may now be 60, or a 60 on a train scheduled with seconds 59).
+const settledRulesVersion = 6
 
 type CheckOutput struct {
 	Schema             string             `json:"schema"`
@@ -433,6 +437,9 @@ func ingestAdvice(date string, nowMs int64) string {
 	}
 	if today < expected {
 		advice = append(advice, fmt.Sprintf("Infrabel publishes %s around %s; then `sncb-delay ingest --month %s` covers this date.", month, expected, month))
+		if date != addDays(today, -1) {
+			advice = append(advice, fmt.Sprintf("Until then, `sncb-delay ingest --date %s` loads it from MobilityTwin.Brussels's daily copy of Infrabel's D-1 data (needs a free MobilityTwin token; see the README), then rerun.", date))
+		}
 	} else {
 		advice = append(advice, fmt.Sprintf("Run `sncb-delay ingest --month %s` to load official Infrabel actuals for this date, then rerun.", month))
 	}
@@ -440,11 +447,11 @@ func ingestAdvice(date string, nowMs int64) string {
 }
 
 // Official times have seconds; NMBS may round a delay a few seconds from a threshold differently.
-func nearThreshold(planned, actual string, delaySeconds int64, thresholds []int) string {
+func nearThreshold(planned, actual string, delaySeconds int64, minutes int, thresholds []int) string {
 	for _, t := range thresholds {
 		if abs64(delaySeconds-int64(t)*60) <= nearThresholdS {
 			lateBy := fmt.Sprintf("%d min %d s", int64(math.Floor(float64(delaySeconds)/60)), delaySeconds%60)
-			return fmt.Sprintf("Official arrival %s against planned %s: %s late, within 2 minutes of the %d-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.", actual[11:19], planned[11:19], lateBy, t)
+			return fmt.Sprintf("Official arrival %s against planned %s: %s late, within 2 minutes of the %d-minute threshold. delayMinutes is %d, counted as the delay certificate counts: the arriving train's scheduled minute plus its own delay with the seconds dropped, minus the planned arrival minute; NMBS's own rounding may differ.", actual[11:19], planned[11:19], lateBy, t, minutes)
 		}
 	}
 	return ""
@@ -491,12 +498,16 @@ type measured struct {
 	// firstTrain is the plan's first train; booked the booked first train the traveller named when the plan
 	// starts on it, "" otherwise; confirm the log command that names one for the trip.
 	firstTrain, booked, confirm string
+	// lowerRoute: a catchable route whose certificate counts fewer minutes than the earliest arrival's.
+	lowerRoute *lowerRoute
 }
 
 // computed is the arrival of the trains taken by their own times, nil when they have none.
 type observation struct {
 	arrival, label string
 	computed       *string
+	// computedMinutes is computed's delay in whole minutes (certificateMinutes).
+	computedMinutes *int
 }
 
 // certaintyOf is the one place that decides whether a result is proof; scan and claim only read it.
@@ -572,8 +583,8 @@ func certaintyOf(m measured) Certainty {
 	// An observed minute that ends before the trains taken arrive matches none of them: a mistyped minute,
 	// or an arrival by other means. Like fasterIfOnTime, it counts only when the two delays differ in band.
 	// In the repeated hour the minute's other instant could match, so the reason above stands alone.
-	if o != nil && !repeated && o.computed != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
-		if late := int(math.Floor(float64(fromIso(*o.computed)-fromIso(m.plannedArrival)) / minuteMs)); band(*m.delayMinutes) != band(late) {
+	if o != nil && !repeated && o.computedMinutes != nil && m.delayMinutes != nil && fromIso(o.arrival)+minuteMs <= fromIso(*o.computed) {
+		if late := *o.computedMinutes; band(*m.delayMinutes) != band(late) {
 			reasons = append(reasons, fmt.Sprintf("the observed arrival %s (%s) matches no train: the trains taken arrive at %s (%d min late), and the observed %d min is in another delay band", o.arrival[11:16], o.label, (*o.computed)[11:19], late, *m.delayMinutes))
 			steps.add(fmt.Sprintf(`Check the minute you arrived and rerun, or get the delay certificate (%s, about 7 days back) and rerun check with --delay "TRAIN=MIN" for the train you took instead of an observed arrival.`, delayCertificateURL))
 		}
@@ -598,6 +609,11 @@ func certaintyOf(m measured) Certainty {
 	if views != "" {
 		reasons = append(reasons, views)
 		steps.add(fmt.Sprintf("Get the delay certificate (%s, about 7 days back): when the two views differ it is the best proof.", delayCertificateURL))
+	}
+	// Like fasterIfOnTime, a route the certificate counts lower matters only in another delay band.
+	if r := m.lowerRoute; r != nil && m.delayMinutes != nil && band(r.minutes) < band(*m.delayMinutes) {
+		reasons = append(reasons, fmt.Sprintf("%s, also catchable, counts %d min by its delay certificate, in a lower delay band than the earliest arrival's %d min, and SNCB does not say which route counts", strings.Join(r.trains, " + "), r.minutes, *m.delayMinutes))
+		steps.add(fmt.Sprintf("Get the delay certificate (%s, about 7 days back) for the train you took: when two routes land in different delay bands it is the best proof.", delayCertificateURL))
 	}
 	return Certainty{len(reasons) == 0, reasons, steps.values()}
 }
@@ -1020,7 +1036,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 		for _, t := range compensation(q.ticket, nil, q.date, fare{}).Tracks {
 			thresholds = append(thresholds, t.ThresholdMinutes)
 		}
-		if note := nearThreshold(ev.PlannedArrival, *ev.ActualArrival, *ev.DelaySeconds, thresholds); note != "" {
+		if note := nearThreshold(ev.PlannedArrival, *ev.ActualArrival, *ev.DelaySeconds, *ev.DelayMinutes, thresholds); note != "" {
 			notes = append(notes, note)
 		}
 	}
@@ -1083,20 +1099,20 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	// counts as deciding: the wall time's other instant could be the earlier one.
 	var deciding *observation
 	if observedArrival != nil && ev.ActualArrival != nil && fromIso(*ev.ActualArrival) == fromIso(*observedArrival) {
-		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival}
+		deciding = &observation{*observedArrival, q.manual.Label, ev.ComputedArrival, ev.computedMinutes}
 	}
 	booked := ""
 	if train.name != "" && startsOn(plan.journey, train.name) {
 		booked = train.name
 	}
 	out.Certainty = certaintyOf(measured{q.date, plan.basis, ev.PlannedArrival, out.ActualArrival, forecast, ev.UnknownActuals, ev.NoAlternativeFrom, advice, delayMinutes, ev.FastestAlternative, ev.FasterIfOnTime, unusable.values(), deciding, fasterSearchFailure, out.Timetable,
-		first.Train, booked, logCommand("confirm", q.date, route{q.from, q.to, q.dep}, ctx.storeFlag)})
+		first.Train, booked, logCommand("confirm", q.date, route{q.from, q.to, q.dep}, ctx.storeFlag), ev.lowerRoute})
 	out.Compensation = compensation(q.ticket, delayMinutes, q.date, fare{q.price, q.seasonPeriod, q.flexLines})
 	if len(responses) > 0 {
 		out.Attribution = append(out.Attribution, irailAttribution)
 	}
 	if day != nil {
-		out.Attribution = append(out.Attribution, infrabelAttribution)
+		out.Attribution = append(out.Attribution, attributionOf(day.data.Dataset))
 	}
 	return out, nil
 }
@@ -1145,6 +1161,11 @@ func claimForm(c claimable) ClaimForm {
 	actual := c.actualArrival
 	if actual != nil && *actual != "" {
 		actual = ptr(hhmm(*actual))
+		// The arrival as the certificate prints it, so the form's arrival minus its planned arrival is its
+		// delayMinutes (19:37:48 on IC 4239's 19:38 is 19:38, 60 min after 18:38, not 19:37).
+		if minutes, ok := c.delayMinutes.(float64); ok {
+			actual = ptr(hhmm(toIso(floorDiv(fromIso(c.arrival), minuteMs)*minuteMs + int64(minutes)*minuteMs)))
+		}
 	}
 	return ClaimForm{c.date, c.from, c.to, hhmm(c.departure), hhmm(c.arrival), c.trains, c.trainsTaken, actual, c.delayMinutes, c.ticket, trackLongDelay, c.claimDeadline, delayCertificateURL, compensationURLNL}
 }

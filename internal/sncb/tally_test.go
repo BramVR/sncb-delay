@@ -86,7 +86,7 @@ func tally(t *testing.T, d Deps, extra ...string) map[string]any {
 }
 
 // Acceptance 1 and 2 on the recorded October 2026 data: Puurs → Turnhout 17:06, logged with its first
-// train S32 2567, is definite on 2026-10-05 (1 min), 10-06 (59 min, arrival 19:37:48) and 10-07 (60 min,
+// train S32 2567, is definite on 2026-10-05 (1 min), 10-06 (60 min: arrival 19:37:48, IC 4239 12 s early on its 19:38) and 10-07 (60 min,
 // 19:38:24). The return
 // Turnhout → Puurs 19:21 has no recorded iRail answer and no direct train in the Infrabel slice, so
 // every scan date is unknown, saved as not definite. No 30+ minute return delay exists in the fixtures.
@@ -115,7 +115,7 @@ func TestTallyRealCorridorBothDirections(t *testing.T) {
 			t.Errorf("pair %d: %v", i, pending[i])
 		}
 	}
-	if p, out := pending[1], pending[1]["outward"].(map[string]any); p["gapMinutes"] != -17.0 || out["delayMinutes"] != 59.0 || out["delaySeconds"] != 3588.0 ||
+	if p, out := pending[1], pending[1]["outward"].(map[string]any); p["gapMinutes"] != -17.0 || out["delayMinutes"] != 60.0 || out["delaySeconds"] != 3588.0 ||
 		!reflect.DeepEqual(out["certainty"], map[string]any{"definite": true}) || out["log"] != "confirmed" ||
 		p["nextStep"] != "for the return trip, rerun `sncb-delay scan --from Turnhout --to Puurs --dep 19:21 --since 2026-10-06 --until 2026-10-06` and follow its nextStep" ||
 		pending[0]["gapMinutes"] != nil || !strings.HasPrefix(pending[0]["nextStep"].(string), "for the outward trip, rerun `sncb-delay scan --from Turnhout --to Puurs --dep 19:21 --since 2026-10-05") {

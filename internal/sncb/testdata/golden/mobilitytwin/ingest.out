@@ -1,0 +1,28 @@
+exit 0
+{
+  "schema": "sncb-delay/ingest@1",
+  "dataset": "mobilitytwin-infrabel-punctuality",
+  "url": "https://api.mobilitytwin.brussels/infrabel/punctuality?timestamp=2026-12-05T12:00:00Z",
+  "file": "$FIX/mobilitytwin/punctuality-2026-12-04.json",
+  "store": "$STORE",
+  "points": {
+    "count": 217,
+    "fetched": false
+  },
+  "days": [
+    {
+      "date": "2026-12-04",
+      "trains": 100,
+      "stops": 1089,
+      "written": true
+    }
+  ],
+  "attribution": {
+    "data": "MobilityTwin.Brussels (https://mobilitytwin.brussels), a research project of the CoDE lab, ULB: its daily copy of Infrabel's D-1 punctuality data. Cite: Gaspard Merten and Mahmoud Sakr, \"Brussels Mobility Twin (Data and Resources Paper)\", ACM SIGSPATIAL '23, doi:10.1145/3589132.3625634",
+    "license": "Underlying data: Infrabel open data (https://opendata.infrabel.be), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); data: Infrabel open data"
+  },
+  "notes": [
+    "D-1 data has no stop codes: stops are inferred (a middle row whose arrival equals its departure is a pass-through, ~99.7% agreement with the codes). The monthly file replaces it once published.",
+    "Skipped rows at stations missing from the operational points: BOORTMEERBEEK, BORNEM, HAACHT, HAMBOS, HEVER, MUIZEN, TEMSE, WESPELAAR-TILDONK, WIJGMAAL, WILLEBROEK. Try --refresh-points."
+  ]
+}

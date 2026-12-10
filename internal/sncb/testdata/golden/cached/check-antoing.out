@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 5,
+  "rulesVersion": 6,
   "query": {
     "date": "2026-09-04",
     "from": "Antoing",
@@ -190,7 +190,7 @@ exit 0
   ],
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202609.csv).",
-    "Official arrival 10:46:14 against planned 09:46:00: 60 min 14 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "Official arrival 10:46:14 against planned 09:46:00: 60 min 14 s late, within 2 minutes of the 60-minute threshold. delayMinutes is 60, counted as the delay certificate counts: the arriving train's scheduled minute plus its own delay with the seconds dropped, minus the planned arrival minute; NMBS's own rounding may differ.",
     "Planned on L 4881, the train --train names: of the connections departing at 09:33, the earliest planned arrival that starts on it.",
     "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-09-04 could be requested until 2026-09-11 and no longer can be."
   ]

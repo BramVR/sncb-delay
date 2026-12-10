@@ -15,13 +15,20 @@ import (
 
 // --- delay rounding -----------------------------------------------------------------------------
 
-// Oracle: whole minutes counted down (README: "59 min 48 s late is 59, not 60").
+// Whole minutes counted down: an instant's minute, or a delay counted against a whole planned minute.
 func floorMinutes(seconds int64) int64 {
 	m := seconds / 60
 	if seconds%60 != 0 && seconds < 0 {
 		m--
 	}
 	return m
+}
+
+// Oracle: delayMinutes as the delay certificate counts it (README, "check on a cached date"): the
+// arriving train's scheduled minute plus its own delay in whole minutes, seconds dropped toward zero
+// (-2 s is +0), minus the planned arrival minute. Epoch seconds.
+func certificateMinutesOracle(planned, scheduled, actual int64) int64 {
+	return floorMinutes(scheduled) + (actual-scheduled)/60 - floorMinutes(planned)
 }
 
 // Oracle: bands under 30, 30-59, 60+ (README, certainty).
@@ -53,24 +60,45 @@ func synRef(p int) StationRef {
 
 func noAlternatives(string, int64) ([]Journey, error) { return []Journey{}, nil }
 
-// Every official delay from -1 h to +3 h, second by second, as Infrabel gives it (seconds / 60):
-// delaySeconds is exact, delayMinutes counts down, each track's reached and band follow the floor, and
-// the near-threshold note appears exactly within 2 minutes of a track threshold.
+// Every official delay from -1 h to +3 h, second by second, as Infrabel gives it (seconds / 60), on a
+// train scheduled at the planned arrival or 30 s after it: delaySeconds is exact, delayMinutes counts as
+// the delay certificate does, each track's reached and band follow it, and the near-threshold note
+// appears exactly within 2 minutes of a track threshold.
 func TestFormalDelayRounding(t *testing.T) {
 	plannedArr := brusselsToEpochSeconds(synDate, "10:00:00")
+	for _, sched := range []int64{0, 30} {
+		testDelayRounding(t, plannedArr, plannedArr+sched)
+	}
+	testWholeMinuteDelays(t, plannedArr)
+}
+
+func testDelayRounding(t *testing.T, plannedArr, scheduledArr int64) {
 	for s := int64(-3600); s <= 3*3600; s++ {
 		delay := float64(s) / 60
+		// The plan's arrival is the train's own: a train scheduled later than the plan is another train
+		// reached by a reroute, so the plan runs on to the destination and a reroute arrives.
 		planned := Journey{[]Leg{{Train: "IC 1", VehicleID: "infrabel:1",
 			From: Stop{Station: synRef(1), Planned: iso(plannedArr - 3600), Delay: ptr(0.0)},
 			To:   Stop{Station: synRef(2), Planned: iso(plannedArr), Delay: &delay}}}}
-		ev, err := evaluate(planned, 2, nil, noAlternatives, false)
+		find := noAlternatives
+		if scheduledArr != plannedArr {
+			planned.Legs[0].From.Canceled = true
+			find = func(string, int64) ([]Journey, error) {
+				return []Journey{{[]Leg{{Train: "IC 2", VehicleID: "infrabel:2",
+					From: Stop{Station: synRef(1), Planned: iso(plannedArr - 3600), Delay: ptr(0.0)},
+					To:   Stop{Station: synRef(2), Planned: iso(scheduledArr), Delay: &delay}}}}}, nil
+			}
+		}
+		ev, err := evaluate(planned, 2, nil, find, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := floorMinutes(s)
-		if ev.DelaySeconds == nil || *ev.DelaySeconds != s || ev.DelayMinutes == nil || int64(*ev.DelayMinutes) != want {
-			t.Fatalf("official delay %d s: delaySeconds %v delayMinutes %v, want %d s and %d min", s, deref(ev.DelaySeconds), deref(ev.DelayMinutes), s, want)
+		actual := scheduledArr + s
+		want := certificateMinutesOracle(plannedArr, scheduledArr, actual)
+		if ev.DelaySeconds == nil || *ev.DelaySeconds != actual-plannedArr || ev.DelayMinutes == nil || int64(*ev.DelayMinutes) != want {
+			t.Fatalf("scheduled %+d s, official delay %d s: delaySeconds %v delayMinutes %v, want %d s and %d min", scheduledArr-plannedArr, s, deref(ev.DelaySeconds), deref(ev.DelayMinutes), actual-plannedArr, want)
 		}
+		s := actual - plannedArr // from here on, the delay against the plan
 		if got := band(*ev.DelayMinutes); got != oracleBand(want) {
 			t.Fatalf("official delay %d s: band %d, want %d", s, got, oracleBand(want))
 		}
@@ -92,15 +120,19 @@ func TestFormalDelayRounding(t *testing.T) {
 					near = true
 				}
 			}
-			note := nearThreshold(*ev.ActualArrival, *ev.ActualArrival, s, limits)
+			note := nearThreshold(*ev.ActualArrival, *ev.ActualArrival, s, *ev.DelayMinutes, limits)
 			if (note != "") != near {
 				t.Fatalf("official delay %d s, %s: near-threshold note %q, want present=%v", s, ticket, note, near)
 			}
-			if near && !strings.Contains(note, fmt.Sprintf(" %d min %d s late", want, s-want*60)) {
-				t.Fatalf("official delay %d s: note %q does not quote %d min %d s", s, note, want, s-want*60)
+			late := floorMinutes(s)
+			if near && (!strings.Contains(note, fmt.Sprintf(" %d min %d s late", late, s-late*60)) || !strings.Contains(note, fmt.Sprintf("delayMinutes is %d,", want))) {
+				t.Fatalf("official delay %d s: note %q does not quote %d min %d s and delayMinutes %d", s, note, late, s-late*60, want)
 			}
 		}
 	}
+}
+
+func testWholeMinuteDelays(t *testing.T, plannedArr int64) {
 	// iRail and manual delays are whole minutes and must land on that minute.
 	for m := -1440; m <= 1440; m++ {
 		delay := float64(m)

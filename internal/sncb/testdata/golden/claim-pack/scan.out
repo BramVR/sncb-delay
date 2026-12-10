@@ -29,7 +29,7 @@ exit 0
         "summary": {
           "dates": 5,
           "delayed": 2,
-          "delayed60": 1,
+          "delayed60": 2,
           "ok": 1,
           "unknown": 1,
           "noDeparture": 1,
@@ -40,6 +40,78 @@ exit 0
           }
         },
         "claims": [
+          {
+            "date": "2026-10-06",
+            "log": "unlogged",
+            "deadlinePassed": false,
+            "actualArrival": "2026-10-06T19:37:48+02:00",
+            "delaySeconds": 3588,
+            "form": {
+              "travelDate": "2026-10-06",
+              "from": "Puurs",
+              "to": "Turnhout",
+              "plannedDeparture": "17:06",
+              "plannedArrival": "18:38",
+              "trains": [
+                "S32 2567",
+                "IC 4238"
+              ],
+              "trainsTaken": [
+                "S32 2367",
+                "IC 4239"
+              ],
+              "actualArrival": "19:38",
+              "delayMinutes": 60,
+              "ticketType": "season",
+              "track": "occasional-long-delay",
+              "claimDeadline": "2027-01-06",
+              "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
+              "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+            },
+            "evidence": [
+              {
+                "train": "S32 2367",
+                "boarding": {
+                  "station": "Puurs",
+                  "ptcar": 977,
+                  "planned": "2026-10-06T17:36:00+02:00",
+                  "actual": "2026-10-06T17:35:59+02:00",
+                  "delaySeconds": -1
+                },
+                "alighting": {
+                  "station": "Antwerpen-Berchem",
+                  "ptcar": 139,
+                  "planned": "2026-10-06T18:12:00+02:00",
+                  "actual": "2026-10-06T18:12:56+02:00",
+                  "delaySeconds": 56
+                }
+              },
+              {
+                "train": "IC 4239",
+                "boarding": {
+                  "station": "Antwerpen-Berchem",
+                  "ptcar": 139,
+                  "planned": "2026-10-06T18:52:00+02:00",
+                  "actual": "2026-10-06T18:52:16+02:00",
+                  "delaySeconds": 16
+                },
+                "alighting": {
+                  "station": "Turnhout",
+                  "ptcar": 1161,
+                  "planned": "2026-10-06T19:38:00+02:00",
+                  "actual": "2026-10-06T19:37:48+02:00",
+                  "delaySeconds": -12
+                }
+              }
+            ],
+            "notes": [
+              "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
+              "S32 2567 not in Infrabel data for 2026-10-06 at Puurs: did not run or did not stop; treated as canceled.",
+              "Official arrival 19:37:48 against planned 18:38:00: 59 min 48 s late, within 2 minutes of the 60-minute threshold. delayMinutes is 60, counted as the delay certificate counts: the arriving train's scheduled minute plus its own delay with the seconds dropped, minus the planned arrival minute; NMBS's own rounding may differ.",
+              "Planned on S32 2567, the train the profile leg (profile add --train) names: of the connections departing at 17:06, the earliest planned arrival that starts on it.",
+              "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-06 could be requested until 2026-10-13 and no longer can be."
+            ]
+          },
           {
             "date": "2026-10-07",
             "log": "unlogged",
@@ -107,7 +179,7 @@ exit 0
             "notes": [
               "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
               "S32 2567 not in Infrabel data for 2026-10-07 at Puurs: did not run or did not stop; treated as canceled.",
-              "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+              "Official arrival 19:38:24 against planned 18:38:00: 60 min 24 s late, within 2 minutes of the 60-minute threshold. delayMinutes is 60, counted as the delay certificate counts: the arriving train's scheduled minute plus its own delay with the seconds dropped, minus the planned arrival minute; NMBS's own rounding may differ.",
               "Planned on S32 2567, the train the profile leg (profile add --train) names: of the connections departing at 17:06, the earliest planned arrival that starts on it.",
               "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-07 could be requested until 2026-10-14 and no longer can be."
             ]
@@ -156,7 +228,7 @@ exit 0
           {
             "date": "2026-10-06",
             "weekday": "tue",
-            "delayMinutes": 59,
+            "delayMinutes": 60,
             "delaySeconds": 3588,
             "plannedArrival": "18:38",
             "actualArrival": "19:37",
@@ -167,7 +239,7 @@ exit 0
             "basis": "irail-timetable",
             "status": "delayed",
             "log": "unlogged",
-            "reached60": false
+            "reached60": true
           },
           {
             "date": "2026-10-07",

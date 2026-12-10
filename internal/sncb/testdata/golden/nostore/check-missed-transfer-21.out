@@ -1,0 +1,255 @@
+exit 0
+{
+  "schema": "sncb-delay/check@1",
+  "rulesVersion": 6,
+  "query": {
+    "date": "2026-12-04",
+    "from": "Puurs",
+    "to": "Turnhout",
+    "dep": "17:06",
+    "train": "S32 2567",
+    "trainSource": "flag",
+    "ticket": "flex",
+    "minTransfer": 2,
+    "offline": false,
+    "actuals": {
+      "source": "--delay/--observed-arrival flags",
+      "trains": {
+        "S322567": {
+          "arrivalDelay": 21
+        }
+      }
+    }
+  },
+  "planned": {
+    "basis": "irail",
+    "departure": "2026-12-04T17:06:00+01:00",
+    "arrival": "2026-12-04T18:38:00+01:00",
+    "legs": [
+      {
+        "train": "S32 2567",
+        "vehicleId": "BE.NMBS.S322567",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008822715",
+            "name": "Puurs"
+          },
+          "planned": "2026-12-04T17:06:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-04T17:42:00+01:00",
+          "delay": 21,
+          "canceled": false
+        }
+      },
+      {
+        "train": "IC 4238",
+        "vehicleId": "BE.NMBS.IC4238",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-04T17:52:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-12-04T18:38:00+01:00",
+          "delay": null,
+          "canceled": false
+        }
+      }
+    ]
+  },
+  "actuals": {
+    "available": true,
+    "sources": [
+      {
+        "kind": "manual",
+        "label": "--delay/--observed-arrival flags"
+      }
+    ],
+    "tried": [
+      {
+        "source": "irail",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 17:35",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 18:05",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008822715 at 16:36",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008822715 at 17:06",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 17:35",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "irail alternatives from BE.NMBS.008821121 at 18:05",
+        "result": "no realtime: every delay is 0 and nothing is canceled (iRail reports 0 for missing data)"
+      },
+      {
+        "source": "manual",
+        "result": "applied to S32 2567"
+      }
+    ],
+    "evidence": []
+  },
+  "actualArrival": "2026-12-04T19:38:00+01:00",
+  "arrivalBasis": "computed",
+  "delayMinutes": 60,
+  "delaySeconds": 3600,
+  "certainty": {
+    "definite": false,
+    "reasons": [
+      "the computed arrival (19:38) assumes IC 4239 ran on time: no actual time for them on 2026-12-04"
+    ],
+    "nextSteps": [
+      "Get the delay certificate (https://www.belgiantrain.be/nl/support/customer-service/delay-certificate, about 7 days back) and run check with manual actuals. Or rerun check with --delay \"TRAIN=MIN\" for IC 4239."
+    ]
+  },
+  "missedConnections": [
+    {
+      "atStation": {
+        "id": "BE.NMBS.008821121",
+        "name": "Antwerpen-Berchem"
+      },
+      "train": "IC 4238",
+      "plannedDeparture": "2026-12-04T17:52:00+01:00",
+      "actualDeparture": null,
+      "arrivedAt": "2026-12-04T18:03:00+01:00",
+      "reason": "missed"
+    }
+  ],
+  "fastestAlternative": {
+    "legs": [
+      {
+        "train": "IC 4239",
+        "vehicleId": "BE.NMBS.IC4239",
+        "from": {
+          "station": {
+            "id": "BE.NMBS.008821121",
+            "name": "Antwerpen-Berchem"
+          },
+          "planned": "2026-12-04T18:52:00+01:00",
+          "delay": null,
+          "canceled": false
+        },
+        "to": {
+          "station": {
+            "id": "BE.NMBS.008821907",
+            "name": "Turnhout"
+          },
+          "planned": "2026-12-04T19:38:00+01:00",
+          "delay": null,
+          "canceled": false
+        }
+      }
+    ],
+    "arrival": "2026-12-04T19:38:00+01:00",
+    "assumedOnTime": [
+      "IC 4239"
+    ]
+  },
+  "fasterIfOnTime": null,
+  "trainsTaken": [
+    "S32 2567",
+    "IC 4239"
+  ],
+  "certificates": [
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-12-04",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4239",
+      "number": "4239",
+      "date": "2026-12-04",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
+  "compensation": {
+    "ticket": "flex",
+    "tracks": [
+      {
+        "track": "occasional-long-delay",
+        "reached": true,
+        "thresholdMinutes": 60,
+        "rate": 1,
+        "claimDeadline": "2027-03-04",
+        "conditions": [
+          "Delay of at least 60 minutes at the destination compared to the planned itinerary.",
+          "100% of the value of the journey (price of the ticket for this journey).",
+          "Ticket must be valid at the time of the delay.",
+          "Not applicable if another train arriving with less than 60 minutes delay could be taken (fastest catchable alternative is already applied).",
+          "Claim within 3 months of the travel date."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      },
+      {
+        "track": "frequent-delays",
+        "reached": true,
+        "thresholdMinutes": 30,
+        "rate": 0.5,
+        "filingWindow": {
+          "opens": "2027-06-04",
+          "closes": "2027-09-04",
+          "basis": "if this trip is the first qualifying delay"
+        },
+        "conditions": [
+          "Season tickets only (standard, Flex or Half-Time): at least 10 delays of minimum 30 minutes on the same route within 6 months.",
+          "50% of the journey price per qualifying delay.",
+          "File between 6 and 9 months after the first qualifying delay.",
+          "A single check only tells whether this trip counts as one qualifying delay."
+        ],
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "data": "iRail API (https://api.irail.be), built on NMBS/SNCB open data",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    }
+  ],
+  "notes": [
+    "Planned on S32 2567, the train --train names: of the connections departing at 17:06, the earliest planned arrival that starts on it."
+  ]
+}

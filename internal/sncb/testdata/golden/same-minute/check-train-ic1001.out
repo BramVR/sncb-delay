@@ -1,7 +1,7 @@
 exit 0
 {
   "schema": "sncb-delay/check@1",
-  "rulesVersion": 5,
+  "rulesVersion": 6,
   "query": {
     "date": "2026-12-01",
     "from": "Antwerpen-Berchem",
@@ -185,7 +185,7 @@ exit 0
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202612.csv).",
     "IC 1001 not in Infrabel data for 2026-12-01: did not run or did not stop; treated as canceled.",
-    "Official arrival 09:32:00 against planned 08:30:00: 62 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "Official arrival 09:32:00 against planned 08:30:00: 62 min 0 s late, within 2 minutes of the 60-minute threshold. delayMinutes is 62, counted as the delay certificate counts: the arriving train's scheduled minute plus its own delay with the seconds dropped, minus the planned arrival minute; NMBS's own rounding may differ.",
     "Planned on ic1001, the train --train names: of the connections departing at 08:00, the earliest planned arrival that starts on it."
   ]
 }
