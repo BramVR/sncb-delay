@@ -181,6 +181,52 @@
     ]
    },
    {
+    "name": "usage-bad-season-period",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "season",
+     "--season-period",
+     "6m"
+    ]
+   },
+   {
+    "name": "usage-flex-lines-single",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "single",
+     "--flex-lines",
+     "10"
+    ]
+   },
+   {
+    "name": "usage-profile-season-period",
+    "args": [
+     "check",
+     "--profile",
+     "commute",
+     "--season-period",
+     "12m"
+    ]
+   },
+   {
     "name": "usage-fractional-transfer",
     "args": [
      "check",
@@ -1744,6 +1790,62 @@
      "flex",
      "--price",
      "17.3"
+    ]
+   },
+   {
+    "name": "check-cached-60-24-single-amount",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-07",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "single",
+     "--price",
+     "11.60"
+    ]
+   },
+   {
+    "name": "check-cached-60-24-season-no-period",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-07",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "season",
+     "--price",
+     "1400"
+    ]
+   },
+   {
+    "name": "check-cached-60-24-season-12m",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-07",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "season",
+     "--season-period",
+     "12m",
+     "--price",
+     "1400"
     ]
    },
    {

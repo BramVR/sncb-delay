@@ -249,7 +249,7 @@ exit 0
           "A single check only tells whether this trip counts as one qualifying delay."
         ],
         "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
-        "amountEurPerQualifyingDelay": 5
+        "amountNote": "No amount: the journey price is the ticket price divided by its number of journeys, which needs --season-period. The tool will not guess a journey count."
       }
     ]
   },

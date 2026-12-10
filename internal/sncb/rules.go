@@ -31,16 +31,18 @@ type FilingWindow struct {
 }
 
 type TrackResult struct {
-	Track                       string        `json:"track"`
-	Reached                     *bool         `json:"reached"`
-	ThresholdMinutes            int           `json:"thresholdMinutes"`
-	Rate                        float64       `json:"rate"`
-	ClaimDeadline               string        `json:"claimDeadline,omitempty"`
-	FilingWindow                *FilingWindow `json:"filingWindow,omitempty"`
-	Conditions                  []string      `json:"conditions"`
-	Source                      string        `json:"source"`
-	AmountEur                   Nullable      `json:"amountEur,omitzero"`
-	AmountEurPerQualifyingDelay Nullable      `json:"amountEurPerQualifyingDelay,omitzero"`
+	Track            string        `json:"track"`
+	Reached          *bool         `json:"reached"`
+	ThresholdMinutes int           `json:"thresholdMinutes"`
+	Rate             float64       `json:"rate"`
+	ClaimDeadline    string        `json:"claimDeadline,omitempty"`
+	FilingWindow     *FilingWindow `json:"filingWindow,omitempty"`
+	Conditions       []string      `json:"conditions"`
+	Source           string        `json:"source"`
+	// Amount fields appear only with --price; see amount.go.
+	AmountEur     Nullable       `json:"amountEur,omitzero"`
+	AmountWorking *AmountWorking `json:"amountWorking,omitempty"`
+	AmountNote    string         `json:"amountNote,omitempty"`
 }
 
 type Compensation struct {
@@ -53,8 +55,6 @@ type trackRule struct {
 	rate             float64
 	conditions       []string
 }
-
-func round2(n float64) float64 { return jsRound(n*100) / 100 }
 
 var tracks = map[string]trackRule{
 	trackLongDelay: {60, 1, []string{
@@ -106,7 +106,7 @@ func filingWindow(first, basis string) *FilingWindow {
 	return &FilingWindow{addMonths(first, 6), addMonths(first, 9), basis}
 }
 
-func compensation(ticket string, delayMinutes *int, travelDate string, priceEur *float64) Compensation {
+func compensation(ticket string, delayMinutes *int, travelDate string, f fare) Compensation {
 	out := Compensation{Ticket: ticket, Tracks: []TrackResult{}}
 	for _, track := range ticketTracks(ticket) {
 		rule := tracks[track]
@@ -115,26 +115,12 @@ func compensation(ticket string, delayMinutes *int, travelDate string, priceEur 
 			reached = ptr(*delayMinutes >= rule.thresholdMinutes)
 		}
 		r := TrackResult{Track: track, Reached: reached, ThresholdMinutes: rule.thresholdMinutes, Rate: rule.rate, Conditions: rule.conditions, Source: compensationURLNL}
-		amount := func(rate float64) Nullable {
-			if reached == nil {
-				return Nullable{Set: true}
-			}
-			if *reached {
-				return Nullable{Set: true, Value: ptr(round2(*priceEur * rate))}
-			}
-			return Nullable{Set: true, Value: ptr(0.0)}
-		}
 		if track == trackLongDelay {
 			r.ClaimDeadline = claimDeadline(travelDate)
-			if priceEur != nil {
-				r.AmountEur = amount(1)
-			}
 		} else {
 			r.FilingWindow = filingWindow(travelDate, "if this trip is the first qualifying delay")
-			if priceEur != nil {
-				r.AmountEurPerQualifyingDelay = amount(0.5)
-			}
 		}
+		priceTrack(&r, ticket, f)
 		out.Tracks = append(out.Tracks, r)
 	}
 	return out

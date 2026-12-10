@@ -222,7 +222,8 @@ exit 0
           "Claim within 3 months of the travel date."
         ],
         "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
-        "amountEur": null
+        "amountEur": null,
+        "amountNote": "No amount: the journey price is the ticket price divided by its number of journeys, which needs --season-period. The tool will not guess a journey count."
       },
       {
         "track": "frequent-delays",
@@ -241,7 +242,7 @@ exit 0
           "A single check only tells whether this trip counts as one qualifying delay."
         ],
         "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
-        "amountEurPerQualifyingDelay": null
+        "amountNote": "No amount: the journey price is the ticket price divided by its number of journeys, which needs --season-period. The tool will not guess a journey count."
       }
     ]
   },

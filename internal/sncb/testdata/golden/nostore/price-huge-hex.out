@@ -139,7 +139,8 @@ exit 0
           "Claim within 3 months of the travel date."
         ],
         "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation",
-        "amountEur": null
+        "amountEur": null,
+        "amountNote": "--price is too large to compute an amount exactly, so no amount is given."
       }
     ]
   },

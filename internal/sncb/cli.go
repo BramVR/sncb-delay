@@ -59,6 +59,7 @@ Usage:
   sncb-delay check --date YYYY-MM-DD --from STATION --to STATION
                    (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                    [--ticket ` + strings.Join(ticketTypes, "|") + `] [--price EUR]
+                   [--season-period 1m|3m|12m] [--flex-lines N]
                    [--train TRAIN] [--actuals FILE|-] [--delay "TRAIN=MIN"]... [--observed-arrival HH:MM]
                    [--min-transfer MIN] [--offline] [--store DIR]
   sncb-delay claim [--check FILE|-] [--format json|text] [--force] [--store DIR]
@@ -68,7 +69,7 @@ Usage:
   sncb-delay ingest --yesterday [--file PATH] [--store DIR] [--refresh-points]
   sncb-delay scan --from STATION --to STATION (--dep HH:MM [--window MIN] | --dep-from HH:MM --dep-to HH:MM)
                   --since YYYY-MM-DD --until YYYY-MM-DD [--weekdays mon,tue,wed,thu,fri,sat,sun] [--ticket T] [--price EUR]
-                  [--min-transfer MIN] [--store DIR]
+                  [--season-period 1m|3m|12m] [--flex-lines N] [--min-transfer MIN] [--store DIR]
   sncb-delay profile add --name NAME --ticket T [--price EUR] [--weekdays mon,...]
                          --leg ID --from STATION --to STATION --dep HH:MM [--train TRAIN] [--leg ID ...]...
                          [--store DIR]
@@ -89,6 +90,10 @@ Usage:
   sncb-delay tally (--profile NAME | --from STATION --to STATION) [--since YYYY-MM-DD] [--until YYYY-MM-DD]
                    [--store DIR]
   sncb-delay status [--profile NAME] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--format json|text] [--store DIR]
+
+Amounts: --price is the price of the ticket as bought. The amount divides it by the ticket's journeys:
+single 1, return 2, season by --season-period (1m 40, 3m 120, 12m 480), flex and student-flex by
+--flex-lines (the card's lines). Without what it needs, check gives no amount.
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `
@@ -202,9 +207,11 @@ func number(value *string, flag string, valid func(float64) bool) (*float64, err
 }
 
 type commonFlags struct {
-	ticket      string
-	price       *float64
-	minTransfer float64
+	ticket       string
+	price        *float64
+	seasonPeriod string
+	flexLines    int
+	minTransfer  float64
 }
 
 func checkFlags(f flags) (commonFlags, error) {
@@ -212,11 +219,39 @@ func checkFlags(f flags) (commonFlags, error) {
 	if err != nil {
 		return commonFlags{}, err
 	}
+	period, lines, err := journeyFlags(f, ticket)
+	if err != nil {
+		return commonFlags{}, err
+	}
 	minTransfer, err := minTransferFlag(f)
 	if err != nil {
 		return commonFlags{}, err
 	}
-	return commonFlags{ticket, price, minTransfer}, nil
+	return commonFlags{ticket, price, period, lines, minTransfer}, nil
+}
+
+// journeyFlags reads what fixes a ticket's number of journeys for the amount (amount.go).
+func journeyFlags(f flags, ticket string) (period string, lines int, err error) {
+	if v := f.str("season-period"); v != nil {
+		if ticket != "season" {
+			return "", 0, usageError("--season-period: only with --ticket season")
+		}
+		if !slices.Contains(seasonPeriods, *v) {
+			return "", 0, usageError("--season-period: expected one of %s", strings.Join(seasonPeriods, ", "))
+		}
+		period = *v
+	}
+	if v := f.str("flex-lines"); v != nil {
+		if !slices.Contains(flexLineTickets, ticket) {
+			return "", 0, usageError("--flex-lines: only with --ticket %s", strings.Join(flexLineTickets, " or "))
+		}
+		n := jsNumber(*v)
+		if jsTrim(*v) == "" || !isInteger(n) || n < 1 || n > maxSafeCents {
+			return "", 0, usageError("--flex-lines: expected a positive whole number (the card's number of lines), got %s", stringify(*v))
+		}
+		lines = int(n)
+	}
+	return period, lines, nil
 }
 
 func validPrice(n float64) bool { return !math.IsInf(n, 0) && !math.IsNaN(n) && n >= 0 }
@@ -277,7 +312,7 @@ var defaultMinTransfer = ptr("2")
 func runCheck(args []string, d Deps) (any, error) {
 	f, err := parseFlags(args, []option{
 		{name: "date"}, {name: "from"}, {name: "to"}, {name: "dep"},
-		{name: "ticket"}, {name: "price"}, {name: "actuals"},
+		{name: "ticket"}, {name: "price"}, {name: "season-period"}, {name: "flex-lines"}, {name: "actuals"},
 		{name: "delay", multiple: true}, {name: "observed-arrival"},
 		{name: "min-transfer", def: defaultMinTransfer}, {name: "offline", boolean: true}, {name: "store"},
 		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"}, {name: "train"},
@@ -338,7 +373,7 @@ func runCheck(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.minTransfer, f.bools["offline"], manual}
+	q := checkQuery{date, from, to, dep, train, common.ticket, common.price, common.seasonPeriod, common.flexLines, common.minTransfer, f.bools["offline"], manual}
 	if window != nil {
 		return checkWindow(q, *window, d.context(f.str("store")))
 	}
@@ -386,7 +421,7 @@ const maxScanDays = 366
 func runScan(args []string, d Deps) (any, error) {
 	f, err := parseFlags(args, []option{
 		{name: "from"}, {name: "to"}, {name: "dep"}, {name: "since"}, {name: "until"}, {name: "weekdays"},
-		{name: "ticket"}, {name: "price"}, {name: "min-transfer", def: defaultMinTransfer}, {name: "store"},
+		{name: "ticket"}, {name: "price"}, {name: "season-period"}, {name: "flex-lines"}, {name: "min-transfer", def: defaultMinTransfer}, {name: "store"},
 		{name: "profile"}, {name: "window"}, {name: "dep-from"}, {name: "dep-to"},
 	})
 	if err != nil {
@@ -421,7 +456,7 @@ func runScan(args []string, d Deps) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scan(scanQuery{from, to, dep, "", window, since, until, days, common.ticket, common.price, common.minTransfer}, d.context(f.str("store")))
+	return scan(scanQuery{from, to, dep, "", window, since, until, days, common.ticket, common.price, common.seasonPeriod, common.flexLines, common.minTransfer}, d.context(f.str("store")))
 }
 
 func scanRange(f flags) (since, until string, err error) {
