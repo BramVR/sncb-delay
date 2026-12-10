@@ -27,6 +27,12 @@ type Leg struct {
 	VehicleID string `json:"vehicleId"`
 	From      Stop   `json:"from"`
 	To        Stop   `json:"to"`
+	// An alternative's change onto this leg is impossible on the timetable and needed the late departure
+	// (neither the planned nor the actual arrival of the leg before plus --min-transfer reaches its planned
+	// departure): it was catchable only because the train left late, which a traveller could not know in
+	// advance. Never set on an alternative's first leg, whose live departure is on the board where the
+	// traveller stands, nor on the planned itinerary.
+	FeasibleOnlyBecauseLate bool `json:"feasibleOnlyBecauseLate,omitempty"`
 }
 
 type Journey struct {
@@ -104,6 +110,9 @@ type trip struct {
 type walk struct {
 	findAlternatives FindAlternatives
 	minTransfer      int64
+	// timetable: take only alternatives whose changes all work on the timetable (no
+	// FeasibleOnlyBecauseLate leg).
+	timetable bool
 }
 
 func delayOr(d *float64, fallback float64) float64 {
@@ -231,11 +240,14 @@ func alternatives(station StationRef, readyAt, transfer int64, depth int, w walk
 	}
 	trips := []*trip{}
 	for _, key := range order {
-		candidate := byKey[key]
-		if len(candidate.Legs) == 0 || !catchable(candidate.Legs[0], readyAt, transfer) {
+		legs := flagLate(byKey[key].Legs, w.minTransfer)
+		if len(legs) == 0 || !catchable(legs[0], readyAt, transfer) {
 			continue
 		}
-		t, err := travel(candidate.Legs, readyAt, transfer == 0, depth+1, w)
+		if w.timetable && slices.ContainsFunc(legs, func(l Leg) bool { return l.FeasibleOnlyBecauseLate }) {
+			continue
+		}
+		t, err := travel(legs, readyAt, transfer == 0, depth+1, w)
 		if err != nil {
 			return nil, err
 		}
@@ -244,6 +256,25 @@ func alternatives(station StationRef, readyAt, transfer int64, depth int, w walk
 		}
 	}
 	return trips, nil
+}
+
+// flagLate copies an alternative's legs, flagging each change that only worked because the next train
+// left late.
+func flagLate(legs []Leg, minTransfer int64) []Leg {
+	out := slices.Clone(legs)
+	for i := 1; i < len(out); i++ {
+		prev := out[i-1].To
+		out[i].FeasibleOnlyBecauseLate = onlyBecauseLate(fromIso(prev.Planned), late(prev.Planned, delayOr(prev.Delay, 0)), fromIso(out[i].From.Planned), minTransfer)
+	}
+	return out
+}
+
+// onlyBecauseLate: a change from a train arriving at plannedArr (actually actualArr) onto one planned to
+// leave at plannedDep (all ms) is impossible on the timetable and needed the late departure: neither
+// arrival plus minTransfer reaches the planned departure. A feeder arriving early onto an on-time train
+// is a change that worked on its own (#59).
+func onlyBecauseLate(plannedArr, actualArr, plannedDep, minTransfer int64) bool {
+	return min(plannedArr, actualArr)+minTransfer*minuteMs > plannedDep
 }
 
 func earliest(trips []*trip) *trip {
@@ -343,10 +374,11 @@ func combine(computed, observed *int64) (*int64, *string) {
 	return ptr(min(*observed, *computed)), ptr("min(observed, computed)")
 }
 
-func evaluate(planned Journey, minTransfer int64, observedArrival *string, find FindAlternatives) (Evaluation, error) {
+// evaluate on actual times (timetable false), or with only alternatives that work on the timetable.
+func evaluate(planned Journey, minTransfer int64, observedArrival *string, find FindAlternatives, timetable bool) (Evaluation, error) {
 	first := planned.Legs[0]
 	plannedArrival := fromIso(planned.last().To.Planned)
-	w := walk{find, minTransfer}
+	w := walk{find, minTransfer, timetable}
 	var observed *int64
 	if observedArrival != nil {
 		observed = ptr(fromIso(*observedArrival))
@@ -376,7 +408,7 @@ func evaluate(planned Journey, minTransfer int64, observedArrival *string, find 
 			found, err := find(stationID, readyAt)
 			fasterSearchErr = err
 			return found, nil
-		}, minTransfer}
+		}, minTransfer, timetable}
 		if t, unverified, err = fasterFromBoardings(planned, t, *baseline, tolerant); err != nil {
 			return Evaluation{}, err
 		}

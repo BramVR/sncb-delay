@@ -37,9 +37,9 @@ func leg(train, from, depTime, to, arrTime string, d ...delays) Leg {
 	if o.arrSet {
 		arrDelay = o.arr
 	}
-	return Leg{train, train,
-		Stop{Station: station(from), Planned: clock(depTime), Delay: depDelay, Canceled: o.canceled},
-		Stop{Station: station(to), Planned: clock(arrTime), Delay: arrDelay, Canceled: o.canceled}}
+	return Leg{Train: train, VehicleID: train,
+		From: Stop{Station: station(from), Planned: clock(depTime), Delay: depDelay, Canceled: o.canceled},
+		To:   Stop{Station: station(to), Planned: clock(arrTime), Delay: arrDelay, Canceled: o.canceled}}
 }
 
 func journey(legs ...Leg) Journey { return Journey{legs} }
@@ -64,7 +64,7 @@ func run(t *testing.T, planned Journey, find FindAlternatives, observed ...strin
 	if len(observed) > 0 {
 		obs = &observed[0]
 	}
-	ev, err := evaluate(planned, 2, obs, find)
+	ev, err := evaluate(planned, 2, obs, find, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestEvaluateKeepsArrivalWhenFasterSearchFails(t *testing.T) {
 	equal(t, minutes(sameMinute), 0)
 	equal(t, sameMinute.FasterSearchErr, down)
 	// A missed connection has no arrival without the search: that failure stays an error.
-	if _, err := evaluate(journey(leg("A 1", "X", "10:00", "Z", "11:00", delays{canceled: true})), 2, nil, failing); err != down {
+	if _, err := evaluate(journey(leg("A 1", "X", "10:00", "Z", "11:00", delays{canceled: true})), 2, nil, failing, false); err != down {
 		t.Fatalf("got %v, want the search error", err)
 	}
 }

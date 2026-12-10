@@ -16,6 +16,9 @@ type mode int
 const (
 	modePlanned mode = iota
 	modeActual
+	// modeTimetable reads actual times like modeActual and changes only where onlyBecauseLate does not
+	// hold: check's timetable view (#59).
+	modeTimetable
 )
 
 type departure struct {
@@ -112,6 +115,9 @@ func newDay(data *DayData, places *Stations) *Day {
 }
 
 func (d *Day) departures(m mode) map[int][]departure {
+	if m == modeTimetable {
+		m = modeActual // the same times
+	}
 	if index, ok := d.indexes[m]; ok {
 		return index
 	}
@@ -236,7 +242,7 @@ func (d *Day) leg(r ride, m mode) Leg {
 	if !ok {
 		train = trainLabel(run)
 	}
-	return Leg{train, "infrabel:" + run.Number, d.stop(b.Ptcar, b.PlannedDep, b.ActualDep, m), d.stop(a.Ptcar, a.PlannedArr, a.ActualArr, m)}
+	return Leg{Train: train, VehicleID: "infrabel:" + run.Number, From: d.stop(b.Ptcar, b.PlannedDep, b.ActualDep, m), To: d.stop(a.Ptcar, a.PlannedArr, a.ActualArr, m)}
 }
 
 func (d *Day) journey(l *label, m mode) Journey {
@@ -327,7 +333,7 @@ func (d *Day) search(starts []departure, dest int, m mode, minTransfer int64, ho
 				if dep.time >= bound() || dep.time > horizon {
 					break
 				}
-				if !used[dep.run] {
+				if !used[dep.run] && (m != modeTimetable || !d.lateChange(l, dep, minTransfer)) {
 					rideOn(l.rides, dep.run, dep.stop, next)
 				}
 			}
@@ -405,25 +411,40 @@ func (d *Day) nearest(from, to int, depMs int64, minTransfer int64) []Journey {
 	return out
 }
 
+// lateChange reports whether the change from l's last train onto dep only worked because dep left
+// late (onlyBecauseLate).
+func (d *Day) lateChange(l *label, dep departure, minTransfer int64) bool {
+	last := l.rides[len(l.rides)-1]
+	plannedArr := d.data.Trains[last.run].Stops[last.alight].PlannedArr
+	return onlyBecauseLate(plannedArr*1000, l.time*1000, d.data.Trains[dep.run].Stops[dep.stop].PlannedDep*1000, minTransfer)
+}
+
 // alternatives returns one candidate per distinct first train leaving the station within 3 h of atMs
 // (actual time), each the earliest actual arrival at `to` when boarding that train first. Ordered by
 // arrival, then earliest departure (a traveller takes the first train that gets them there), then
 // fewest legs; evaluate keeps the first catchable candidate among equal arrivals. unusable names the
 // stops the search skipped for lack of an official time, first trains from here included.
-func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int64) (journeys []Journey, unusable []string) {
+// In modeTimetable every change also works on the timetable (see modeTimetable), and unusable stays
+// empty. Its search still keeps one label per station, the earliest actual arrival, so a later arrival
+// whose planned time would allow a change the earlier one cannot is not tried.
+func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int64, m mode) (journeys []Journey, unusable []string) {
 	skipped := newSet()
 	from := d.ptcarOfID(stationID)
 	if from == nil {
 		return []Journey{}, []string{}
 	}
 	at := float64(atMs) / 1000
-	for _, g := range d.missingDepartures(*from) {
-		// Not the planned time: a train planned just past the window may have left inside it.
-		if float64(d.lastOfficial(g.run, g.stop)) <= at+alternativeWindowS {
-			skipped.add(d.unusable(g.run, g.stop, false))
+	var track *orderedSet
+	if m == modeActual {
+		track = skipped
+		for _, g := range d.missingDepartures(*from) {
+			// Not the planned time: a train planned just past the window may have left inside it.
+			if float64(d.lastOfficial(g.run, g.stop)) <= at+alternativeWindowS {
+				skipped.add(d.unusable(g.run, g.stop, false))
+			}
 		}
 	}
-	list := d.departures(modeActual)[*from]
+	list := d.departures(m)[*from]
 	seen := map[int]bool{}
 	type candidate struct {
 		label   *label
@@ -437,7 +458,7 @@ func (d *Day) alternatives(stationID string, atMs int64, to int, minTransfer int
 			continue
 		}
 		seen[x.run] = true
-		if l := d.search([]departure{x}, to, modeActual, minTransfer, horizon, skipped); l != nil {
+		if l := d.search([]departure{x}, to, m, minTransfer, horizon, track); l != nil {
 			found = append(found, candidate{l, x.time})
 		}
 	}

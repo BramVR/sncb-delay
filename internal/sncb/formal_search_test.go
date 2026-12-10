@@ -247,7 +247,7 @@ func (x searchResult) String() string {
 func checkSearch(t *testing.T, n synNet, from, to int, eb, mt int64) {
 	t.Helper()
 	day := n.day()
-	journeys, unusable := day.alternatives("ptcar:"+strconv.Itoa(from), eb*1000, to, mt)
+	journeys, unusable := day.alternatives("ptcar:"+strconv.Itoa(from), eb*1000, to, mt, modeActual)
 	all := n.itins(from, to, eb, mt, fillNone)
 	type group struct {
 		dep, arr int64
@@ -400,9 +400,9 @@ func (o ownLeg) leg() Leg {
 		}
 		return ptr(float64(actual-planned) / 60)
 	}
-	return Leg{o.label, "infrabel:" + o.number,
-		Stop{Station: synRef(o.boardSt), Planned: iso(o.pdep), Delay: delay(o.pdep, o.adep), Canceled: o.canceled},
-		Stop{Station: synRef(o.alightSt), Planned: iso(o.parr), Delay: delay(o.parr, o.aarr), Canceled: o.canceled}}
+	return Leg{Train: o.label, VehicleID: "infrabel:" + o.number,
+		From: Stop{Station: synRef(o.boardSt), Planned: iso(o.pdep), Delay: delay(o.pdep, o.adep), Canceled: o.canceled},
+		To:   Stop{Station: synRef(o.alightSt), Planned: iso(o.parr), Delay: delay(o.parr, o.aarr), Canceled: o.canceled}}
 }
 
 // oracleTrip is the arrival README promises, written from its rules: walk the planned legs (the origin
@@ -519,7 +519,7 @@ func checkOwnTrip(t *testing.T, n synNet, own []ownLeg, mt int64) {
 	unusable := newSet()
 	dest := own[len(own)-1].alightSt
 	find := func(stationID string, readyAt int64) ([]Journey, error) {
-		journeys, skipped := day.alternatives(stationID, readyAt, dest, mt)
+		journeys, skipped := day.alternatives(stationID, readyAt, dest, mt, modeActual)
 		for _, s := range skipped {
 			unusable.add(s)
 		}
@@ -529,7 +529,7 @@ func checkOwnTrip(t *testing.T, n synNet, own []ownLeg, mt int64) {
 	for i, o := range own {
 		legs[i] = o.leg()
 	}
-	ev, err := evaluate(Journey{legs}, mt, nil, find)
+	ev, err := evaluate(Journey{legs}, mt, nil, find, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1014,7 +1014,7 @@ func TestFormalSearchCandidates(t *testing.T) {
 			n = append(n, synTrain{strconv.Itoa(1000 + i), "IC 30", "SNCB/NMBS", []synStop{{1, noTime, dep, noTime, dep}, {2, arr - 60, noTime, arr, noTime}}})
 		}
 		checkSearch(t, n, 1, 2, at("08:00:00"), 2)
-		journeys, _ := n.day().alternatives("ptcar:1", at("08:00:00")*1000, 2, 2)
+		journeys, _ := n.day().alternatives("ptcar:1", at("08:00:00")*1000, 2, 2, modeActual)
 		if want := min(count, maxCandidatesX); len(journeys) != want {
 			t.Fatalf("%d first trains: %d candidates, want %d", count, len(journeys), want)
 		}

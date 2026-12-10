@@ -11,7 +11,7 @@ import (
 
 // representation names the formal files may share with the code: they encode how a value is stored,
 // not a rule an oracle checks.
-var representation = map[string]bool{"noTime": true, "minuteMs": true}
+var representation = map[string]bool{"noTime": true, "minuteMs": true, "modeActual": true, "modePlanned": true}
 
 // TestFormalOraclesWriteConstantsOut: the formal_*_test.go files hold the oracles and the harness that
 // feeds them, and no line of either may name a package-level constant or variable of the product code

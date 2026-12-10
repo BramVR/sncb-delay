@@ -4477,5 +4477,49 @@
     }
    }
   ]
+ },
+ {
+  "name": "late-departure-reroute",
+  "steps": [
+   {
+    "name": "ingest",
+    "args": [
+     "ingest",
+     "--month",
+     "2026-12",
+     "--file",
+     "$TMP/dec.csv",
+     "--store",
+     "$STORE"
+    ],
+    "served": {
+     "https://opendata.infrabel.be/api/explore/v2.1/catalog/datasets/operationele-punten-van-het-netwerk/exports/json?select=ptcarid,longnamedutch,longnamefrench,commerciallongnamedutch,commerciallongnamefrench,classification": {
+      "status": 200,
+      "body": "@infrabel/points.json"
+     }
+    },
+    "files": {
+     "dec.csv": "DATDEP,CIRC_TYP,TRAIN_NO,RELATION,TRAIN_SERV,OP1_COD,THOP1_COD,PTCAR_NO,PTCAR_LG_NM_NL,LINE_NO_DEP,REAL_DATE_ARR,REAL_TIME_ARR,REAL_DATE_DEP,REAL_TIME_DEP,PLANNED_DATE_ARR,PLANNED_TIME_ARR,PLANNED_TIME_DEP,PLANNED_DATE_DEP,DELAY_ARR,DELAY_DEP,RELATION_DIRECTION,LINE_NO_ARR\n04DEC2026,1,2567,S32,SNCB/NMBS,=,=,977,PUURS,,,,04DEC2026,17:06:00,,,17:06:00,04DEC2026,,0,S32: X -> Y,\n04DEC2026,1,2567,S32,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,04DEC2026,18:03:45,,,04DEC2026,17:42:00,,,1305,,S32: X -> Y,\n04DEC2026,1,4238,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,04DEC2026,17:53:10,,,17:52:00,04DEC2026,,70,IC 30: X -> Y,\n04DEC2026,1,4238,IC 30,SNCB/NMBS,=,=,732,LIER,,04DEC2026,18:04:10,04DEC2026,18:05:00,04DEC2026,18:03:00,18:04:00,04DEC2026,70,60,IC 30: X -> Y,\n04DEC2026,1,4238,IC 30,SNCB/NMBS,=,=,1161,TURNHOUT,,04DEC2026,18:39:00,,,04DEC2026,18:38:00,,,60,,IC 30: X -> Y,\n04DEC2026,1,4318,IC 43,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,04DEC2026,18:16:55,,,18:14:00,04DEC2026,,175,IC 43: X -> Y,\n04DEC2026,1,4318,IC 43,SNCB/NMBS,=,=,732,LIER,,04DEC2026,18:26:02,,,04DEC2026,18:25:00,,,62,,IC 43: X -> Y,\n04DEC2026,1,3416,IC 34,SNCB/NMBS,=,=,732,LIER,,,,04DEC2026,18:28:37,,,18:22:00,04DEC2026,,397,IC 34: X -> Y,\n04DEC2026,1,3416,IC 34,SNCB/NMBS,=,=,1161,TURNHOUT,,04DEC2026,18:58:18,,,04DEC2026,18:52:00,,,378,,IC 34: X -> Y,\n04DEC2026,1,4239,IC 30,SNCB/NMBS,=,=,139,ANTWERPEN-BERCHEM,,,,04DEC2026,18:52:00,,,18:52:00,04DEC2026,,0,IC 30: X -> Y,\n04DEC2026,1,4239,IC 30,SNCB/NMBS,=,=,732,LIER,,04DEC2026,19:03:30,04DEC2026,19:04:20,04DEC2026,19:03:00,19:04:00,04DEC2026,30,20,IC 30: X -> Y,\n04DEC2026,1,4239,IC 30,SNCB/NMBS,=,=,1161,TURNHOUT,,04DEC2026,19:37:58,,,04DEC2026,19:38:00,,,-2,,IC 30: X -> Y,\n"
+    }
+   },
+   {
+    "name": "check-timetable-vs-actual",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "flex",
+     "--train",
+     "S32 2567"
+    ]
+   }
+  ]
  }
 ]

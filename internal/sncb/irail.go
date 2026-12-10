@@ -168,7 +168,7 @@ func toJourney(c rawConnection, realtime bool, nowMs int64) Journey {
 	alightings = append(alightings, c.Arrival)
 	legs := make([]Leg, len(boardings))
 	for i, board := range boardings {
-		legs[i] = Leg{board.VehicleInfo.ShortName, board.Vehicle, irailStop(board, realtime, nowMs), irailStop(alightings[i], realtime, nowMs)}
+		legs[i] = Leg{Train: board.VehicleInfo.ShortName, VehicleID: board.Vehicle, From: irailStop(board, realtime, nowMs), To: irailStop(alightings[i], realtime, nowMs)}
 	}
 	return Journey{legs}
 }
