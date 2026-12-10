@@ -90,6 +90,21 @@ exit 0
   "fastestAlternative": null,
   "fasterIfOnTime": null,
   "trainsTaken": [],
+  "certificates": [
+    {
+      "train": "S32 2599",
+      "number": "2599",
+      "date": "2026-10-25",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-11-01",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [
@@ -117,6 +132,7 @@ exit 0
     }
   ],
   "notes": [
-    "Actual arrival delay unknown for: S32 2599."
+    "Actual arrival delay unknown for: S32 2599.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-25 could be requested until 2026-11-01 and no longer can be."
   ]
 }

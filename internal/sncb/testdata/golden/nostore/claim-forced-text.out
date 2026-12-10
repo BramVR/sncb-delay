@@ -15,4 +15,6 @@ track: occasional-long-delay
 claimDeadline: 2027-03-04
 delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
 compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+certificate: 2567 on 2026-12-04, Puurs -> Antwerpen-Berchem (actual), request by 2026-12-11
+certificate: 4238 on 2026-12-04, Antwerpen-Berchem -> Turnhout (actual), request by 2026-12-11
 submit: manual: log in to My NMBS and paste these values

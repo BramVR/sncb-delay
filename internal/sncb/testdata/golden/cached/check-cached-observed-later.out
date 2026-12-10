@@ -153,6 +153,34 @@ exit 0
     "S32 2567",
     "IC 4238"
   ],
+  "certificates": [
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-10-15",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-22",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4238",
+      "number": "4238",
+      "date": "2026-10-15",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-22",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [
@@ -186,6 +214,7 @@ exit 0
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "Manual actuals on a cached date only adjust trains the alternative search already found on official times; a train the official times rule out is never added back.",
-    "Observed arrival 19:30:00 (--delay/--observed-arrival flags) is later than the computed arrival 18:38:29, which is used."
+    "Observed arrival 19:30:00 (--delay/--observed-arrival flags) is later than the computed arrival 18:38:29, which is used.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-15 could be requested until 2026-10-22 and no longer can be."
   ]
 }

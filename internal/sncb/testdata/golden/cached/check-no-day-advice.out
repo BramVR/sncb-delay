@@ -93,6 +93,34 @@ exit 0
   "fastestAlternative": null,
   "fasterIfOnTime": null,
   "trainsTaken": [],
+  "certificates": [
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-12-04",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4238",
+      "number": "4238",
+      "date": "2026-12-04",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-12-11",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [

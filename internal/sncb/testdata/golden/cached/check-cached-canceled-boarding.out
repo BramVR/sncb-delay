@@ -201,6 +201,34 @@ exit 0
     "S32 2367",
     "IC 4239"
   ],
+  "certificates": [
+    {
+      "train": "S32 2367",
+      "number": "2367",
+      "date": "2026-10-06",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-13",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4239",
+      "number": "4239",
+      "date": "2026-10-06",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-10-13",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "flex",
     "tracks": [
@@ -252,6 +280,7 @@ exit 0
   "notes": [
     "Planned itinerary from the iRail timetable; actuals from Infrabel (Data_raw_punctuality_202610.csv).",
     "S32 2567 not in Infrabel data for 2026-10-06 at Puurs: did not run or did not stop; treated as canceled.",
-    "Official arrival 19:37:48 against planned 18:38:00: 59 min 48 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ."
+    "Official arrival 19:37:48 against planned 18:38:00: 59 min 48 s late, within 2 minutes of the 60-minute threshold. delayMinutes counts whole minutes down; NMBS's own rounding may differ.",
+    "The delay certificate tool looks up delays only up to 7 days back, so certificates for 2026-10-06 could be requested until 2026-10-13 and no longer can be."
   ]
 }

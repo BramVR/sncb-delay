@@ -125,6 +125,21 @@ exit 0
   "trainsTaken": [
     "L 9010"
   ],
+  "certificates": [
+    {
+      "train": "L 9010",
+      "number": "9010",
+      "date": "2026-12-05",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-12",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [

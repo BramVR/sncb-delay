@@ -1,0 +1,22 @@
+exit 0
+My NMBS compensation form values (this tool never logs in or submits):
+WARNING: forced: delay of 20 min is below 60; the result is not definite: the actual-time view (20 min late) and the timetable view (59 min late, via S32 2567 + IC 4318 + IC 4239) land in different delay bands, and SNCB does not say which applies: the actual-time route catches IC 3416 only because it left late, which could not be known in advance
+travelDate: 2026-12-04
+from: Puurs
+to: Turnhout
+plannedDeparture: 17:06
+plannedArrival: 18:38
+trains: S32 2567 -> IC 4238
+trainsTaken: S32 2567 -> IC 4318 -> IC 3416
+actualArrival: 18:58
+delayMinutes: 20
+ticketType: flex
+track: occasional-long-delay
+claimDeadline: 2027-03-04
+delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
+compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
+certificate: 2567 on 2026-12-04, Puurs -> Antwerpen-Berchem (actual, timetable), request by 2026-12-11
+certificate: 4318 on 2026-12-04, Antwerpen-Berchem -> Lier (actual, timetable), request by 2026-12-11
+certificate: 3416 on 2026-12-04, Lier -> Turnhout (actual), request by 2026-12-11
+certificate: 4239 on 2026-12-04, Lier -> Turnhout (timetable), request by 2026-12-11
+submit: manual: log in to My NMBS and paste these values

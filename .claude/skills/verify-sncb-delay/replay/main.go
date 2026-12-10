@@ -327,11 +327,15 @@ func maskLoggedAt(out string, clock func(time.Time) bool) string {
 // The clock every golden step without "now" ran at (golden_test.go goldenNow).
 const goldenNow = "2026-12-06T09:00:00+01:00"
 
-// What the wall clock decides (check.go ingestAdvice, scan.go deadlinePassed): whether a deadline
-// passed, whether to suggest --yesterday, and whether a month is published yet. The month itself
-// comes from the travel date, so it stays in the mask.
+// What the wall clock decides (check.go ingestAdvice, scan.go deadlinePassed, certificates.go
+// pastRequestBy): whether a deadline passed, whether to suggest --yesterday, whether a month is
+// published yet, and whether a delay certificate can still be requested. The month itself comes from
+// the travel date, so it stays in the mask.
 var (
 	deadlinePassed  = regexp.MustCompile(`"deadlinePassed": (true|false)`)
+	pastRequestBy   = regexp.MustCompile(`"pastRequestBy": (true|false)`)
+	pastRequestNote = regexp.MustCompile(`,\n *"The delay certificate tool looks up delays only up to \d+ days back, so certificates for \d{4}-\d{2}-\d{2} could be requested until \d{4}-\d{2}-\d{2} and no longer can be\."`)
+	pastRequestLine = regexp.MustCompile(`(?m)^(certificate: .*, request by \d{4}-\d{2}-\d{2}) has passed: the tool looks up delays only \d+ days back$`)
 	adviceYesterday = regexp.MustCompile("Run `sncb-delay ingest --yesterday` to load official Infrabel actuals for yesterday, then rerun\\. ?")
 	adviceRun       = regexp.MustCompile("Run `sncb-delay ingest --month (\\d{4}-\\d{2})` to load official Infrabel actuals for this date, then rerun\\.")
 	advicePublishes = regexp.MustCompile("Infrabel publishes (\\d{4}-\\d{2}) around (\\d{4}-\\d{2}-\\d{2}); then `sncb-delay ingest --month (\\d{4}-\\d{2})` covers this date\\.")
@@ -345,6 +349,9 @@ func clockDrift(want, got, today string) bool {
 	}
 	mask := func(s string) string {
 		s = deadlinePassed.ReplaceAllString(s, `"deadlinePassed": <clock>`)
+		s = pastRequestBy.ReplaceAllString(s, `"pastRequestBy": <clock>`)
+		s = pastRequestNote.ReplaceAllString(s, "")
+		s = pastRequestLine.ReplaceAllString(s, "$1")
 		s = adviceYesterday.ReplaceAllString(s, "")
 		s = adviceRun.ReplaceAllString(s, "<ingest advice for $1>")
 		// Masked only when consistent: one month, published on the 5th of the next month (README).

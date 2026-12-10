@@ -22,5 +22,20 @@ exit 0
     "claimDeadline": "2027-01-25",
     "delayCertificateUrl": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate",
     "compensationInfoUrl": "https://www.belgiantrain.be/nl/support/customer-service/compensation"
-  }
+  },
+  "certificates": [
+    {
+      "train": "S1 9501",
+      "number": "9501",
+      "date": "2026-10-25",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-11-01",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ]
 }

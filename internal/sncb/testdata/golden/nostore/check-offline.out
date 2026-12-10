@@ -92,6 +92,34 @@ exit 0
   "fastestAlternative": null,
   "fasterIfOnTime": null,
   "trainsTaken": [],
+  "certificates": [
+    {
+      "train": "S32 2559",
+      "number": "2559",
+      "date": "2026-12-06",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-12-13",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "IC 4230",
+      "number": "4230",
+      "date": "2026-12-06",
+      "from": "Antwerpen-Berchem",
+      "to": "Turnhout",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-12-13",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [

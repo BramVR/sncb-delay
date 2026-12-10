@@ -157,6 +157,34 @@ exit 0
     "IC 9101",
     "L 9104"
   ],
+  "certificates": [
+    {
+      "train": "IC 9101",
+      "number": "9101",
+      "date": "2026-12-05",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-12",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "L 9104",
+      "number": "9104",
+      "date": "2026-12-05",
+      "from": "Lier",
+      "to": "Turnhout",
+      "views": [
+        "actual"
+      ],
+      "requestBy": "2026-12-12",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [

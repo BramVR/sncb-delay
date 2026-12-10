@@ -71,6 +71,21 @@ exit 0
   "fastestAlternative": null,
   "fasterIfOnTime": null,
   "trainsTaken": [],
+  "certificates": [
+    {
+      "train": "IC 1001",
+      "number": "1001",
+      "date": "2026-12-01",
+      "from": "Antwerpen-Berchem",
+      "to": "Lier",
+      "views": [
+        "planned"
+      ],
+      "requestBy": "2026-12-08",
+      "pastRequestBy": false,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    }
+  ],
   "compensation": {
     "ticket": "single",
     "tracks": [

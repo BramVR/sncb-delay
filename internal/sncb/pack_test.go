@@ -65,7 +65,9 @@ func claimTextOf(t *testing.T, d Deps, checkArgs []string) string {
 	}
 	d.ReadInput = func(string) (string, error) { return check.String(), nil }
 	lines := strings.Split(strings.TrimSuffix(mustText(t, d, "claim", "--format", "text"), "\n"), "\n")
-	return strings.Join(lines[1:len(lines)-1], "\n") // without the heading and the submit line
+	// Without the heading, the certificate lines (claim pack lists none) and the submit line.
+	lines = slices.DeleteFunc(lines[1:len(lines)-1], func(l string) bool { return strings.HasPrefix(l, "certificate: ") })
+	return strings.Join(lines, "\n")
 }
 
 func skippedKeys(t *testing.T, doc map[string]any) []string {

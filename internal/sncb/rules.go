@@ -11,6 +11,12 @@ const (
 	delayCertificateURL = "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
 )
 
+// The delay certificate tool, linked as "vertragingsattest" from compensationURLNL ("Je kunt online een
+// vertragingsattest aanvragen."), says on delayCertificateURL, read in a browser on 2026-12-10: "Vul hieronder
+// je treinnummer of je vertrek- of aankomststation en de datum van de vertraging in. Je kunt hier
+// vertragingen terugvinden tot 7 dagen geleden."
+const delayCertificateLookbackDays = 7
+
 var ticketTypes = []string{"single", "return", "flex", "student-flex", "season"}
 
 const (

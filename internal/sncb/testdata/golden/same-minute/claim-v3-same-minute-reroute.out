@@ -13,6 +13,21 @@ exit 3
       "nextSteps": [
         "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train FIRSTTRAIN` and rerun."
       ]
-    }
+    },
+    "certificates": [
+      {
+        "train": "IC 1002",
+        "number": "1002",
+        "date": "2026-12-01",
+        "from": "Antwerpen-Berchem",
+        "to": "Lier",
+        "views": [
+          "actual"
+        ],
+        "requestBy": "2026-12-08",
+        "pastRequestBy": false,
+        "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+      }
+    ]
   }
 }
