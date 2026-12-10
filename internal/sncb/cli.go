@@ -726,6 +726,10 @@ func runClaim(args []string, d Deps) (any, error) {
 		}
 	}
 
+	// A trip the travel log marks as skipped was not taken: no certificate proves a ride on it.
+	if r.out != nil && r.logged == logSkipped {
+		r.out.Certificates = []Certificate{}
+	}
 	if len(r.why) > 0 && (!f.bools["force"] || r.out == nil) {
 		var actual, delay any
 		certainty := Certainty{false, r.why, r.steps}
