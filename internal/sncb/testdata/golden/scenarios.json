@@ -181,6 +181,22 @@
     ]
    },
    {
+    "name": "usage-price-without-ticket",
+    "args": [
+     "check",
+     "--date",
+     "2026-12-04",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--price",
+     "14.50"
+    ]
+   },
+   {
     "name": "usage-bad-season-period",
     "args": [
      "check",
@@ -578,6 +594,8 @@
      "Turnhout",
      "--dep",
      "17:06",
+     "--ticket",
+     "single",
      "--price=-0",
      "--min-transfer=-0"
     ]
@@ -619,6 +637,8 @@
      "S32 2567=25",
      "--delay",
      "IC 4239=0",
+     "--ticket",
+     "single",
      "--price=0.004999999999999999"
     ]
    },
@@ -634,6 +654,8 @@
      "Turnhout",
      "--dep",
      "17:06",
+     "--ticket",
+     "single",
      "--price=0x10000000000000000"
     ]
    },
@@ -1047,6 +1069,8 @@
      "Antwerpen-Berchem",
      "--dep",
      "17:10",
+     "--ticket",
+     "single",
      "--price",
      "14.50"
     ]
@@ -1651,6 +1675,24 @@
      "Turnhout",
      "--dep",
      "17:06"
+    ]
+   },
+   {
+    "name": "check-official-2026-10-15-season-no-period",
+    "args": [
+     "check",
+     "--date",
+     "2026-10-15",
+     "--from",
+     "Puurs",
+     "--to",
+     "Turnhout",
+     "--dep",
+     "17:06",
+     "--ticket",
+     "season",
+     "--price",
+     "1400"
     ]
    },
    {

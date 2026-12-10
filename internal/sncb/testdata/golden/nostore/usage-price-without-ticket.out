@@ -1,0 +1,7 @@
+exit 1
+{
+  "error": {
+    "code": "usage",
+    "message": "--price: also give --ticket (the amount divides the ticket price by its journeys)"
+  }
+}

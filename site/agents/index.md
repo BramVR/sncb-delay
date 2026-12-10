@@ -68,7 +68,8 @@ Usage:
 
 Amounts: --price is the price of the ticket as bought. The amount divides it by the ticket's journeys:
 single 1, return 2, season by --season-period (1m 40, 3m 120, 12m 480), flex and student-flex by
---flex-lines (the card's lines). Without what it needs, check gives no amount.
+--flex-lines (the card's lines). Without what it needs, check gives no amount. For a combined season
+ticket, --price is the price of the train part only: SNCB does not compensate metro, tram or bus.
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 ```

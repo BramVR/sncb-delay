@@ -93,7 +93,8 @@ Usage:
 
 Amounts: --price is the price of the ticket as bought. The amount divides it by the ticket's journeys:
 single 1, return 2, season by --season-period (1m 40, 3m 120, 12m 480), flex and student-flex by
---flex-lines (the card's lines). Without what it needs, check gives no amount.
+--flex-lines (the card's lines). Without what it needs, check gives no amount. For a combined season
+ticket, --price is the price of the train part only: SNCB does not compensate metro, tram or bus.
 
 Store: --store DIR, else $SNCB_DELAY_STORE, else the platform data dir (sncb-delay).
 `
@@ -219,6 +220,10 @@ func checkFlags(f flags) (commonFlags, error) {
 	if err != nil {
 		return commonFlags{}, err
 	}
+	// --ticket defaults to single, so a return or season holder who forgot it would get too much.
+	if price != nil && f.str("ticket") == nil {
+		return commonFlags{}, usageError("--price: also give --ticket (the amount divides the ticket price by its journeys)")
+	}
 	period, lines, err := journeyFlags(f, ticket)
 	if err != nil {
 		return commonFlags{}, err
@@ -246,7 +251,7 @@ func journeyFlags(f flags, ticket string) (period string, lines int, err error) 
 			return "", 0, usageError("--flex-lines: only with --ticket %s", strings.Join(flexLineTickets, " or "))
 		}
 		n := jsNumber(*v)
-		if jsTrim(*v) == "" || !isInteger(n) || n < 1 || n > maxSafeCents {
+		if jsTrim(*v) == "" || !isInteger(n) || n < 1 || n > 1<<53 {
 			return "", 0, usageError("--flex-lines: expected a positive whole number (the card's number of lines), got %s", stringify(*v))
 		}
 		lines = int(n)

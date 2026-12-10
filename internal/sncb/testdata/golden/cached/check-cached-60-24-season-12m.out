@@ -231,7 +231,7 @@ exit 0
           "amountEur": 3,
           "rounding": "Cents are always rounded up to the next ten cents, e.g. €9.35 becomes €9.40.",
           "notes": [
-            "Combined season tickets: SNCB does not compensate the metro, tram or bus journeys.",
+            "Combined season tickets: SNCB compensates only the train journeys, not metro, tram or bus, so --price must be the price of the train part only.",
             "Employer-subsidised season tickets: the price includes the employer's contribution, and the traveller receives the compensation."
           ],
           "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation/calculte-your-compensation"
@@ -261,7 +261,7 @@ exit 0
           "journeyPriceEur": 2.9166666666666665,
           "rounding": "Cents are always rounded up to the next ten cents, e.g. €9.35 becomes €9.40.",
           "notes": [
-            "Combined season tickets: SNCB does not compensate the metro, tram or bus journeys.",
+            "Combined season tickets: SNCB compensates only the train journeys, not metro, tram or bus, so --price must be the price of the train part only.",
             "Employer-subsidised season tickets: the price includes the employer's contribution, and the traveller receives the compensation."
           ],
           "source": "https://www.belgiantrain.be/nl/support/customer-service/compensation/calculte-your-compensation"

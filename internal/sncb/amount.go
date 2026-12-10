@@ -25,8 +25,10 @@ var seasonPeriods = []string{"1m", "3m", "12m"}
 
 var flexLineTickets = []string{"flex", "student-flex"}
 
-// maxSafeCents: a price beyond 2^53 cents has no exact float64 cents, so whole-cent checks stop working.
-const maxSafeCents = 1 << 53
+// maxSafeCents: --price is a float64 in euros, which resolves single cents only while its spacing stays
+// well under a cent. Near 2^53 cents the spacing is about 1.6 cents, so 90071992547400.90 reads as another
+// price. Below 2^40 cents (about €11 billion) the spacing is under a millionth of a cent.
+const maxSafeCents = 1 << 40
 
 // fare is what the amount needs besides the delay: the price of the ticket as bought and what fixes its
 // number of journeys.
@@ -97,7 +99,7 @@ type AmountWorking struct {
 
 // Page statements the tool prints but cannot apply: it does not know what the price covers.
 var seasonPriceNotes = []string{
-	"Combined season tickets: SNCB does not compensate the metro, tram or bus journeys.",
+	"Combined season tickets: SNCB compensates only the train journeys, not metro, tram or bus, so --price must be the price of the train part only.",
 	"Employer-subsidised season tickets: the price includes the employer's contribution, and the traveller receives the compensation.",
 }
 
@@ -123,11 +125,8 @@ func priceTrack(r *TrackResult, ticket string, f fare) {
 	long := r.Track == trackLongDelay
 	if long {
 		r.AmountEur = Nullable{Set: true}
-		if r.Reached != nil && !*r.Reached {
-			r.AmountEur.Value = ptr(0.0)
-			return
-		}
 	}
+	// A missing input wins over "not reached": an amount of 0 would claim the price was usable.
 	n, basis, missing := journeys(ticket, f)
 	if missing != "" {
 		r.AmountNote = fmt.Sprintf("No amount: the journey price is the ticket price divided by its number of journeys, which needs %s. The tool will not guess a journey count.", missing)
@@ -136,6 +135,10 @@ func priceTrack(r *TrackResult, ticket string, f fare) {
 	cents, problem := wholeCents(*f.priceEur)
 	if problem != "" {
 		r.AmountNote = problem
+		return
+	}
+	if long && r.Reached != nil && !*r.Reached {
+		r.AmountEur.Value = ptr(0.0)
 		return
 	}
 	w := &AmountWorking{

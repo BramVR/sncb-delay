@@ -9,7 +9,7 @@ e863b4cadae4b945 autumn-saved-0302/check-fresh.out
 50436be309ceba91 cached/check-antoing-observed-1045.out
 065596c62c1911c8 cached/check-antoing-observed-1046.out
 6cce55e73ef49142 cached/check-antoing.out
-128f8261307e7850 cached/check-cached-60-24-season-12m.out
+7cada22c219c0062 cached/check-cached-60-24-season-12m.out
 39208d6e65dfa848 cached/check-cached-60-24-season-no-period.out
 3b21442e90fbbb1c cached/check-cached-60-24-single-amount.out
 1c3a896b541e5e04 cached/check-cached-60-24.out
@@ -25,6 +25,7 @@ f15ea7070b866ec4 cached/check-early-own-train.out
 1b725df52cf6c6a5 cached/check-gent-irail-ic2309-first.out
 1b725df52cf6c6a5 cached/check-gent-irail-ic2810-first.out
 85f4d2622ce73e34 cached/check-no-day-advice.out
+69a8e4f48d25eff8 cached/check-official-2026-10-15-season-no-period.out
 df999044bbe49ed6 cached/check-official-2026-10-15.out
 508412dc1c781f87 cached/check-s1-1974.out
 c42a47ac3143b85c cached/check-station-exact.out
@@ -56,7 +57,7 @@ a1b706e05635c550 nostore/check-observed-only.out
 de5b5cca7ceab408 nostore/check-offline.out
 8ab8714557be4fcd nostore/check-realtime.out
 0af0468eff9a073f nostore/check-season-35.out
-86072d6d628b35ac nostore/check-season-price.out
+26113cdd2b072174 nostore/check-season-price.out
 f97e4af68b463e0e nostore/check-via-lier-15.out
 fa82f988833a0725 nostore/check-yesterday-advice.out
 0de653e2360f5745 nostore/faster-found-then-irail-down.out

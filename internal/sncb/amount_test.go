@@ -31,3 +31,22 @@ func TestCompensationCents(t *testing.T) {
 		}
 	}
 }
+
+// A price whose float64 no longer resolves cents must give no amount, not a wrong one.
+func TestPriceTooLargeForExactCents(t *testing.T) {
+	cases := []struct {
+		price float64
+		want  *float64
+	}{
+		{90071992547400.90, nil},
+		{11.60, ptr(11.60)},
+	}
+	for _, c := range cases {
+		r := TrackResult{Track: trackLongDelay, Reached: ptr(true)}
+		priceTrack(&r, "single", fare{priceEur: &c.price})
+		got := r.AmountEur.Value
+		if (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
+			t.Errorf("--price %v: amountEur %v, note %q; want %v", c.price, got, r.AmountNote, c.want)
+		}
+	}
+}
