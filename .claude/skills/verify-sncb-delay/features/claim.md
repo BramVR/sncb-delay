@@ -5,7 +5,7 @@
 ## Sub-features
 
 - `claim-eligible`: a definite 60+ minute check prints the form values, exit 0.
-- `claim-text`: `--format text` prints the same values as `key: value` lines (lists joined ` -> `, null `unknown`, `WARNING: forced: ...` when forced). A refusal prints as text too, still exit 3: `error: claim_not_eligible`, `message:`, one `reason:` per `certainty.reasons` and one `nextStep:` per `certainty.nextSteps`, and `log:` when the travel log refused. Other errors print JSON in either format.
+- `claim-text`: `--format text` prints the same values as `key: value` lines (lists joined ` -> `, null `unknown`, `WARNING: forced: ...` when forced), one `certificate:` line per rerun `certificates` entry before `submit` (`... has passed: ...` once `pastRequestBy`); JSON adds `certificates` after `form`. A refusal prints as text too, still exit 3: `error: claim_not_eligible`, `message:`, one `reason:` per `certainty.reasons` and one `nextStep:` per `certainty.nextSteps`, the `certificate:` lines when the rerun ran (`error.certificates` in JSON), and `log:` when the travel log refused. Other errors print JSON in either format.
 - `claim-refused`: below 60, unknown arrival, or not definite (its message lists `certainty.reasons`): exit 3.
 - `claim-force`: `--force` prints the values anyway with a warning.
 - `claim-rerun`: nothing the document computed counts, whatever its `rulesVersion`. A check saved on IC 1001 claims IC 1002's delay once the log or a profile leg names IC 1002; one with no named train claims once one is named. A document without its route, or one that used manual actuals it does not carry in `query.actuals` (older versions), exits 3 with the step to pipe a fresh `check ... | claim`.
