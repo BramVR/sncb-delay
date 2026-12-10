@@ -722,7 +722,7 @@ What `check` prints:
 
 Two of the page's examples do not match its rules. `check` follows the rules:
 
-- Rounding: the Senior Ticket example (€8.50 return, 2 journeys, a 2-hour delay) ends at €4,25 with no rounding step. The rule, cents always rounded up, gives €4.30, which `check` prints. An owner decision is pending.
+- Rounding: the Senior Ticket example (€8.50 return, 2 journeys, a 2-hour delay) ends at €4,25 with no rounding step. The rule, cents always rounded up, gives €4.30, which `check` prints. The maintainer settled on the stated rule (2026-12-10).
 - Journey price: the annual season ticket example prints €1400 / 480 as €2.91, cut to the cent. `check` keeps the exact €2.9166…. Both give €14.60 for that example's 10 delays.
 
 `check --ticket season --season-period 12m --price 1400` on a 60-minute delay prints `amountEur` 3: €1400 / 480 = €2.9166…, rounded up to €3.00.

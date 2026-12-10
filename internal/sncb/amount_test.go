@@ -15,7 +15,7 @@ func TestCompensationCents(t *testing.T) {
 	}{
 		{"single ticket €11.60, 60 min", 1160, 1, 1, 100, big.NewRat(1160, 1), 1160},
 		// The page's Senior example stops at €4,25 with no rounding step. Its stated rule, "cents are always
-		// rounded up to the next ten cents", gives €4.30; the rule governs (owner decision pending).
+		// rounded up to the next ten cents", gives €4.30; the rule governs (maintainer decision, 2026-12-10).
 		{"Senior return €8.50, 2 h", 850, 2, 1, 100, big.NewRat(425, 1), 430},
 		// The page prints the journey price cut to €2.91; the exact €2.9166… gives the same €14.60.
 		{"annual season €1400, 10 delays at 50%", 140000, 480, 10, 50, big.NewRat(4375, 3), 1460},
