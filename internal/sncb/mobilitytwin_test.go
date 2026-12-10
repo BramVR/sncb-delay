@@ -2,8 +2,11 @@ package sncb
 
 import (
 	"bytes"
+	"crypto/tls"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -109,5 +112,41 @@ func TestMobilityTwinTokenFile(t *testing.T) {
 	code, out, _, headers = mobilityTwinRun(t, open, 200, nil)
 	if code != 1 || !strings.Contains(out, `"code": "token_insecure"`) || !strings.Contains(out, "chmod 600 "+open) || headers != nil {
 		t.Fatalf("group-readable token: exit %d, request %v\n%s", code, headers, out)
+	}
+}
+
+// The token goes out over HTTP/1.1 (GODEBUG=http2debug logs HTTP/2 headers) and follows no redirect.
+func TestBearerRequestsUseHTTP1AndRefuseRedirects(t *testing.T) {
+	var proto int
+	var redirected http.Header
+	mux := http.NewServeMux()
+	mux.HandleFunc("/day", func(w http.ResponseWriter, r *http.Request) { proto = r.ProtoMajor })
+	mux.HandleFunc("/from", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/to", http.StatusFound) })
+	mux.HandleFunc("/to", func(w http.ResponseWriter, r *http.Request) { redirected = r.Header })
+	srv := httptest.NewUnstartedServer(mux)
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	// The server speaks HTTP/2 to a client that offers it.
+	if res, err := srv.Client().Get(srv.URL + "/day"); err != nil || res.ProtoMajor != 2 {
+		t.Fatalf("test server does not speak HTTP/2: %v", err)
+	}
+	transport := bearerClient.Transport.(*http.Transport)
+	saved := transport.TLSClientConfig
+	transport.TLSClientConfig = &tls.Config{RootCAs: srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs}
+	defer func() { transport.TLSClientConfig = saved }()
+
+	bearer := map[string]string{"Authorization": "Bearer " + fakeToken}
+	res, err := httpFetch(srv.URL+"/day", bearer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if proto != 1 {
+		t.Fatalf("bearer request went out over HTTP/%d", proto)
+	}
+	_, err = httpFetch(srv.URL+"/from", bearer)
+	if err == nil || err.Error() != "refused a redirect from "+srv.URL+"/from" || redirected != nil {
+		t.Fatalf("redirect: err %v, redirected request headers %v", err, redirected)
 	}
 }
