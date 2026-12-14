@@ -13,7 +13,13 @@ exit 0
         "definite": true
       },
       "reached": true,
-      "scannedAt": "2026-12-06T08:00:00.000Z"
+      "scannedAt": "2026-12-06T08:00:00.000Z",
+      "canceled": [
+        {
+          "train": "S32 2567",
+          "station": "Puurs"
+        }
+      ]
     },
     "loggedAt": "2026-12-06T08:00:00.000Z"
   },

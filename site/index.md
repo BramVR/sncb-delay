@@ -36,6 +36,7 @@ delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/del
 compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
 certificate: 2367 on 2026-10-07, Puurs -> Antwerpen-Berchem (actual), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
 certificate: 4239 on 2026-10-07, Antwerpen-Berchem -> Turnhout (actual), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
+certificate: 2567 on 2026-10-07, Puurs -> Antwerpen-Berchem (canceled), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
 submit: manual: log in to My NMBS and paste these values
 ```
 

@@ -13,7 +13,13 @@ exit 0
         "definite": false
       },
       "reached": true,
-      "scannedAt": "2026-12-06T08:00:00.000Z"
+      "scannedAt": "2026-12-06T08:00:00.000Z",
+      "canceled": [
+        {
+          "train": "IC 1001",
+          "station": "Antwerpen-Berchem"
+        }
+      ]
     },
     "loggedAt": "2026-12-06T08:00:00.000Z"
   },

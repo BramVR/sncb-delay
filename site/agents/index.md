@@ -202,6 +202,19 @@ Every top-level field of each schema. The build checks these lists against the r
       "requestBy": "2026-10-14",
       "pastRequestBy": true,
       "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-10-07",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "canceled"
+      ],
+      "requestBy": "2026-10-14",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
     }
   ]
 }

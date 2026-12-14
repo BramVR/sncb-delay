@@ -62,7 +62,13 @@ exit 0
       "status": "unknown",
       "log": "unlogged",
       "reason": "no booked first train named: the plan starts on IC 1001, the earliest planned arrival leaving then, which need not be the first train on the traveller's ticket",
-      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train FIRSTTRAIN` and rerun."
+      "nextStep": "Name the first train on your ticket: rerun check with --train FIRSTTRAIN, or run `sncb-delay log confirm --date 2026-12-01 --from Antwerpen-Berchem --to Lier --dep 08:00 --train FIRSTTRAIN` and rerun.",
+      "canceled": [
+        {
+          "train": "IC 1001",
+          "station": "Antwerpen-Berchem"
+        }
+      ]
     }
   ],
   "attribution": [
