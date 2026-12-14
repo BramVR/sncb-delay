@@ -6,14 +6,14 @@ import (
 	"strings"
 )
 
-// Certificate: one train the traveller rode, or would ride in a view the result relies on.
+// Certificate identifies a train the traveller rode, planned to ride or missed due to cancellation.
 type Certificate struct {
 	Train         string   `json:"train"`         // label as in trainsTaken, e.g. "S32 2567"
 	Number        string   `json:"number"`        // what the tool's Treinnummer takes: "2567"
 	Date          string   `json:"date"`          // YYYY-MM-DD, the local date of the boarding leg's planned departure
 	From          string   `json:"from"`          // boarding station name on this trip
 	To            string   `json:"to"`            // alighting station name
-	Views         []string `json:"views"`         // "actual" and/or "timetable", or "planned" when no route is known
+	Views         []string `json:"views"`         // "actual", "timetable", "planned" when no route is known, or "canceled"
 	RequestBy     string   `json:"requestBy"`     // Date + the tool's lookback
 	PastRequestBy bool     `json:"pastRequestBy"` // today is after RequestBy
 	Source        string   `json:"source"`        // delayCertificateURL
@@ -24,7 +24,18 @@ type certificateView struct {
 	legs []Leg
 }
 
-// certificates lists one entry per train ridden in the given views, in first appearance, and a note per
+func (c *CheckOutput) canceledView() certificateView {
+	view := certificateView{name: "canceled"}
+	stops := c.canceledStops()
+	for _, leg := range c.Planned.Legs {
+		if slices.Contains(stops, CanceledStop{leg.Train, leg.From.Station.Name}) {
+			view.legs = append(view.legs, leg)
+		}
+	}
+	return view
+}
+
+// certificates lists one entry per train in the given views, in first appearance, and a note per
 // travel date whose certificates can no longer be requested on today (YYYY-MM-DD).
 func certificates(views []certificateView, today string) ([]Certificate, []string) {
 	out := []Certificate{}

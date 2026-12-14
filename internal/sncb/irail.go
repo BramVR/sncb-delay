@@ -152,7 +152,7 @@ func irailStop(end rawEnd, realtime bool, nowMs int64) Stop {
 		Forecast: realtime && float64(plannedMs)+delaySec*1000 > float64(nowMs),
 		Canceled: realtime && end.Canceled == "1",
 	}
-	if realtime {
+	if realtime && !s.Canceled {
 		s.Delay = ptr(jsRound(delaySec / 60))
 	}
 	return s

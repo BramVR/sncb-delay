@@ -301,6 +301,19 @@ Excerpt: a few top-level fields of the output
       "requestBy": "2026-10-14",
       "pastRequestBy": true,
       "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
+    },
+    {
+      "train": "S32 2567",
+      "number": "2567",
+      "date": "2026-10-07",
+      "from": "Puurs",
+      "to": "Antwerpen-Berchem",
+      "views": [
+        "canceled"
+      ],
+      "requestBy": "2026-10-14",
+      "pastRequestBy": true,
+      "source": "https://www.belgiantrain.be/nl/support/customer-service/delay-certificate"
     }
   ],
   "compensation": {
@@ -383,6 +396,7 @@ delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/del
 compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
 certificate: 2367 on 2026-10-07, Puurs -> Antwerpen-Berchem (actual), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
 certificate: 4239 on 2026-10-07, Antwerpen-Berchem -> Turnhout (actual), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
+certificate: 2567 on 2026-10-07, Puurs -> Antwerpen-Berchem (canceled), request by 2026-10-14 has passed: the tool looks up delays only 7 days back
 submit: manual: log in to My NMBS and paste these values
 ```
 
@@ -631,7 +645,13 @@ Excerpt: the summary and days fields
       "basis": "irail-timetable",
       "status": "delayed",
       "log": "confirmed",
-      "reached60": false
+      "reached60": false,
+      "canceled": [
+        {
+          "train": "S32 2567",
+          "station": "Puurs"
+        }
+      ]
     },
     {
       "date": "2026-10-07",
@@ -647,7 +667,13 @@ Excerpt: the summary and days fields
       "basis": "irail-timetable",
       "status": "delayed",
       "log": "confirmed",
-      "reached60": true
+      "reached60": true,
+      "canceled": [
+        {
+          "train": "S32 2567",
+          "station": "Puurs"
+        }
+      ]
     }
   ]
 }
@@ -818,7 +844,13 @@ Excerpt: the summary and days fields
       "basis": "irail-timetable",
       "status": "delayed",
       "log": "confirmed",
-      "reached60": false
+      "reached60": false,
+      "canceled": [
+        {
+          "train": "S32 2567",
+          "station": "Puurs"
+        }
+      ]
     },
     {
       "date": "2026-10-07",
@@ -834,7 +866,13 @@ Excerpt: the summary and days fields
       "basis": "irail-timetable",
       "status": "delayed",
       "log": "confirmed",
-      "reached60": true
+      "reached60": true,
+      "canceled": [
+        {
+          "train": "S32 2567",
+          "station": "Puurs"
+        }
+      ]
     }
   ],
   "attribution": [

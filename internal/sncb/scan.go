@@ -40,6 +40,8 @@ type ScanDay struct {
 	Reached60      *bool     `json:"reached60,omitempty"`
 	Reason         string    `json:"reason,omitempty"`
 	NextStep       string    `json:"nextStep,omitempty"`
+	// A cancellation can still lead to an on-time arrival.
+	Canceled []CanceledStop `json:"canceled,omitempty"`
 	// Each departure in the window, with --window only.
 	Candidates []windowCandidate `json:"candidates,omitzero"`
 }
@@ -124,7 +126,7 @@ func weekdayOf(date string) string {
 const travelCaveat = "These are dates this train ran late, not trips you took: a late train in the data is not proof you rode it. A claim needs that you made that trip with a valid ticket, so confirm each date before claiming."
 
 func classify(date string, c *CheckOutput) ScanDay {
-	base := ScanDay{Date: date, Weekday: weekdayOf(date)}
+	base := ScanDay{Date: date, Weekday: weekdayOf(date), Canceled: c.canceledStops()}
 	// check decides certainty; scan never second-guesses it.
 	if !c.Certainty.Definite {
 		base.Status = "unknown"
@@ -292,7 +294,11 @@ func scan(q scanQuery, ctx *checkContext) (*scanOutput, error) {
 			case c.err != nil:
 				a.unresolved = append(a.unresolved, d.date)
 			default:
-				a.checked = append(a.checked, scanRecord{d.date, c.check.DelayMinutes, c.check.Certainty.Definite, c.check.claimable().reached, c.check.ActualArrival, c.check.DelaySeconds, c.check.Query.Train, c.check.RulesVersion, c.check.Query.TrainSource})
+				check := c.check
+				a.checked = append(a.checked, scanRecord{
+					d.date, check.DelayMinutes, check.Certainty.Definite, check.claimable().reached,
+					check.ActualArrival, check.DelaySeconds, check.Query.Train, check.RulesVersion, check.Query.TrainSource, check.canceledStops(),
+				})
 			}
 		}
 	}

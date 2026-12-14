@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `scan-status`: `days[].status` is `delayed` (30+ min), `ok`, `no-departure`, `unknown`, or with a window `needs-choice`, with `reason` and `nextStep`.
+- `scan-status`: `days[].status` is `delayed` (30+ min), `ok`, `no-departure`, `unknown`, or with a window `needs-choice`, with `reason` and `nextStep`. A day whose check missed a canceled train or stop also has `days[].canceled` (`train`, boarding `station`), whatever its status; golden `cached/scan-october` (S32 2567 at Puurs on 6 and 7 Oct).
 - `scan-claims`: `claims[]` per 60+ minute definite date, with `deadlinePassed`.
 - `scan-frequent`: `frequentDelays` for season tickets (`appliesToTicket` true for `season` and `flex`; 30+ minute dates; `reached: null` while unknown or undecided `needs-choice` days could still make 10 in 6 months).
 - `scan-log`: `days[].log`, `claims[].log` and `summary.log` from the travel log (`confirmed`, `skipped`, `unlogged`). See [log](log.md).

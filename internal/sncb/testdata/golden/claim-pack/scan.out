@@ -167,7 +167,13 @@ exit 0
             "basis": "irail-timetable",
             "status": "delayed",
             "log": "unlogged",
-            "reached60": false
+            "reached60": false,
+            "canceled": [
+              {
+                "train": "S32 2567",
+                "station": "Puurs"
+              }
+            ]
           },
           {
             "date": "2026-10-07",
@@ -183,7 +189,13 @@ exit 0
             "basis": "irail-timetable",
             "status": "delayed",
             "log": "unlogged",
-            "reached60": true
+            "reached60": true,
+            "canceled": [
+              {
+                "train": "S32 2567",
+                "station": "Puurs"
+              }
+            ]
           },
           {
             "date": "2026-10-10",

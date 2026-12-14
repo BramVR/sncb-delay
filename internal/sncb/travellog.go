@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,7 +32,7 @@ import (
 
 const (
 	logFileName      = "sncb-delay.db"
-	logSchemaVersion = 4
+	logSchemaVersion = 5
 )
 
 // logStatus is a trip's place in the travel log. Unlogged is the absence of a trips row.
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS scanned (
   date TEXT NOT NULL, route TEXT NOT NULL,
   delay_minutes INTEGER, definite INTEGER NOT NULL, reached INTEGER NOT NULL, scanned_at TEXT NOT NULL,
   actual_arrival TEXT, delay_seconds INTEGER, typed TEXT,
-  train TEXT, rules_version INTEGER, train_source TEXT,
+  train TEXT, rules_version INTEGER, train_source TEXT, canceled TEXT,
   PRIMARY KEY (date, route));
 %s
 PRAGMA user_version = %d;`, logConfirmed, logSkipped, stationsTable, logSchemaVersion)
@@ -73,6 +74,7 @@ PRAGMA user_version = %d;`, logConfirmed, logSkipped, stationsTable, logSchemaVe
 // which are route ids with no station pinned; upgrade then pins them (reconcile). Version 3 did not say
 // which train a scan planned on, nor by which rules; its rows read as not definite until rescanned. An
 // unreleased build wrote version 4 without train_source (and with a sightings table): repairDevLayout.
+// Version 4 did not record canceled stops. NULL means unknown until rescanned, [] means none.
 var logMigrations = []string{
 	1: `ALTER TABLE scanned ADD COLUMN actual_arrival TEXT;
 ALTER TABLE scanned ADD COLUMN delay_seconds INTEGER;
@@ -85,14 +87,14 @@ PRAGMA user_version = 3;`,
 ALTER TABLE scanned ADD COLUMN rules_version INTEGER;
 ALTER TABLE scanned ADD COLUMN train_source TEXT;
 PRAGMA user_version = 4;`,
+	4: `ALTER TABLE scanned ADD COLUMN canceled TEXT;
+PRAGMA user_version = 5;`,
 }
 
 // hasTrainSource reports whether the file's scanned table has train_source; only a version 4 file an
 // unreleased build of #57 wrote lacks it. Those builds planned a scan only on a train the travel log
 // named, so a row of theirs reads as named by the log.
-func hasTrainSource(q interface {
-	QueryRow(string, ...any) *sql.Row
-}) (bool, error) {
+func hasTrainSource(q *sql.Tx) (bool, error) {
 	var n int
 	err := q.QueryRow("SELECT COUNT(*) FROM pragma_table_info('scanned') WHERE name = 'train_source'").Scan(&n)
 	return n > 0, err
@@ -233,6 +235,7 @@ type scanRecord struct {
 	train         string // trainKey of the train the check planned on (query.train), "" for none
 	rulesVersion  int    // the check's; 0 when the row predates schema 4
 	trainSource   string // what named train (query.trainSource)
+	canceled      []CanceledStop
 }
 
 type definiteOnly struct {
@@ -245,6 +248,8 @@ type loggedScan struct {
 	Certainty    definiteOnly `json:"certainty"`
 	Reached      bool         `json:"reached"`
 	ScannedAt    string       `json:"scannedAt"`
+	// Omit unknown cancellations on old scans and unresolved attempts.
+	Canceled []CanceledStop `json:"canceled,omitzero"`
 }
 
 type logEntry struct {
@@ -382,13 +387,7 @@ func openLogFile(c *catalog, create, write bool) (*travelLog, error) {
 		db.Close()
 		return nil, l.newer(version)
 	case version == logSchemaVersion:
-		if ok, err := hasTrainSource(db); err != nil || ok {
-			if err != nil {
-				db.Close()
-				return nil, l.failed(err)
-			}
-			return l, nil
-		}
+		return l, nil
 	case version == 0 && !create:
 		db.Close()
 		return nil, nil
@@ -453,6 +452,7 @@ func (l *travelLog) view() (*logView, error) {
 			err = l.failed(err)
 		}
 		v.ids = v.ids.pinned(pins)
+		v.sourced = v.version >= 5
 		if err == nil && v.version == 4 {
 			if v.sourced, err = hasTrainSource(tx); err != nil {
 				err = l.failed(err)
@@ -546,10 +546,11 @@ func measuredIn(table string) string {
 
 // scanColumns are a scans row's columns after its key; scanUpdate sets each from the row inserted.
 const (
-	scanColumns = `delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version, train_source`
+	scanColumns = `delay_minutes, definite, reached, scanned_at, actual_arrival, delay_seconds, typed, train, rules_version, train_source, canceled`
 	scanUpdate  = `delay_minutes = excluded.delay_minutes, definite = excluded.definite, reached = excluded.reached,
   scanned_at = excluded.scanned_at, actual_arrival = excluded.actual_arrival, delay_seconds = excluded.delay_seconds,
-  typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version, train_source = excluded.train_source`
+  typed = excluded.typed, train = excluded.train, rules_version = excluded.rules_version, train_source = excluded.train_source,
+  canceled = excluded.canceled`
 )
 
 // moveRoute moves the rows of route id ?2 to ?1, each merged with a row already there for its date.
@@ -697,11 +698,11 @@ ON CONFLICT (date, route) DO NOTHING`, date, id, at, r.key()); err != nil {
 			}
 		}
 		for _, s := range a.checked {
-			_, err := tx.Exec(`INSERT INTO scanned (date, route, `+scanColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			_, err := tx.Exec(`INSERT INTO scanned (date, route, `+scanColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (date, route) DO UPDATE SET `+scanUpdate+`
 WHERE `+measuredIn("excluded")+` OR NOT `+measuredIn("scanned")+`
   OR COALESCE(excluded.rules_version, 0) > COALESCE(scanned.rules_version, 0)`,
-				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion, nullable(s.trainSource))
+				s.date, id, s.delayMinutes, s.definite, s.reached, at, s.actualArrival, s.delaySeconds, r.key(), nullable(s.train), s.rulesVersion, nullable(s.trainSource), stringify(s.canceled))
 			if err != nil {
 				return err
 			}
@@ -836,6 +837,11 @@ func scansQuery(version int, sourced bool, since, until string) (string, []any) 
 	case 3:
 		cols = "actual_arrival, delay_seconds, COALESCE(typed, route)" + none
 	}
+	if version >= 5 {
+		cols += ", canceled"
+	} else {
+		cols += ", NULL"
+	}
 	where, args := inDates(since, until)
 	return "SELECT date, route, delay_minutes, definite, reached, scanned_at, " + cols + " FROM scanned" + where, args
 }
@@ -918,9 +924,14 @@ func (v *logView) scans(since, until string) (map[tripID]storedScan, error) {
 	for rows.Next() {
 		var s storedScan
 		var delay, seconds, version sql.NullInt64
-		var arrival, train, source sql.NullString
-		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &s.scannedAt, &arrival, &seconds, &s.typed, &train, &version, &source); err != nil {
+		var arrival, train, source, canceled sql.NullString
+		if err := rows.Scan(&s.date, &s.key, &delay, &s.definite, &s.reached, &s.scannedAt, &arrival, &seconds, &s.typed, &train, &version, &source, &canceled); err != nil {
 			return nil, err
+		}
+		if canceled.Valid {
+			if err := json.Unmarshal([]byte(canceled.String), &s.canceled); err != nil {
+				return nil, err
+			}
 		}
 		s.train, s.rulesVersion, s.trainSource = train.String, int(version.Int64), cmp.Or(source.String, trainFromLog)
 		if delay.Valid {
@@ -967,7 +978,7 @@ func (v *logView) tripsScanned(since, until string) (map[tripID]logEntry, error)
 		if !ok {
 			e = logEntry{Date: s.date, Status: logUnlogged, route: s.route}
 		}
-		e.Check = &loggedScan{DelayMinutes: s.delayMinutes, Certainty: definiteOnly{s.definite}, Reached: s.reached, ScannedAt: s.scannedAt}
+		e.Check = &loggedScan{DelayMinutes: s.delayMinutes, Certainty: definiteOnly{s.definite}, Reached: s.reached, ScannedAt: s.scannedAt, Canceled: s.canceled}
 		out[id] = e
 	}
 	return out, nil

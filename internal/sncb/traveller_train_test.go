@@ -580,6 +580,8 @@ func TestProfileV1FileReads(t *testing.T) {
 func devLayoutV4(t *testing.T, d Deps) {
 	t.Helper()
 	for _, stmt := range []string{
+		"ALTER TABLE scanned DROP COLUMN canceled",
+		"PRAGMA user_version = 4",
 		"ALTER TABLE scanned DROP COLUMN train_source",
 		"ALTER TABLE scanned ADD COLUMN plan_train TEXT",
 		"ALTER TABLE scanned ADD COLUMN plan_departure TEXT",
@@ -591,8 +593,8 @@ func devLayoutV4(t *testing.T, d Deps) {
 }
 
 // A travel log an unreleased build of #57 wrote (schema 4 with sightings, no train_source) reads as it
-// is, its scans named by the log as those builds named them; the first write brings it to schema 4 as
-// released.
+// is, its scans named by the log as those builds named them; the first write upgrades it to the current
+// schema.
 func TestDevBuildSchema4LogOpens(t *testing.T) {
 	ic1001, ic1002 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720), ttLeg("IC 1002", ttTrip.from, ttTrip.to, "08:00", "08:40", 3120)
 	d := ttIrail(ttDeps(t, ic1001, ic1002), func(string) []any { return []any{ttConnection(ic1001), ttConnection(ic1002)} })
@@ -616,7 +618,7 @@ func TestDevBuildSchema4LogOpens(t *testing.T) {
 	if definite, _ := row(); definite {
 		t.Errorf("IC 1002 no longer logged: definite %v", definite)
 	}
-	if got := sqlRows(t, d, "SELECT name FROM sqlite_master WHERE name = 'sightings'"); len(got) != 0 || userVersion(t, d) != "4" ||
+	if got := sqlRows(t, d, "SELECT name FROM sqlite_master WHERE name = 'sightings'"); len(got) != 0 || userVersion(t, d) != fmt.Sprint(logSchemaVersion) ||
 		len(sqlRows(t, d, "SELECT 1 FROM pragma_table_info('scanned') WHERE name = 'train_source'")) != 1 {
 		t.Errorf("after a write: sightings %v, schema %s", got, userVersion(t, d))
 	}
@@ -729,7 +731,7 @@ CREATE INDEX scanned_by_route ON scanned (route, date);
 PRAGMA user_version = 3;`
 
 // A log main wrote (schema 3) reads as it is, its definite scan named no train, so it settles nothing; the
-// first write upgrades it to schema 4 and keeps every row, and a scan with the train logged settles it.
+// first write upgrades it and keeps every row, and a scan with the train logged settles it.
 func TestMainEraLogMigrates(t *testing.T) {
 	ic1001 := ttLeg("IC 1001", ttTrip.from, ttTrip.to, "08:00", "08:30", 3720)
 	d := ttIrail(ttDeps(t), func(string) []any { return []any{ttConnection(ic1001)} })
@@ -765,7 +767,7 @@ func TestMainEraLogMigrates(t *testing.T) {
 	}
 	mustRun(t, append(onRoute(ttTrip, "log", "confirm", "--date", ttDate), "--train", "IC 1001"), d, 0)
 	columns := sqlRows(t, d, "SELECT name FROM pragma_table_info('scanned') WHERE name IN ('train', 'rules_version', 'train_source') ORDER BY name")
-	if userVersion(t, d) != "4" || !reflect.DeepEqual(columns, []string{"rules_version", "train", "train_source"}) {
+	if userVersion(t, d) != fmt.Sprint(logSchemaVersion) || !reflect.DeepEqual(columns, []string{"rules_version", "train", "train_source"}) {
 		t.Fatalf("after a write: schema %s, columns %v", userVersion(t, d), columns)
 	}
 	if definite, delay := row(); definite || delay != 62.0 {

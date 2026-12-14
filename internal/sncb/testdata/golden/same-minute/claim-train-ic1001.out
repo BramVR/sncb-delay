@@ -15,4 +15,5 @@ claimDeadline: 2027-03-01
 delayCertificateUrl: https://www.belgiantrain.be/nl/support/customer-service/delay-certificate
 compensationInfoUrl: https://www.belgiantrain.be/nl/support/customer-service/compensation
 certificate: 1002 on 2026-12-01, Antwerpen-Berchem -> Lier (actual), request by 2026-12-08
+certificate: 1001 on 2026-12-01, Antwerpen-Berchem -> Lier (canceled), request by 2026-12-08
 submit: manual: log in to My NMBS and paste these values

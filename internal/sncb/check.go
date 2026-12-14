@@ -108,6 +108,21 @@ type CheckOutput struct {
 	Notes        []string       `json:"notes"`
 }
 
+type CanceledStop struct {
+	Train   string `json:"train"`
+	Station string `json:"station"` // boarding station of the missed leg
+}
+
+func (c *CheckOutput) canceledStops() []CanceledStop {
+	stops := []CanceledStop{}
+	for _, m := range c.MissedConnections {
+		if m.Reason == "canceled" {
+			stops = append(stops, CanceledStop{m.Train, m.AtStation.Name})
+		}
+	}
+	return stops
+}
+
 // TimetableView is the result when the traveller takes only alternatives whose changes work on the
 // timetable (no feasibleOnlyBecauseLate leg). SNCB does not say whether "catchable" means the timetable or
 // actual times. Arrival and delay follow the top-level rule: only once the journey has finished. SameBand:
@@ -1076,6 +1091,7 @@ func checkTrip(q checkQuery, ctx *checkContext) (*CheckOutput, error) {
 	} else if out.Timetable != nil {
 		views = append(views, certificateView{"timetable", legsTaken(planned, out.Timetable.TrainsTaken, out.Timetable.Alternative)})
 	}
+	views = append(views, out.canceledView())
 	var pastNotes []string
 	out.Certificates, pastNotes = certificates(views, localDate(ctx.now()))
 	out.Notes = append(out.Notes, pastNotes...)
